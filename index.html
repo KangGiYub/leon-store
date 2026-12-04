@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEON DEPARTMENT STORE | 레온백화점</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg-main: #f8f7f4;
+      --bg-card: #ffffff;
+      --text-main: #1c1c1c;
+      --text-sub: #6e6a63;
+      --accent: #b89550;
+      --border: #e5e0d8;
+      --badge-bg: #f1ece1;
+      --success: #2b8a3e;
+      --danger: #c92a2a;
+    }
+
+    body.dark-mode {
+      --bg-main: #0b0c0e;
+      --bg-card: #14161a;
+      --text-main: #e6e8ec;
+      --text-sub: #8a909e;
+      --accent: #e03131;
+      --border: #262930;
+      --badge-bg: #221517;
+      --success: #51cf66;
+      --danger: #ff6b6b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { background-color: var(--bg-main); color: var(--text-main); transition: background-color 0.4s ease, color 0.4s ease; }
+
+    header {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      cursor: pointer;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo span { color: var(--accent); }
+
+    nav { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    nav button {
+      background: none;
+      border: none;
+      color: var(--text-main);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 4px;
+      transition: all 0.2s;
+    }
+    nav button:hover, nav button.active { color: var(--accent); background: var(--badge-bg); }
+
+    .btn-admin {
+      border: 1px solid var(--accent) !important;
+      color: var(--accent) !important;
+    }
+    .btn-admin.active-admin {
+      background-color: var(--accent) !important;
+      color: #fff !important;
+    }
+
+    .btn-return {
+      background-color: #2b2f38 !important;
+      color: #fff !important;
+      font-size: 12px !important;
+      padding: 6px 12px !important;
+    }
+
+    .container { max-width: 1120px; margin: 36px auto; padding: 0 20px; }
+
+    .hero {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 36px 40px;
+      border-radius: 8px;
+      margin-bottom: 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+    }
+    .hero h1 { font-size: 26px; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .hero p { color: var(--text-sub); font-size: 14px; }
+    .status-tag {
+      background-color: var(--badge-bg);
+      color: var(--accent);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .section-title { font-size: 19px; font-weight: 700; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin-bottom: 40px; }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .card:hover { transform: translateY(-2px); border-color: var(--accent); }
+
+    .floor-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--badge-bg);
+      padding: 4px 8px;
+      border-radius: 4px;
+      width: fit-content;
+      margin-bottom: 10px;
+    }
+
+    .card h3 { font-size: 18px; margin-bottom: 6px; }
+    .card .desc { font-size: 13px; color: var(--text-sub); margin-bottom: 16px; line-height: 1.4; }
+    .price-box { border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 14px; font-size: 13.5px; }
+    .price-row { display: flex; justify-content: space-between; margin-bottom: 5px; }
+    .price-row strong { color: var(--accent); }
+
+    .btn-action {
+      width: 100%;
+      padding: 10px;
+      background-color: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-action:hover { opacity: 0.88; }
+    .btn-action:disabled { background-color: #666; cursor: not-allowed; opacity: 0.5; }
+
+    .panel {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 28px;
+      margin-bottom: 36px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group.full { grid-column: 1 / -1; }
+    label { font-size: 13px; font-weight: 600; color: var(--text-sub); }
+    input, select, textarea {
+      background-color: var(--bg-main);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 9px 12px;
+      border-radius: 5px;
+      font-size: 14px;
+    }
+
+    .admin-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13.5px; }
+    .admin-table th, .admin-table td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; }
+    .admin-table th { color: var(--text-sub); font-weight: 600; }
+    .admin-table input { width: 105px; padding: 6px 8px; font-size: 13px; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 4px; border: none; cursor: pointer; font-weight: 600; }
+    .btn-save { background: var(--accent); color: #fff; }
+    .btn-del { background: var(--danger); color: #fff; }
+    .btn-reset { background: transparent; border: 1px solid var(--border); color: var(--text-sub); }
+
+    .log-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-height: 280px; overflow-y: auto; }
+    .log-item {
+      background: var(--bg-main);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      gap: 10px;
+    }
+    .log-meta { color: var(--text-sub); font-size: 12px; margin-top: 3px; }
+
+    .code-badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 3px; letter-spacing: 1px; width: fit-content; margin-bottom: 10px; }
+    .code-red { background: #3b1212; color: #ff6b6b; border: 1px solid #e03131; }
+    .code-green { background: #102a1c; color: #51cf66; border: 1px solid #2f9e44; }
+    .code-purple { background: #261438; color: #cc5de8; border: 1px solid #9c36b5; }
+
+    .hidden { display: none !important; }
+
+    #glitch-overlay {
+      position: fixed; inset: 0; background: #000; color: #e03131;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      z-index: 9999; font-family: monospace; font-size: 18px; letter-spacing: 2px;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    #glitch-overlay.active { opacity: 1; pointer-events: all; }
+
+    @media (max-width: 768px) {
+      header { padding: 14px 20px; }
+      .hero { flex-direction: column; align-items: flex-start; padding: 24px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .admin-table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="glitch-overlay">
+    <div>[ ACCESSING RESTRICTED NODE... ]</div>
+    <div style="font-size: 13px; color: #888; margin-top: 8px;">VERIFYING CODE: MURDERHELP_PROTOCOL</div>
+  </div>
+
+  <header>
+    <div class="logo" id="brand-logo" title="LEON DEPARTMENT STORE">
+      LEON <span>DEPARTMENT STORE</span>
+    </div>
+    <nav id="surface-nav">
+      <button class="active" onclick="filterSurface('ALL', this)">전체 층별안내</button>
+      <button onclick="filterSurface('1F', this)">1F 원자재관</button>
+      <button onclick="filterSurface('2F', this)">2F 정밀부품관</button>
+      <button onclick="scrollToSection('inquiry-section')">입점 문의</button>
+      <button class="btn-admin" id="btn-surface-admin" onclick="toggleAdmin('surface')">관리자 설정</button>
+    </nav>
+    <nav id="secret-nav" class="hidden">
+      <span style="color: #e03131; font-size: 13px; font-weight: 800; letter-spacing: 1px;">● ENCRYPTED</span>
+      <button class="btn-admin" id="btn-secret-admin" onclick="toggleAdmin('secret')">비밀창고 관리</button>
+      <button class="btn-return" onclick="switchMode(false)">SURFACE 복귀</button>
+    </nav>
+  </header>
+
+  <main class="container" id="surface-view">
+    <div class="hero">
+      <div>
+        <h1>품격 있는 거래의 시작, 레온백화점</h1>
+        <p>엄선된 1차 산업 원자재부터 정밀 공업 부품까지, 투명한 시세와 신속한 정산을 약속합니다.</p>
+      </div>
+      <div class="status-tag">금일 정상 영업중</div>
+    </div>
+
+    <div class="panel hidden" id="surface-admin-panel">
+      <div class="section-title">
+        <span>[관리자] 레온백화점 시세 및 재고 관리 (Supabase DB 실시간 동기화)</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-sm btn-save" onclick="addNewItem(false)">+ 신규 품목 추가</button>
+          <button class="btn-sm btn-reset" onclick="resetDefaults(false)">초기값 복원</button>
+        </div>
+      </div>
+      <p style="font-size:12.5px; color:var(--text-sub); margin-bottom:10px;">
+        값을 수정하고 [저장]을 누르면 클라우드 데이터베이스에 즉시 반영되어 모든 접속자에게 실시간 표시됩니다.
+      </p>
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>층/구분</th>
+            <th>품목명</th>
+            <th>설명</th>
+            <th>매입가(원)</th>
+            <th>판매가(원)</th>
+            <th>현재 재고(개)</th>
+            <th>관리</th>
+          </tr>
+        </thead>
+        <tbody id="surface-admin-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="section-title">
+      <span>층별 취급 품목 및 오늘의 시세</span>
+      <span style="font-size: 12.5px; color: var(--text-sub); font-weight: 400;">* 실시간 재고 상황에 따라 매입/판매가가 변동됩니다.</span>
+    </div>
+    <div class="grid" id="surface-grid"></div>
+
+    <div class="panel">
+      <div class="section-title">
+        <span>실시간 거래 신청 및 입점 접수 현황</span>
+        <button class="btn-sm btn-reset" onclick="clearLogs('surface')">내역 비우기</button>
+      </div>
+      <div class="log-list" id="surface-logs"></div>
+    </div>
+
+    <div class="panel" id="inquiry-section">
+      <div class="section-title">레온백화점 공식 입점 문의</div>
+      <p style="font-size: 13.5px; color: var(--text-sub);">안정적인 판로와 체계적인 정산 시스템을 원하는 개인 및 단체 상인의 입점을 환영합니다.</p>
+      <form class="form-grid" onsubmit="handleSurfaceInquiry(event)">
+        <div class="form-group">
+          <label>상호명 (브랜드/조직명)</label>
+          <input type="text" id="inq-brand" required placeholder="예: 바인우드 목재상회" />
+        </div>
+        <div class="form-group">
+          <label>대표자 성함 (인게임 닉네임 / 고유번호)</label>
+          <input type="text" id="inq-owner" required placeholder="예: 홍길동 (1042)" />
+        </div>
+        <div class="form-group">
+          <label>주력 취급 품목</label>
+          <select id="inq-category">
+            <option value="1차 원자재">1차 원자재 (나무, 광물, 주괴 등)</option>
+            <option value="공업 및 전자 부품">공업 및 전자 부품</option>
+            <option value="식료품 및 소모품">식료품 및 소모품</option>
+            <option value="기타 특수 품목">기타 특수 품목</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>연락처 (디스코드 ID 또는 인게임 번호)</label>
+          <input type="text" id="inq-contact" required placeholder="예: leon_trade / 010-1234-5678" />
+        </div>
+        <div class="form-group full">
+          <label>입점 제안 및 희망 사항</label>
+          <textarea id="inq-content" rows="3" required placeholder="일일 예상 공급량 및 희망 정산 방식을 기재해 주세요."></textarea>
+        </div>
+        <div class="form-group full">
+          <button type="submit" class="btn-action">입점 심사 신청서 제출</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <main class="container hidden" id="secret-view">
+    <div class="hero" style="border-color: #e03131;">
+      <div>
+        <div style="color: #e03131; font-size: 12px; font-weight: 800; letter-spacing: 2px; margin-bottom: 6px;">[ AUTHORIZED PERSONNEL ONLY ]</div>
+        <h1>MURDERHELP // 지하 물자 조달소</h1>
+        <p>모든 거래 기록은 암호화되며 정산 완료 즉시 파기됩니다. 배신 시 모든 코드 권한이 영구 박탈됩니다.</p>
+      </div>
+      <div class="status-tag">CODE: ACTIVE</div>
+    </div>
+
+    <div class="panel hidden" id="secret-admin-panel" style="border-color: #e03131;">
+      <div class="section-title">
+        <span>[관리자] 지하 물자 단가 및 잔여 재고 통제</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-sm btn-save" onclick="addNewItem(true)">+ 신규 특수물자 추가</button>
+          <button class="btn-sm btn-reset" onclick="resetDefaults(true)">초기값 복원</button>
+        </div>
+      </div>
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>등급 코드</th>
+            <th>품목명</th>
+            <th>설명</th>
+            <th>공급 단가(원)</th>
+            <th>잔여 재고(개)</th>
+            <th>관리</th>
+          </tr>
+        </thead>
+        <tbody id="secret-admin-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="section-title">
+      <span>특수 물자 및 설계도 목록</span>
+      <span style="font-size: 12.5px; color: var(--text-sub); font-weight: 400;">* 현금 또는 검은돈 정산 가능</span>
+    </div>
+    <div class="grid" id="secret-grid"></div>
+
+    <div class="panel">
+      <div class="section-title">
+        <span>암호화 조달 요청 로그</span>
+        <button class="btn-sm btn-del" onclick="clearLogs('secret')">로그 파기</button>
+      </div>
+      <div class="log-list" id="secret-logs"></div>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">암호화 거래 및 접선 요청</div>
+      <form class="form-grid" onsubmit="handleSecretInquiry(event)">
+        <div class="form-group">
+          <label>조직원 코드명 (또는 익명 호출부호)</label>
+          <input type="text" id="sec-codename" required placeholder="예: GHOST-09" />
+        </div>
+        <div class="form-group">
+          <label>요청 품목 및 수량</label>
+          <input type="text" id="sec-items" required placeholder="예: 9mm 탄약 5박스, 방탄복 2개" />
+        </div>
+        <div class="form-group full">
+          <label>희망 접선 위치 / 전달 방식</label>
+          <input type="text" id="sec-contact" required placeholder="예: 항구 컨테이너 4번 구역 드랍 요청" />
+        </div>
+        <div class="form-group full">
+          <button type="submit" class="btn-action">암호화 전문 전송</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://edwzkpsqsajpeorinvnw.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_h7gw1s5lqfCUJnbX_b_dig_3XG14v5j';
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const ADMIN_PW = '0614';
+    let isAdminUnlocked = false;
+    let isSecretMode = false;
+    let currentFilter = 'ALL';
+    let allItems = [];
+    let allLogs = [];
+
+    const DEFAULT_ITEMS = [
+      { floor: '1F 원자재관', name: '가공 목재 묶음', desc: '건축 및 가구 제작용 고밀도 원목 가공품 (10개 단위)', buy_price: 4500, sell_price: 6000, stock: 120, is_secret: false },
+      { floor: '1F 원자재관', name: '정제 철 주괴', desc: '순도 99% 제련 철괴, 공업 부품 기초 자재', buy_price: 8000, sell_price: 11000, stock: 85, is_secret: false },
+      { floor: '1F 원자재관', name: '고순도 구리 선재', desc: '전선 및 전자회로 제작용 산업용 구리 코일', buy_price: 6500, sell_price: 9000, stock: 60, is_secret: false },
+      { floor: '2F 정밀부품관', name: '산업용 전자기판', desc: '통신 장비 및 차량 제어 모듈용 정밀 PCB 기판', buy_price: 22000, sell_price: 29000, stock: 34, is_secret: false },
+      { floor: '2F 정밀부품관', name: '강화 합금 기어셋', desc: '고출력 엔진 및 중장비 구동계 핵심 부품', buy_price: 35000, sell_price: 45000, stock: 18, is_secret: false },
+      { floor: 'CODE: GREEN', name: '전술 방탄 플레이트', desc: '고강도 세라믹 복합 방탄판 (내구도 100%)', buy_price: 0, sell_price: 85000, stock: 15, is_secret: true },
+      { floor: 'CODE: PURPLE', name: '암호화 보안 해독기', desc: '전자 잠금장치 및 보안 단말기 우회용 특수 모듈', buy_price: 0, sell_price: 250000, stock: 5, is_secret: true },
+      { floor: 'CODE: RED', name: '군용 특수화기 설계도', desc: '중화기 조립용 비인가 원본 블루프린트', buy_price: 0, sell_price: 750000, stock: 2, is_secret: true }
+    ];
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await fetchItems();
+      await fetchLogs();
+    });
+
+    let logoClicks = 0;
+    let clickTimer = null;
+    document.getElementById('brand-logo').addEventListener('click', () => {
+      logoClicks++;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => { logoClicks = 0; }, 1500);
+      if (logoClicks >= 5) {
+        logoClicks = 0;
+        switchMode(!isSecretMode);
+      }
+    });
+
+    function switchMode(toSecret) {
+      const overlay = document.getElementById('glitch-overlay');
+      overlay.classList.add('active');
+      setTimeout(() => {
+        isSecretMode = toSecret;
+        document.body.classList.toggle('dark-mode', toSecret);
+        document.getElementById('surface-view').classList.toggle('hidden', toSecret);
+        document.getElementById('secret-view').classList.toggle('hidden', !toSecret);
+        document.getElementById('surface-nav').classList.toggle('hidden', toSecret);
+        document.getElementById('secret-nav').classList.toggle('hidden', !toSecret);
+
+        const logo = document.getElementById('brand-logo');
+        logo.innerHTML = toSecret
+          ? `MURDER<span>HELP</span>`
+          : `LEON <span>DEPARTMENT STORE</span>`;
+
+        renderAll();
+        overlay.classList.remove('active');
+      }, 450);
+    }
+
+    function toggleAdmin(mode) {
+      const panel = document.getElementById(mode === 'surface' ? 'surface-admin-panel' : 'secret-admin-panel');
+      const btn = document.getElementById(mode === 'surface' ? 'btn-surface-admin' : 'btn-secret-admin');
+
+      if (!panel.classList.contains('hidden')) {
+        panel.classList.add('hidden');
+        btn.classList.remove('active-admin');
+        return;
+      }
+
+      if (!isAdminUnlocked) {
+        const pw = prompt('관리자 비밀번호를 입력하세요:');
+        if (pw !== ADMIN_PW) {
+          alert('비밀번호가 일치하지 않습니다.');
+          return;
+        }
+        isAdminUnlocked = true;
+      }
+
+      panel.classList.remove('hidden');
+      btn.classList.add('active-admin');
+      renderAdminTables();
+    }
+
+    async function fetchItems() {
+      const { data, error } = await db.from('items').select('*').order('id', { ascending: true });
+      if (error) {
+        console.error('DB 불러오기 오류:', error);
+        return;
+      }
+      if (!data || data.length === 0) {
+        const { data: inserted } = await db.from('items').insert(DEFAULT_ITEMS).select();
+        allItems = inserted || [];
+      } else {
+        allItems = data;
+      }
+      renderAll();
+    }
+
+    async function fetchLogs() {
+      const { data, error } = await db.from('inquiries').select('*').order('id', { ascending: false }).limit(30);
+      if (!error && data) {
+        allLogs = data;
+        renderLogs();
+      }
+    }
+
+    function renderAll() {
+      renderGrids();
+      renderAdminTables();
+      renderLogs();
+    }
+
+    function filterSurface(floor, btnEl) {
+      currentFilter = floor;
+      document.querySelectorAll('#surface-nav button').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      renderGrids();
+    }
+
+    function scrollToSection(id) {
+      document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function renderGrids() {
+      const surfaceGrid = document.getElementById('surface-grid');
+      const secretGrid = document.getElementById('secret-grid');
+
+      const surfaceItems = allItems.filter(i => !i.is_secret && (currentFilter === 'ALL' || (i.floor && i.floor.includes(currentFilter))));
+      surfaceGrid.innerHTML = surfaceItems.map(item => `
+        <div class="card">
+          <div>
+            <div class="floor-badge">${item.floor || '일반관'}</div>
+            <h3>${item.name}</h3>
+            <p class="desc">${item.desc || ''}</p>
+          </div>
+          <div>
+            <div class="price-box">
+              <div class="price-row"><span>백화점 매입가</span><strong>${Number(item.buy_price).toLocaleString()}원</strong></div>
+              <div class="price-row"><span>백화점 판매가</span><strong>${Number(item.sell_price).toLocaleString()}원</strong></div>
+              <div class="price-row"><span>보유 재고</span><span>${item.stock}개</span></div>
+            </div>
+            <button class="btn-action" onclick="quickTrade('${item.name}', false)" ${item.stock <= 0 ? 'disabled' : ''}>
+              ${item.stock > 0 ? '거래 예약 신청' : '재고 소진'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      const secretItems = allItems.filter(i => i.is_secret);
+      secretGrid.innerHTML = secretItems.map(item => {
+        const f = (item.floor || '').toUpperCase();
+        let badgeClass = 'code-green';
+        if (f.includes('RED')) badgeClass = 'code-red';
+        else if (f.includes('PURPLE')) badgeClass = 'code-purple';
+
+        return `
+          <div class="card">
+            <div>
+              <div class="code-badge ${badgeClass}">${item.floor || 'CODE: GREEN'}</div>
+              <h3>${item.name}</h3>
+              <p class="desc">${item.desc || ''}</p>
+            </div>
+            <div>
+              <div class="price-box">
+                <div class="price-row"><span>지하 공급 단가</span><strong>${Number(item.sell_price).toLocaleString()}원</strong></div>
+                <div class="price-row"><span>잔여 수량</span><span>${item.stock}개</span></div>
+              </div>
+              <button class="btn-action" onclick="quickTrade('${item.name}', true)" ${item.stock <= 0 ? 'disabled' : ''}>
+                ${item.stock > 0 ? '조달 요청 전송' : '물량 소진'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAdminTables() {
+      const sBody = document.getElementById('surface-admin-tbody');
+      const secBody = document.getElementById('secret-admin-tbody');
+
+      sBody.innerHTML = allItems.filter(i => !i.is_secret).map(item => `
+        <tr>
+          <td><input type="text" id="fl-${item.id}" value="${item.floor || ''}" style="width:95px;" /></td>
+          <td><input type="text" id="nm-${item.id}" value="${item.name || ''}" style="width:120px;" /></td>
+          <td><input type="text" id="ds-${item.id}" value="${item.desc || ''}" style="width:180px;" /></td>
+          <td><input type="number" id="bp-${item.id}" value="${item.buy_price}" /></td>
+          <td><input type="number" id="sp-${item.id}" value="${item.sell_price}" /></td>
+          <td><input type="number" id="st-${item.id}" value="${item.stock}" style="width:75px;" /></td>
+          <td style="white-space:nowrap;">
+            <button class="btn-sm btn-save" onclick="saveItem(${item.id}, false)">저장</button>
+            <button class="btn-sm btn-del" onclick="deleteItem(${item.id})">삭제</button>
+          </td>
+        </tr>
+      `).join('');
+
+      secBody.innerHTML = allItems.filter(i => i.is_secret).map(item => `
+        <tr>
+          <td><input type="text" id="fl-${item.id}" value="${item.floor || ''}" style="width:105px;" /></td>
+          <td><input type="text" id="nm-${item.id}" value="${item.name || ''}" style="width:130px;" /></td>
+          <td><input type="text" id="ds-${item.id}" value="${item.desc || ''}" style="width:200px;" /></td>
+          <td><input type="number" id="sp-${item.id}" value="${item.sell_price}" /></td>
+          <td><input type="number" id="st-${item.id}" value="${item.stock}" style="width:75px;" /></td>
+          <td style="white-space:nowrap;">
+            <button class="btn-sm btn-save" onclick="saveItem(${item.id}, true)">저장</button>
+            <button class="btn-sm btn-del" onclick="deleteItem(${item.id})">삭제</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function saveItem(id, isSecret) {
+      const payload = {
+        floor: document.getElementById(`fl-${id}`).value,
+        name: document.getElementById(`nm-${id}`).value,
+        desc: document.getElementById(`ds-${id}`).value,
+        buy_price: isSecret ? 0 : Number(document.getElementById(`bp-${id}`).value),
+        sell_price: Number(document.getElementById(`sp-${id}`).value),
+        stock: Number(document.getElementById(`st-${id}`).value)
+      };
+
+      const { error } = await db.from('items').update(payload).eq('id', id);
+      if (error) {
+        alert('저장 실패: ' + error.message);
+      } else {
+        alert('DB에 성공적으로 저장되었습니다.');
+        await fetchItems();
+      }
+    }
+
+    async function addNewItem(isSecret) {
+      const newItem = isSecret
+        ? { floor: 'CODE: GREEN', name: '신규 특수물자', desc: '상세 설명을 입력하세요', buy_price: 0, sell_price: 50000, stock: 10, is_secret: true }
+        : { floor: '1F 원자재관', name: '신규 취급품목', desc: '상세 설명을 입력하세요', buy_price: 5000, sell_price: 7000, stock: 50, is_secret: false };
+
+      const { error } = await db.from('items').insert([newItem]);
+      if (!error) await fetchItems();
+    }
+
+    async function deleteItem(id) {
+      if (!confirm('정말 이 품목을 DB에서 삭제하시겠습니까?')) return;
+      const { error } = await db.from('items').delete().eq('id', id);
+      if (!error) await fetchItems();
+    }
+
+    async function resetDefaults(isSecret) {
+      if (!confirm('현재 모드의 모든 품목을 기본 샘플 데이터로 초기화하시겠습니까?')) return;
+      await db.from('items').delete().eq('is_secret', isSecret);
+      const targets = DEFAULT_ITEMS.filter(i => i.is_secret === isSecret);
+      await db.from('items').insert(targets);
+      await fetchItems();
+    }
+
+    async function quickTrade(itemName, isSecret) {
+      const user = prompt(isSecret ? '조직원 코드명(호출부호)을 입력하세요:' : '신청자 성함(고유번호)과 연락처를 입력하세요:');
+      if (!user) return;
+      const qty = prompt(`[${itemName}] 희망 수량을 입력하세요:`, '1');
+      if (!qty) return;
+
+      const payload = {
+        type: isSecret ? 'SECRET_TRADE' : 'SURFACE_TRADE',
+        name: user,
+        owner: user,
+        content: `${itemName} (${qty}개 요청)`,
+        contact: '빠른 예약 신청'
+      };
+
+      const { error } = await db.from('inquiries').insert([payload]);
+      if (!error) {
+        alert(isSecret ? '암호화 조달 요청이 전송되었습니다.' : '거래 예약 신청이 접수되었습니다.');
+        await fetchLogs();
+      }
+    }
+
+    async function handleSurfaceInquiry(e) {
+      e.preventDefault();
+      const payload = {
+        type: 'SURFACE_INQUIRY',
+        name: document.getElementById('inq-brand').value,
+        owner: document.getElementById('inq-owner').value,
+        content: `[${document.getElementById('inq-category').value}] ${document.getElementById('inq-content').value}`,
+        contact: document.getElementById('inq-contact').value
+      };
+
+      const { error } = await db.from('inquiries').insert([payload]);
+      if (!error) {
+        alert('레온백화점 입점 심사 신청서가 DB에 정상 접수되었습니다.');
+        e.target.reset();
+        await fetchLogs();
+      }
+    }
+
+    async function handleSecretInquiry(e) {
+      e.preventDefault();
+      const payload = {
+        type: 'SECRET_INQUIRY',
+        name: document.getElementById('sec-codename').value,
+        owner: document.getElementById('sec-codename').value,
+        content: document.getElementById('sec-items').value,
+        contact: document.getElementById('sec-contact').value
+      };
+
+      const { error } = await db.from('inquiries').insert([payload]);
+      if (!error) {
+        alert('암호화 전문이 안전하게 전송되었습니다.');
+        e.target.reset();
+        await fetchLogs();
+      }
+    }
+
+    function renderLogs() {
+      const sLogs = allLogs.filter(l => l.type && l.type.startsWith('SURFACE'));
+      const secLogs = allLogs.filter(l => l.type && l.type.startsWith('SECRET'));
+
+      document.getElementById('surface-logs').innerHTML = sLogs.length
+        ? sLogs.map(l => `
+            <div class="log-item">
+              <div>
+                <strong>[${l.type === 'SURFACE_INQUIRY' ? '입점신청' : '거래예약'}] ${l.name}</strong> - ${l.content}
+                <div class="log-meta">담당/연락처: ${l.owner} (${l.contact}) · ${new Date(l.created_at).toLocaleString('ko-KR')}</div>
+              </div>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-sub); font-size:13px;">접수된 내역이 없습니다.</div>';
+
+      document.getElementById('secret-logs').innerHTML = secLogs.length
+        ? secLogs.map(l => `
+            <div class="log-item">
+              <div>
+                <strong style="color:#ff6b6b;">[CODE: ${l.name}]</strong> ${l.content}
+                <div class="log-meta">접선 방식: ${l.contact} · ${new Date(l.created_at).toLocaleString('ko-KR')}</div>
+              </div>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-sub); font-size:13px;">기록된 암호화 로그가 없습니다.</div>';
+    }
+
+    async function clearLogs(mode) {
+      if (!isAdminUnlocked) {
+        const pw = prompt('내역 파기를 위해 관리자 비밀번호를 입력하세요:');
+        if (pw !== ADMIN_PW) {
+          alert('권한이 없습니다.');
+          return;
+        }
+        isAdminUnlocked = true;
+      }
+      if (!confirm('해당 내역을 DB에서 모두 삭제하시겠습니까?')) return;
+      const prefix = mode === 'surface' ? 'SURFACE%' : 'SECRET%';
+      await db.from('inquiries').delete().like('type', prefix);
+      await fetchLogs();
+    }
+  </script>
+</body>
+</html>

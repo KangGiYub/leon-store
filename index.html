@@ -29,7 +29,7 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', '맑은 고딕', sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
     }
 
     body {
@@ -39,7 +39,6 @@
       transition: background-color 0.3s, color 0.3s;
     }
 
-    /* 상단 네비게이션 */
     header {
       background-color: var(--navy);
       color: #fff;
@@ -121,14 +120,12 @@
       border-color: #2563eb;
     }
 
-    /* 메인 컨테이너 */
     .container {
       max-width: 1200px;
       margin: 28px auto;
       padding: 0 20px 60px;
     }
 
-    /* 히어로 배너 */
     .hero-banner {
       background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
       border: 1px solid var(--border);
@@ -139,8 +136,6 @@
       align-items: center;
       margin-bottom: 24px;
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-      gap: 16px;
-      flex-wrap: wrap;
     }
 
     .hero-banner h1 {
@@ -169,7 +164,6 @@
       white-space: nowrap;
     }
 
-    /* 카드 섹션 */
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -204,7 +198,6 @@
       color: var(--muted);
     }
 
-    /* 전용 패널 강조 */
     .admin-panel {
       border: 2px solid #fecaca;
       background: #fffafa;
@@ -215,7 +208,6 @@
       background: #f8fbff;
     }
 
-    /* 테이블 스타일 */
     .table-wrap {
       overflow-x: auto;
     }
@@ -246,14 +238,12 @@
       background: #f8fafc;
     }
 
-    /* 배지 */
     .badge {
       display: inline-block;
       padding: 4px 10px;
       border-radius: 6px;
       font-size: 12px;
       font-weight: 700;
-      white-space: nowrap;
     }
 
     .badge-floor { background: #f1f5f9; color: #334155; }
@@ -264,7 +254,6 @@
     .badge-done { background: #e0e7ff; color: #3730a3; }
     .badge-rejected { background: #fee2e2; color: #991b1b; }
 
-    /* 버튼 */
     .btn {
       padding: 7px 14px;
       border-radius: 6px;
@@ -290,7 +279,6 @@
     .btn-gray:hover { background: #cbd5e1; }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
 
-    /* 폼 그리드 */
     .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -329,7 +317,6 @@
       font-size: 13px;
     }
 
-    /* 모달 팝업 */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -440,6 +427,11 @@
       margin-bottom: 24px;
     }
 
+    .secret-admin-box {
+      border: 1px solid #991b1b;
+      background: #140c0c;
+    }
+
     .secret-card .card-header {
       border-bottom-color: var(--dark-border);
     }
@@ -476,7 +468,6 @@
 </head>
 <body>
 
-  <!-- 상단 헤더 -->
   <header>
     <div class="logo" id="brandLogo" title="LEON DEPARTMENT STORE">
       LEON DEPARTMENT STORE <span>| 레온백화점</span>
@@ -492,16 +483,12 @@
     </nav>
 
     <nav id="secretNav" class="hidden">
+      <button class="nav-btn outline" id="secretAdminNavBtn" onclick="toggleSecretAdminAuth()">지하 관리자 인증</button>
       <button class="nav-btn admin-active" onclick="exitSecretMode()">SURFACE 복귀</button>
     </nav>
   </header>
 
-  <!-- =========================================================
-       일반 레온백화점 화면 (SURFACE)
-       ========================================================= -->
-  <main class="container" id="surfaceView">
-
-    <!-- 히어로 배너 -->
+  <main id="surfaceView" class="container">
     <section class="hero-banner">
       <div>
         <h1>품격 있는 거래의 시작, 레온백화점</h1>
@@ -510,7 +497,6 @@
       <div class="status-badge">● 금일 정상 영업중</div>
     </section>
 
-    <!-- [총괄 관리자 0614 전용] 비공개 입점 신청 접수 현황 & 전체 시세 관리 -->
     <section id="adminSection" class="card admin-panel hidden">
       <div class="card-header">
         <div class="card-title">🔒 [총괄 관리자 전용] 입점 신청 접수 현황 (보안 분리됨)</div>
@@ -520,7 +506,7 @@
         </div>
       </div>
       <p class="card-sub" style="margin-bottom:14px;">일반 방문자 및 입점 상인에게는 노출되지 않는 비공개 입점 심사 패널입니다. 승인 시 고유 상점코드(SHOP-XXXX)가 활성화됩니다.</p>
-      <div class="table-wrap" style="margin-bottom:28px;">
+      <div class="table-wrap" style="margin-bottom:24px;">
         <table>
           <thead>
             <tr>
@@ -564,7 +550,6 @@
       </div>
     </section>
 
-    <!-- [입점 상인 전용] 매장 품목 관리 -->
     <section id="merchantSection" class="card merchant-panel hidden">
       <div class="card-header">
         <div class="card-title" id="merchantPanelTitle">🏪 [입점 상인 전용] 매장 품목 및 재고 관리</div>
@@ -592,7 +577,6 @@
       </div>
     </section>
 
-    <!-- 층별 취급 품목 및 오늘의 시세 -->
     <section class="card">
       <div class="card-header">
         <div class="card-title">📊 층별 취급 품목 및 오늘의 시세</div>
@@ -617,7 +601,6 @@
       </div>
     </section>
 
-    <!-- 실시간 거래 신청 현황 (일반 품목 거래 전용) -->
     <section class="card">
       <div class="card-header">
         <div class="card-title">📋 실시간 거래 신청 현황 (일반 품목 거래 전용)</div>
@@ -644,7 +627,6 @@
       </div>
     </section>
 
-    <!-- 레온백화점 공식 입점 문의 -->
     <section class="card" id="applySection">
       <div class="card-header">
         <div class="card-title">🏢 레온백화점 공식 입점 문의</div>
@@ -685,26 +667,69 @@
     </section>
   </main>
 
-  <!-- =========================================================
-       비밀창고 화면 (MURDERHELP // 지하 물자 조달소)
-       ========================================================= -->
-  <main class="container hidden" id="secretView">
+  <main id="secretView" class="container hidden">
     <section class="secret-banner">
       <div>
         <div class="secret-tag">[ AUTHORIZED PERSONNEL ONLY // VERIFIED ]</div>
         <h1>MURDERHELP // 지하 물자 조달소</h1>
         <p>모든 거래 기록은 암호화되며 정산 완료 즉시 파기됩니다. 배신 시 모든 코드 권한이 영구 박탈됩니다.</p>
       </div>
-      <div class="code-active">CODE: ACTIVE</div>
+      <div class="code-active" id="secretStatusBadge">ACCESS: OPERATIVE</div>
     </section>
+
+    <div id="secretAdminSection" class="hidden">
+      <section class="secret-card secret-admin-box">
+        <div class="card-header">
+          <div class="card-title">⚠️ [지하 관리자 전용] 지하 물자 단가 및 잔여 재고 통제 (0614 인증됨)</div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-red btn-sm" onclick="addSecretItem()">+ 신규 특수물자 추가</button>
+            <button class="btn btn-gray btn-sm" onclick="resetSecretData()">초기값 복원</button>
+            <button class="btn btn-gray btn-sm" onclick="logoutSecretAdmin()">관리자 잠금</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>등급 코드</th>
+                <th>품목명</th>
+                <th>설명</th>
+                <th>공급 단가(원)</th>
+                <th>잔여 재고(개)</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="secretAdminItemTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="secret-card secret-admin-box">
+        <div class="card-header">
+          <div class="card-title">📡 [지하 관리자 전용] 암호화 조달 요청 로그</div>
+          <button class="btn btn-red btn-sm" onclick="clearSecretLogs()">로그 전체 파기</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>로그 ID</th>
+                <th>호출부호</th>
+                <th>요청 품목 및 수량</th>
+                <th>접선 위치 / 전달 방식</th>
+                <th>상태</th>
+              </tr>
+            </thead>
+            <tbody id="secretLogTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
 
     <section class="secret-card">
       <div class="card-header">
-        <div class="card-title">⚠️ [관리자] 지하 물자 단가 및 잔여 재고 통제</div>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-red btn-sm" onclick="addSecretItem()">+ 신규 특수물자 추가</button>
-          <button class="btn btn-gray btn-sm" onclick="resetSecretData()">초기값 복원</button>
-        </div>
+        <div class="card-title">📦 특수 물자 및 설계도 목록</div>
+        <div style="font-size:13px; color:#a1a1aa;">* 현금 또는 검은돈 정산 가능 (단가 및 재고 수정은 지하 관리자 인증 필요)</div>
       </div>
       <div class="table-wrap">
         <table>
@@ -714,32 +739,10 @@
               <th>품목명</th>
               <th>설명</th>
               <th>공급 단가(원)</th>
-              <th>잔여 재고(개)</th>
-              <th>관리</th>
+              <th>잔여 재고</th>
             </tr>
           </thead>
-          <tbody id="secretItemTableBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="secret-card">
-      <div class="card-header">
-        <div class="card-title">📡 암호화 조달 요청 로그</div>
-        <button class="btn btn-red btn-sm" onclick="clearSecretLogs()">로그 파기</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>로그 ID</th>
-              <th>호출부호</th>
-              <th>요청 품목 및 수량</th>
-              <th>접선 위치 / 전달 방식</th>
-              <th>상태</th>
-            </tr>
-          </thead>
-          <tbody id="secretLogTableBody"></tbody>
+          <tbody id="secretPublicItemTableBody"></tbody>
         </table>
       </div>
     </section>
@@ -747,6 +750,7 @@
     <section class="secret-card">
       <div class="card-header">
         <div class="card-title">🔐 암호화 거래 및 접선 요청</div>
+        <div style="font-size:13px; color:#a1a1aa;">* 전송된 전문은 지하 관리자(0614)에게만 비공개 수신됩니다.</div>
       </div>
       <form onsubmit="submitSecretOrder(event)">
         <div class="form-grid">
@@ -768,10 +772,6 @@
     </section>
   </main>
 
-  <!-- =========================================================
-       모달 팝업 영역
-       ========================================================= -->
-  <!-- 1. 일반 품목 거래 예약 모달 -->
   <div class="modal-backdrop" id="orderModal">
     <div class="modal-box">
       <h3>🛒 일반 품목 거래 예약</h3>
@@ -800,7 +800,6 @@
     </div>
   </div>
 
-  <!-- 2. 상인 로그인 모달 -->
   <div class="modal-backdrop" id="merchantModal">
     <div class="modal-box">
       <h3>🏪 입점 상인 전용 로그인</h3>
@@ -816,7 +815,6 @@
     </div>
   </div>
 
-  <!-- 3. 신규 품목 추가 모달 -->
   <div class="modal-backdrop" id="addItemModal">
     <div class="modal-box">
       <h3>➕ 신규 취급 품목 등록</h3>
@@ -859,7 +857,6 @@
     </div>
   </div>
 
-  <!-- 4. 접수 완료 영수증 모달 -->
   <div class="modal-backdrop" id="receiptModal">
     <div class="modal-box">
       <div style="font-size:12px; font-weight:800; color:#16a34a; margin-bottom:4px;">접수 완료</div>
@@ -873,9 +870,6 @@
   </div>
 
   <script>
-    // =========================================================
-    // 초기 데이터 설정 (목재, 철 주괴, 금 주괴, 전자제어부품 포함)
-    // =========================================================
     const DEFAULT_ITEMS = [
       { id: 1, shop: '백화점 직영', floor: '1F 원자재관', name: '목재 (나무)', desc: '건축 및 기초 가공용 표준 원목 자재', buyPrice: 4000, sellPrice: 5500, stock: 120 },
       { id: 2, shop: '백화점 직영', floor: '1F 원자재관', name: '철 주괴', desc: '고순도 제련 철괴, 공업 제작 필수 자재', buyPrice: 3500, sellPrice: 5000, stock: 85 },
@@ -895,7 +889,6 @@
       { id: 3, grade: 'CLASS-B', name: '특수 방탄 플레이트', desc: '중량급 세라믹 방탄판', price: 80000, stock: 18 }
     ];
 
-    // 상태 관리
     let items = JSON.parse(localStorage.getItem('leon_items')) || structuredClone(DEFAULT_ITEMS);
     let applies = JSON.parse(localStorage.getItem('leon_applies')) || structuredClone(DEFAULT_APPLIES);
     let orders = JSON.parse(localStorage.getItem('leon_orders')) || structuredClone(DEFAULT_ORDERS);
@@ -904,6 +897,7 @@
 
     let currentFloor = 'ALL';
     let isAdmin = false;
+    let isSecretAdmin = false;
     let currentMerchant = null;
     let selectedOrderItem = null;
     let addItemTargetShop = '백화점 직영';
@@ -934,6 +928,7 @@
     }
 
     function exitSecretMode() {
+      isSecretAdmin = false;
       document.body.classList.remove('secret-mode');
       document.getElementById('secretView').classList.add('hidden');
       document.getElementById('secretNav').classList.add('hidden');
@@ -949,9 +944,6 @@
       localStorage.setItem('leon_secret_logs', JSON.stringify(secretLogs));
     }
 
-    // =========================================================
-    // 렌더링 함수
-    // =========================================================
     function renderAll() {
       renderPublicItems();
       renderOrders();
@@ -1042,7 +1034,6 @@
       navBtn.classList.add('admin-active');
       navBtn.textContent = '관리자 인증됨 (0614)';
 
-      // 1. 비공개 입점 신청 목록 렌더링
       const applyTbody = document.getElementById('adminApplyTableBody');
       if (applies.length === 0) {
         applyTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:20px;">접수된 입점 신청서가 없습니다.</td></tr>`;
@@ -1072,7 +1063,6 @@
         }).join('');
       }
 
-      // 2. 전체 품목 시세/재고 관리 렌더링
       const itemTbody = document.getElementById('adminItemTableBody');
       itemTbody.innerHTML = items.map(item => `
         <tr>
@@ -1125,9 +1115,6 @@
       `).join('');
     }
 
-    // =========================================================
-    // 사용자 액션 & 권한 처리
-    // =========================================================
     function filterFloor(floor, btn) {
       currentFloor = floor;
       document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
@@ -1186,7 +1173,6 @@
       renderAll();
     }
 
-    // 입점 신청 제출
     function submitShopApply(e) {
       e.preventDefault();
       const shopName = document.getElementById('applyShopName').value.trim();
@@ -1222,7 +1208,6 @@
       );
     }
 
-    // 일반 품목 거래 예약
     function openOrderModal(itemId) {
       selectedOrderItem = items.find(i => i.id === itemId);
       if (!selectedOrderItem) return;
@@ -1280,7 +1265,6 @@
       renderAll();
     }
 
-    // 품목 추가/수정/삭제
     function openAddItemModal(targetShop) {
       addItemTargetShop = targetShop;
       document.getElementById('addItemOwnerLabel').textContent = `등록 소속: ${targetShop}`;
@@ -1338,34 +1322,87 @@
     }
 
     // =========================================================
-    // 비밀창고 (MURDERHELP) 로직
+    // 지하 물자 조달소 (MURDERHELP) 권한 분리 및 로직 (0614)
     // =========================================================
-    function renderSecretAll() {
-      const itemTbody = document.getElementById('secretItemTableBody');
-      itemTbody.innerHTML = secretItems.map(it => `
-        <tr>
-          <td><span class="badge badge-rejected">${it.grade}</span></td>
-          <td><strong>${it.name}</strong></td>
-          <td style="color:#a1a1aa;">${it.desc}</td>
-          <td><input type="number" class="inline-input" value="${it.price}" onchange="editSecretField(${it.id}, 'price', this.value)" /></td>
-          <td><input type="number" class="inline-input" value="${it.stock}" onchange="editSecretField(${it.id}, 'stock', this.value)" /></td>
-          <td><button class="btn btn-red btn-sm" onclick="deleteSecretItem(${it.id})">파기</button></td>
-        </tr>
-      `).join('');
+    function toggleSecretAdminAuth() {
+      if (isSecretAdmin) {
+        logoutSecretAdmin();
+        return;
+      }
+      const pw = prompt('지하 물자 조달소 관리자 비밀번호를 입력하세요:');
+      if (pw === '0614') {
+        isSecretAdmin = true;
+        renderSecretAll();
+        showReceipt('지하 관리자 인증 완료', '비밀번호 0614 인증 완료.<br>지하 물자 통제 및 암호화 조달 요청 로그 패널이 활성화되었습니다.');
+      } else if (pw !== null) {
+        alert('지하 관리자 비밀번호가 일치하지 않습니다.');
+      }
+    }
 
-      const logTbody = document.getElementById('secretLogTableBody');
-      if (secretLogs.length === 0) {
-        logTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">기록된 암호화 조달 로그가 없습니다.</td></tr>`;
+    function logoutSecretAdmin() {
+      isSecretAdmin = false;
+      renderSecretAll();
+    }
+
+    function renderSecretAll() {
+      const adminSection = document.getElementById('secretAdminSection');
+      const navBtn = document.getElementById('secretAdminNavBtn');
+      const statusBadge = document.getElementById('secretStatusBadge');
+
+      if (isSecretAdmin) {
+        adminSection.classList.remove('hidden');
+        navBtn.classList.add('admin-active');
+        navBtn.textContent = '지하 관리자 인증됨 (0614)';
+        statusBadge.textContent = 'ACCESS: ADMIN (0614)';
       } else {
-        logTbody.innerHTML = secretLogs.map(lg => `
+        adminSection.classList.add('hidden');
+        navBtn.classList.remove('admin-active');
+        navBtn.textContent = '지하 관리자 인증';
+        statusBadge.textContent = 'ACCESS: OPERATIVE';
+      }
+
+      const pubTbody = document.getElementById('secretPublicItemTableBody');
+      if (secretItems.length === 0) {
+        pubTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">현재 조달 가능한 특수 물자가 없습니다.</td></tr>`;
+      } else {
+        pubTbody.innerHTML = secretItems.map(it => `
           <tr>
-            <td style="font-family:monospace; color:#f87171;">${lg.id}</td>
-            <td><strong>${lg.caller}</strong></td>
-            <td>${lg.item}</td>
-            <td>${lg.drop}</td>
-            <td><span class="badge badge-approved">전송완료</span></td>
+            <td><span class="badge badge-rejected">${it.grade}</span></td>
+            <td><strong>${it.name}</strong></td>
+            <td style="color:#a1a1aa;">${it.desc}</td>
+            <td><strong>${Number(it.price).toLocaleString()}원</strong></td>
+            <td>${it.stock}개</td>
           </tr>
         `).join('');
+      }
+
+      if (isSecretAdmin) {
+        const adminItemTbody = document.getElementById('secretAdminItemTableBody');
+        adminItemTbody.innerHTML = secretItems.map(it => `
+          <tr>
+            <td><span class="badge badge-rejected">${it.grade}</span></td>
+            <td><strong>${it.name}</strong></td>
+            <td style="color:#a1a1aa;">${it.desc}</td>
+            <td><input type="number" class="inline-input" value="${it.price}" onchange="editSecretField(${it.id}, 'price', this.value)" /></td>
+            <td><input type="number" class="inline-input" value="${it.stock}" onchange="editSecretField(${it.id}, 'stock', this.value)" /></td>
+            <td><button class="btn btn-red btn-sm" onclick="deleteSecretItem(${it.id})">파기</button></td>
+          </tr>
+        `).join('');
+
+        const logTbody = document.getElementById('secretLogTableBody');
+        if (secretLogs.length === 0) {
+          logTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">기록된 암호화 조달 로그가 없습니다.</td></tr>`;
+        } else {
+          logTbody.innerHTML = secretLogs.map(lg => `
+            <tr>
+              <td style="font-family:monospace; color:#f87171;">${lg.id}</td>
+              <td><strong>${lg.caller}</strong></td>
+              <td>${lg.item}</td>
+              <td>${lg.drop}</td>
+              <td><span class="badge badge-approved">전송완료</span></td>
+            </tr>
+          `).join('');
+        }
       }
     }
 
@@ -1374,6 +1411,7 @@
       if (!it) return;
       it[field] = parseInt(val, 10) || 0;
       saveAll();
+      renderSecretAll();
     }
 
     function deleteSecretItem(id) {
@@ -1414,14 +1452,12 @@
     }
 
     function clearSecretLogs() {
+      if (!confirm('모든 암호화 조달 로그를 영구 파기하시겠습니까?')) return;
       secretLogs = [];
       saveAll();
       renderSecretAll();
     }
 
-    // =========================================================
-    // 모달 유틸리티
-    // =========================================================
     function showReceipt(title, htmlContent) {
       document.querySelector('#receiptModal h3').textContent = title;
       document.getElementById('receiptContent').innerHTML = htmlContent;
@@ -1432,7 +1468,6 @@
       document.getElementById(id).classList.remove('show');
     }
 
-    // 초기 실행
     renderAll();
   </script>
 </body>

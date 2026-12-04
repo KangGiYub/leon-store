@@ -1196,17 +1196,24 @@
       );
     }
 
-    function updateApplyStatus(id, status) {
+        function updateApplyStatus(id, status) {
       const app = applies.find(a => a.id === id);
       if (!app) return;
-      app.status = status;
+
+      if (status === '반려') {
+        applies = applies.filter(a => a.id !== id);
+      } else {
+        app.status = status;
+      }
+
       saveAll();
       renderAll();
       showReceipt(
         `입점 심사 [${status}] 처리`,
-        `접수번호: <strong>${app.id}</strong><br>상호명: <strong>${app.shopName}</strong><br>상점코드: <strong>${app.code}</strong><br>처리결과: <strong>${status}</strong>`
+        `접수번호: <strong>${app.id}</strong><br>상호명: <strong>${app.shopName}</strong><br>상점코드: <strong>${app.code}</strong><br>처리결과: <strong>${status === '반려' ? '반려 (목록에서 삭제됨)' : status}</strong>`
       );
     }
+
 
     function openOrderModal(itemId) {
       selectedOrderItem = items.find(i => i.id === itemId);

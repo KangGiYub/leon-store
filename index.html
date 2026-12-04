@@ -1,991 +1,1474 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LEON DEPARTMENT STORE | 레온백화점</title>
-<style>
-  :root {
-    --bg-main: #0f1115;
-    --bg-card: #181b22;
-    --bg-input: #222630;
-    --text-main: #f1f3f5;
-    --text-muted: #9aa0a6;
-    --accent-gold: #d4af37;
-    --accent-gold-hover: #e5c158;
-    --border-color: #2c313d;
-    --danger: #e03131;
-    --success: #2f9e44;
-    --info: #1971c2;
-  }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEON DEPARTMENT STORE | 레온백화점</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --navy-light: #1e293b;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --gold: #b48a3e;
+      --gold-dark: #96702b;
+      --green: #16a34a;
+      --red: #dc2626;
+      --blue: #2563eb;
+      /* 비밀창고(MURDERHELP) 테마 */
+      --dark-bg: #09090b;
+      --dark-card: #121216;
+      --dark-border: #27272a;
+      --crimson: #ef4444;
+    }
 
-  body.underground-mode {
-    --bg-main: #090505;
-    --bg-card: #140a0a;
-    --bg-input: #1f0f0f;
-    --text-main: #ffcccc;
-    --text-muted: #a86464;
-    --accent-gold: #ff2a2a;
-    --accent-gold-hover: #ff5252;
-    --border-color: #3d1414;
-  }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+    }
 
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
-  body { background-color: var(--bg-main); color: var(--text-main); line-height: 1.6; transition: background-color 0.3s, color 0.3s; }
-  
-  header { background: var(--bg-card); border-bottom: 1px solid var(--border-color); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; position: sticky; top: 0; z-index: 100; }
-  .logo { font-size: 1.3rem; font-weight: 800; color: var(--accent-gold); letter-spacing: 1px; }
-  nav { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-  nav button, .btn { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-color); padding: 0.45rem 0.9rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: 0.2s; }
-  nav button:hover, .btn:hover { border-color: var(--accent-gold); color: var(--accent-gold); }
-  .btn-primary { background: var(--accent-gold); color: #000; border: none; }
-  .btn-primary:hover { background: var(--accent-gold-hover); color: #000; }
-  .btn-danger { background: var(--danger); color: #fff; border: none; }
-  .btn-danger:hover { opacity: 0.85; color: #fff; }
-  .btn-success { background: var(--success); color: #fff; border: none; }
-  .btn-success:hover { opacity: 0.85; color: #fff; }
-  .btn-sm { padding: 0.25rem 0.55rem; font-size: 0.78rem; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      transition: background-color 0.3s, color 0.3s;
+    }
 
-  .container { max-width: 1200px; margin: 2rem auto; padding: 0 1.5rem; }
-  .hero { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem; margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
-  .hero h1 { font-size: 1.8rem; color: var(--accent-gold); margin-bottom: 0.4rem; }
-  .status-badge { display: inline-flex; align-items: center; gap: 0.5rem; background: rgba(47, 158, 68, 0.15); color: #51cf66; padding: 0.4rem 0.9rem; border-radius: 20px; font-size: 0.85rem; font-weight: 700; border: 1px solid rgba(47, 158, 68, 0.4); }
-  .status-dot { width: 8px; height: 8px; background: #51cf66; border-radius: 50%; }
+    header {
+      background-color: var(--navy);
+      color: #fff;
+      padding: 0 32px;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+    }
 
-  .panel { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 1.5rem; margin-bottom: 2rem; }
-  .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.8rem; }
-  .panel-title { font-size: 1.2rem; font-weight: 700; color: var(--accent-gold); }
-  .panel-desc { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem; }
+    .logo {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-  table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9rem; }
-  th, td { padding: 0.75rem 0.6rem; text-align: left; border-bottom: 1px solid var(--border-color); }
-  th { color: var(--text-muted); font-weight: 600; background: rgba(0,0,0,0.2); }
-  tr:hover { background: rgba(255,255,255,0.02); }
-  
-  input, select, textarea { width: 100%; background: var(--bg-input); border: 1px solid var(--border-color); color: var(--text-main); padding: 0.6rem; border-radius: 6px; font-size: 0.9rem; margin-top: 0.3rem; }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-gold); }
-  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
-  .form-group label { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
+    .logo span {
+      color: #cbd5e1;
+      font-weight: 400;
+      font-size: 15px;
+    }
 
-  .hidden { display: none !important; }
-  .badge { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }
-  .badge-wait { background: #495057; color: #fff; }
-  .badge-ok { background: var(--success); color: #fff; }
-  .badge-done { background: var(--info); color: #fff; }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
 
-  /* Modal */
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; justify-content: center; align-items: center; z-index: 999; padding: 1rem; }
-  .modal { background: var(--bg-card); border: 1px solid var(--accent-gold); border-radius: 10px; padding: 1.5rem; width: 100%; max-width: 440px; }
-  .modal h3 { color: var(--accent-gold); margin-bottom: 1rem; }
-  .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem; }
-</style>
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #cbd5e1;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .nav-btn:hover {
+      color: #fff;
+      background: rgba(255,255,255,0.08);
+    }
+
+    .nav-btn.active {
+      background: var(--gold);
+      color: #fff;
+    }
+
+    .nav-btn.outline {
+      border-color: #475569;
+      color: #f8fafc;
+    }
+
+    .nav-btn.outline:hover {
+      border-color: #94a3b8;
+    }
+
+    .nav-btn.admin-active {
+      background: #dc2626;
+      color: #fff;
+      border-color: #dc2626;
+    }
+
+    .nav-btn.merchant-active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 28px auto;
+      padding: 0 20px 60px;
+    }
+
+    .hero-banner {
+      background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 36px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .hero-banner h1 {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+
+    .hero-banner p {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .status-badge {
+      background: #ecfdf5;
+      color: #059669;
+      border: 1px solid #a7f3d0;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 26px 30px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--navy);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .admin-panel {
+      border: 2px solid #fecaca;
+      background: #fffafa;
+    }
+
+    .merchant-panel {
+      border: 2px solid #bfdbfe;
+      background: #f8fbff;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      text-align: left;
+    }
+
+    th {
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 700;
+      padding: 12px 14px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: #f8fafc;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .badge-floor { background: #f1f5f9; color: #334155; }
+    .badge-direct { background: #e0f2fe; color: #0369a1; }
+    .badge-shop { background: #fef3c7; color: #92400e; }
+    .badge-wait { background: #fef9c3; color: #854d0e; }
+    .badge-approved { background: #dcfce7; color: #166534; }
+    .badge-done { background: #e0e7ff; color: #3730a3; }
+    .badge-rejected { background: #fee2e2; color: #991b1b; }
+
+    .btn {
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: none;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-dark { background: var(--navy); color: #fff; }
+    .btn-dark:hover { background: #334155; }
+    .btn-gold { background: var(--gold); color: #fff; }
+    .btn-gold:hover { background: var(--gold-dark); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-green:hover { background: #15803d; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-blue:hover { background: #1d4ed8; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-red:hover { background: #b91c1c; }
+    .btn-gray { background: #e2e8f0; color: #334155; }
+    .btn-gray:hover { background: #cbd5e1; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-group label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    input, select, textarea {
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+      outline: none;
+      background: #fff;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--navy);
+    }
+
+    .inline-input {
+      width: 90px;
+      padding: 5px 8px;
+      font-size: 13px;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #fff;
+      border-radius: 12px;
+      max-width: 440px;
+      width: 100%;
+      padding: 28px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+    }
+
+    .modal-box h3 {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+
+    .receipt-box {
+      background: #f8fafc;
+      border: 1px dashed #94a3b8;
+      border-radius: 8px;
+      padding: 14px;
+      margin: 16px 0;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .hidden { display: none !important; }
+
+    /* =========================================
+       MURDERHELP // 지하 물자 조달소 (비밀창고)
+       ========================================= */
+    body.secret-mode {
+      background-color: var(--dark-bg);
+      color: #e4e4e7;
+    }
+
+    body.secret-mode header {
+      background-color: #000000;
+      border-bottom: 1px solid #3f3f46;
+    }
+
+    .secret-banner {
+      background: linear-gradient(135deg, #18181b 0%, #09090b 100%);
+      border: 1px solid #7f1d1d;
+      border-radius: 10px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 0 25px rgba(220, 38, 38, 0.15);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .secret-tag {
+      color: var(--crimson);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+    }
+
+    .secret-banner h1 {
+      color: #fff;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+
+    .secret-banner p {
+      color: #a1a1aa;
+      font-size: 14px;
+    }
+
+    .code-active {
+      background: rgba(220, 38, 38, 0.15);
+      color: #f87171;
+      border: 1px solid #991b1b;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    .secret-card {
+      background: var(--dark-card);
+      border: 1px solid var(--dark-border);
+      border-radius: 10px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+    }
+
+    .secret-admin-box {
+      border: 1px solid #991b1b;
+      background: #140c0c;
+    }
+
+    .secret-card .card-header {
+      border-bottom-color: var(--dark-border);
+    }
+
+    .secret-card .card-title {
+      color: #f4f4f5;
+    }
+
+    .secret-card th {
+      background: #18181b;
+      color: #a1a1aa;
+      border-bottom-color: #27272a;
+    }
+
+    .secret-card td {
+      border-bottom-color: #27272a;
+      color: #e4e4e7;
+    }
+
+    .secret-card tr:hover td {
+      background: #18181b;
+    }
+
+    .secret-card input, .secret-card select {
+      background: #18181b;
+      border-color: #3f3f46;
+      color: #fff;
+    }
+
+    .secret-card label {
+      color: #a1a1aa;
+    }
+  </style>
 </head>
 <body>
 
-<header>
-  <div class="logo">LEON DEPARTMENT STORE | 레온백화점</div>
-  <nav id="surfaceNav">
-    <button onclick="filterFloor('ALL')">전체 층별안내</button>
-    <button onclick="filterFloor('1F 원자재관')">1F 원자재관</button>
-    <button onclick="filterFloor('2F 정밀부품관')">2F 정밀부품관</button>
-    <button onclick="document.getElementById('applySection').scrollIntoView({behavior:'smooth'})">입점 문의</button>
-    <button onclick="openModal('merchantLoginModal')">상인 로그인</button>
-    <button onclick="toggleAdminAuth()">관리자 설정</button>
-    <button onclick="enterUnderground()">지하 관리자 인증</button>
-  </nav>
-  <nav id="undergroundNav" class="hidden">
-    <button class="btn-danger" onclick="exitUnderground()">SURFACE 복귀</button>
-  </nav>
-</header>
-
-<!-- SURFACE VIEW -->
-<div id="surfaceView" class="container">
-  <div class="hero">
-    <div>
-      <h1>품격 있는 거래의 시작, 레온백화점</h1>
-      <p style="color:var(--text-muted)">엄선된 1차 산업 원자재부터 정밀 공업 부품까지, 투명한 시세와 신속한 정산을 약속합니다.</p>
+  <header>
+    <div class="logo" id="brandLogo" title="LEON DEPARTMENT STORE">
+      LEON DEPARTMENT STORE <span>| 레온백화점</span>
     </div>
-    <div class="status-badge"><span class="status-dot"></span> 금일 정상 영업중</div>
-  </div>
 
-  <!-- [총괄 관리자 전용] 입점 신청 접수 현황 -->
-  <div id="adminAppPanel" class="panel hidden" style="border-color: var(--accent-gold);">
-    <div class="panel-header">
-      <div class="panel-title">🔒 [총괄 관리자 전용] 입점 신청 접수 현황 (보안 분리됨)</div>
+    <nav id="surfaceNav">
+      <button class="nav-btn active" onclick="filterFloor('ALL', this)">전체 층별안내</button>
+      <button class="nav-btn" onclick="filterFloor('1F 원자재관', this)">1F 원자재관</button>
+      <button class="nav-btn" onclick="filterFloor('2F 정밀부품관', this)">2F 정밀부품관</button>
+      <button class="nav-btn" onclick="scrollToSection('applySection')">입점 문의</button>
+      <button class="nav-btn outline" id="merchantNavBtn" onclick="openMerchantModal()">상인 로그인</button>
+      <button class="nav-btn outline" id="adminNavBtn" onclick="toggleAdminAuth()">관리자 설정</button>
+    </nav>
+
+    <nav id="secretNav" class="hidden">
+      <button class="nav-btn outline" id="secretAdminNavBtn" onclick="toggleSecretAdminAuth()">지하 관리자 인증</button>
+      <button class="nav-btn admin-active" onclick="exitSecretMode()">SURFACE 복귀</button>
+    </nav>
+  </header>
+
+  <main id="surfaceView" class="container">
+    <section class="hero-banner">
       <div>
-        <span style="font-size:0.8rem; color:#51cf66; margin-right:0.5rem;">관리자 코드 0614 인증됨</span>
-        <button class="btn btn-sm" onclick="logoutAdmin()">관리자 로그아웃</button>
+        <h1>품격 있는 거래의 시작, 레온백화점</h1>
+        <p>엄선된 1차 산업 원자재부터 정밀 공업 부품까지, 투명한 시세와 신속한 정산을 약속합니다.</p>
       </div>
-    </div>
-    <p class="panel-desc">일반 방문자 및 입점 상인에게는 노출되지 않는 비공개 입점 심사 패널입니다. 승인 시 고유 상점코드(SHOP-XXXX)가 활성화됩니다.</p>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>접수번호</th><th>상호명</th><th>대표자 / 연락처</th><th>주력 품목</th><th>희망 사항</th><th>발급 상점코드</th><th>심사 상태</th><th>관리자 처리</th>
-          </tr>
-        </thead>
-        <tbody id="appTableBody"></tbody>
-      </table>
-    </div>
-  </div>
+      <div class="status-badge">● 금일 정상 영업중</div>
+    </section>
 
-  <!-- [총괄 관리자] 전체 시세 및 재고 관리 -->
-  <div id="adminMarketPanel" class="panel hidden" style="border-color: var(--accent-gold);">
-    <div class="panel-header">
-      <div class="panel-title">⚙ [총괄 관리자] 레온백화점 전체 시세 및 재고 관리</div>
-      <div>
-        <button class="btn btn-primary btn-sm" onclick="openAddItemModal('백화점 직영')">+ 백화점 직영 품목 추가</button>
-        <button class="btn btn-sm" onclick="resetMarketDefaults()">초기값 복원</button>
-      </div>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>소속</th><th>층/구분</th><th>품목명</th><th>설명</th><th>매입가(원)</th><th>판매가(원)</th><th>재고(개)</th><th>관리</th>
-          </tr>
-        </thead>
-        <tbody id="adminItemTableBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- [입점 상인 전용] 매장 품목 및 재고 관리 -->
-  <div id="merchantPanel" class="panel hidden" style="border-color: #339af0;">
-    <div class="panel-header">
-      <div class="panel-title" id="merchantPanelTitle">🏪 [입점 상인 전용] 매장 품목 및 재고 관리</div>
-      <div>
-        <button class="btn btn-primary btn-sm" onclick="openAddItemModal(currentMerchant.storeName)">+ 내 매장 품목 추가</button>
-        <button class="btn btn-sm" onclick="logoutMerchant()">로그아웃</button>
-      </div>
-    </div>
-    <p class="panel-desc">본인 매장 소속 품목의 가격·재고를 수정할 수 있으며, 아래 <b>실시간 거래 신청 현황</b>에서 본인 매장에 들어온 거래 요청을 승인·완료·거절 처리할 수 있습니다.</p>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>층/구분</th><th>품목명</th><th>설명</th><th>매입가(원)</th><th>판매가(원)</th><th>현재 재고(개)</th><th>관리</th>
-          </tr>
-        </thead>
-        <tbody id="merchantItemTableBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 층별 취급 품목 및 오늘의 시세 -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">📊 층별 취급 품목 및 오늘의 시세</div>
-      <span style="font-size:0.8rem; color:var(--text-muted);">* 실시간 재고 상황에 따라 매입/판매가가 변동됩니다.</span>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>층/구분</th><th>입점 매장</th><th>품목명</th><th>설명</th><th>매입가(원)</th><th>판매가(원)</th><th>현재 재고</th><th>거래 예약</th>
-          </tr>
-        </thead>
-        <tbody id="publicItemTableBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 실시간 거래 신청 현황 -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">📋 실시간 거래 신청 현황 (일반 품목 거래 전용)</div>
-      <div>
-        <span style="font-size:0.8rem; color:var(--text-muted); margin-right:0.5rem;">* 입점 신청 내역은 보안 분리되어 표시되지 않습니다.</span>
-        <button id="clearTradesBtn" class="btn btn-danger btn-sm hidden" onclick="clearAllTrades()">전체 내역 비우기</button>
-      </div>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>거래번호</th><th>대상 매장</th><th>거래 구분</th><th>품목 및 수량</th><th>신청자 (닉네임/연락처)</th><th>진행 상태</th><th>처리 (관리자 / 해당 상인)</th>
-          </tr>
-        </thead>
-        <tbody id="tradeTableBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 레온백화점 공식 입점 문의 -->
-  <div id="applySection" class="panel">
-    <div class="panel-header">
-      <div class="panel-title">🏢 레온백화점 공식 입점 문의</div>
-    </div>
-    <p class="panel-desc">입점 심사 승인 시 매장 전용 고유 코드(<b>SHOP-XXXX</b>)가 발급되어 직접 품목 등록 및 거래 승인이 가능합니다. (제출된 신청서는 총괄 관리자 패널로 비공개 전송됩니다.)</p>
-    <form onsubmit="submitApplication(event)">
-      <div class="form-grid">
-        <div class="form-group">
-          <label>상호명 (브랜드/조직명)</label>
-          <input type="text" id="appStoreName" required placeholder="예: 알파 공업사">
+    <section id="adminSection" class="card admin-panel hidden">
+      <div class="card-header">
+        <div class="card-title">🔒 [총괄 관리자 전용] 입점 신청 접수 현황 (보안 분리됨)</div>
+        <div>
+          <span class="card-sub" style="margin-right:10px;">관리자 코드 0614 인증됨</span>
+          <button class="btn btn-gray btn-sm" onclick="logoutAdmin()">관리자 로그아웃</button>
         </div>
-        <div class="form-group">
-          <label>대표자 성함 (인게임 닉네임 / 고유번호)</label>
-          <input type="text" id="appOwner" required placeholder="예: 김레온 / 1024">
+      </div>
+      <p class="card-sub" style="margin-bottom:14px;">일반 방문자 및 입점 상인에게는 노출되지 않는 비공개 입점 심사 패널입니다. 승인 시 고유 상점코드(SHOP-XXXX)가 활성화됩니다.</p>
+      <div class="table-wrap" style="margin-bottom:24px;">
+        <table>
+          <thead>
+            <tr>
+              <th>접수번호</th>
+              <th>상호명</th>
+              <th>대표자 / 연락처</th>
+              <th>주력 품목</th>
+              <th>희망 사항</th>
+              <th>발급 상점코드</th>
+              <th>심사 상태</th>
+              <th>관리자 처리</th>
+            </tr>
+          </thead>
+          <tbody id="adminApplyTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card-header">
+        <div class="card-title">⚙️ [총괄 관리자] 레온백화점 전체 시세 및 재고 관리</div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-dark btn-sm" onclick="openAddItemModal('백화점 직영')">+ 백화점 직영 품목 추가</button>
+          <button class="btn btn-gray btn-sm" onclick="resetDefaultData()">초기값 복원</button>
         </div>
-        <div class="form-group">
-          <label>주력 취급 품목</label>
-          <select id="appCategory">
-            <option>1차 원자재 (나무, 광물, 주괴 등)</option>
-            <option>공업 및 전자 부품</option>
-            <option>식료품 및 소모품</option>
-            <option>기타 특수 품목</option>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>소속</th>
+              <th>층/구분</th>
+              <th>품목명</th>
+              <th>설명</th>
+              <th>매입가(원)</th>
+              <th>판매가(원)</th>
+              <th>재고(개)</th>
+              <th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="adminItemTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="merchantSection" class="card merchant-panel hidden">
+      <div class="card-header">
+        <div class="card-title" id="merchantPanelTitle">🏪 [입점 상인 전용] 매장 품목 및 재고 관리</div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-blue btn-sm" onclick="openAddItemModal(currentMerchant.shopName)">+ 내 매장 품목 추가</button>
+          <button class="btn btn-gray btn-sm" onclick="logoutMerchant()">로그아웃</button>
+        </div>
+      </div>
+      <p class="card-sub" style="margin-bottom:14px;">본인 매장 소속 품목의 가격·재고를 수정할 수 있으며, 아래 <strong>실시간 거래 신청 현황</strong>에서 본인 매장에 들어온 거래 요청을 승인·완료·거절 처리할 수 있습니다.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>층/구분</th>
+              <th>품목명</th>
+              <th>설명</th>
+              <th>매입가(원)</th>
+              <th>판매가(원)</th>
+              <th>현재 재고(개)</th>
+              <th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="merchantItemTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">📊 층별 취급 품목 및 오늘의 시세</div>
+        <div class="card-sub">* 실시간 재고 상황에 따라 매입/판매가가 변동됩니다.</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>층/구분</th>
+              <th>입점 매장</th>
+              <th>품목명</th>
+              <th>설명</th>
+              <th>매입가(원)</th>
+              <th>판매가(원)</th>
+              <th>현재 재고</th>
+              <th>거래 예약</th>
+            </tr>
+          </thead>
+          <tbody id="publicItemTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">📋 실시간 거래 신청 현황 (일반 품목 거래 전용)</div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="card-sub">* 입점 신청 내역은 보안 분리되어 표시되지 않습니다.</span>
+          <button id="clearOrdersBtn" class="btn btn-red btn-sm hidden" onclick="clearAllOrders()">전체 내역 비우기</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>거래번호</th>
+              <th>대상 매장</th>
+              <th>거래 구분</th>
+              <th>품목 및 수량</th>
+              <th>신청자 (닉네임/연락처)</th>
+              <th>진행 상태</th>
+              <th>처리 (관리자 / 해당 상인)</th>
+            </tr>
+          </thead>
+          <tbody id="orderTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="applySection">
+      <div class="card-header">
+        <div class="card-title">🏢 레온백화점 공식 입점 문의</div>
+      </div>
+      <p class="card-sub" style="margin-bottom:18px;">
+        입점 심사 승인 시 매장 전용 고유 코드(<strong>SHOP-XXXX</strong>)가 발급되어 직접 품목 등록 및 거래 승인이 가능합니다. (제출된 신청서는 총괄 관리자 패널로 비공개 전송됩니다.)
+      </p>
+      <form onsubmit="submitShopApply(event)">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>상호명 (브랜드/조직명)</label>
+            <input type="text" id="applyShopName" placeholder="예: 청주 장인공방" required />
+          </div>
+          <div class="form-group">
+            <label>대표자 성함 (인게임 닉네임 / 고유번호)</label>
+            <input type="text" id="applyOwner" placeholder="예: 김레온 / #1024" required />
+          </div>
+          <div class="form-group">
+            <label>주력 취급 품목</label>
+            <select id="applyCategory">
+              <option value="1차 원자재 (나무, 광물, 주괴 등)">1차 원자재 (나무, 광물, 주괴 등)</option>
+              <option value="공업 및 전자 부품">공업 및 전자 부품</option>
+              <option value="식료품 및 소모품">식료품 및 소모품</option>
+              <option value="기타 특수 품목">기타 특수 품목</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>연락처 (디스코드 ID 또는 인게임 번호)</label>
+            <input type="text" id="applyContact" placeholder="예: leon_biz / 010-1234-5678" required />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:18px;">
+          <label>입점 제안 및 희망 사항</label>
+          <input type="text" id="applyNote" placeholder="취급 예정 품목 및 매장 운영 계획을 간략히 적어주세요." />
+        </div>
+        <button type="submit" class="btn btn-dark" style="padding:12px 24px; font-size:14px;">입점 심사 신청서 제출</button>
+      </form>
+    </section>
+  </main>
+
+  <main id="secretView" class="container hidden">
+    <section class="secret-banner">
+      <div>
+        <div class="secret-tag">[ AUTHORIZED PERSONNEL ONLY // VERIFIED ]</div>
+        <h1>MURDERHELP // 지하 물자 조달소</h1>
+        <p>모든 거래 기록은 암호화되며 정산 완료 즉시 파기됩니다. 배신 시 모든 코드 권한이 영구 박탈됩니다.</p>
+      </div>
+      <div class="code-active" id="secretStatusBadge">ACCESS: OPERATIVE</div>
+    </section>
+
+    <div id="secretAdminSection" class="hidden">
+      <section class="secret-card secret-admin-box">
+        <div class="card-header">
+          <div class="card-title">⚠️ [지하 관리자 전용] 지하 물자 단가 및 잔여 재고 통제 (0614 인증됨)</div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-red btn-sm" onclick="addSecretItem()">+ 신규 특수물자 추가</button>
+            <button class="btn btn-gray btn-sm" onclick="resetSecretData()">초기값 복원</button>
+            <button class="btn btn-gray btn-sm" onclick="logoutSecretAdmin()">관리자 잠금</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>등급 코드</th>
+                <th>품목명</th>
+                <th>설명</th>
+                <th>공급 단가(원)</th>
+                <th>잔여 재고(개)</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="secretAdminItemTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="secret-card secret-admin-box">
+        <div class="card-header">
+          <div class="card-title">📡 [지하 관리자 전용] 암호화 조달 요청 로그</div>
+          <button class="btn btn-red btn-sm" onclick="clearSecretLogs()">로그 전체 파기</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>로그 ID</th>
+                <th>호출부호</th>
+                <th>요청 품목 및 수량</th>
+                <th>접선 위치 / 전달 방식</th>
+                <th>상태</th>
+              </tr>
+            </thead>
+            <tbody id="secretLogTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="secret-card">
+      <div class="card-header">
+        <div class="card-title">📦 특수 물자 및 설계도 목록</div>
+        <div style="font-size:13px; color:#a1a1aa;">* 현금 또는 검은돈 정산 가능 (단가 및 재고 수정은 지하 관리자 인증 필요)</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>등급 코드</th>
+              <th>품목명</th>
+              <th>설명</th>
+              <th>공급 단가(원)</th>
+              <th>잔여 재고</th>
+            </tr>
+          </thead>
+          <tbody id="secretPublicItemTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="secret-card">
+      <div class="card-header">
+        <div class="card-title">🔐 암호화 거래 및 접선 요청</div>
+        <div style="font-size:13px; color:#a1a1aa;">* 전송된 전문은 지하 관리자(0614)에게만 비공개 수신됩니다.</div>
+      </div>
+      <form onsubmit="submitSecretOrder(event)">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>조직원 코드명 (또는 익명 호출부호)</label>
+            <input type="text" id="secCaller" placeholder="예: VIPER-04" required />
+          </div>
+          <div class="form-group">
+            <label>요청 품목 및 수량</label>
+            <input type="text" id="secItem" placeholder="예: 9mm 탄약 200발 / 피스톨 설계도 1장" required />
+          </div>
+          <div class="form-group">
+            <label>희망 접선 위치 / 전달 방식</label>
+            <input type="text" id="secDrop" placeholder="예: 북부 폐창고 3번 컨테이너 / 검은돈 정산" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-red" style="padding:11px 22px;">암호화 전문 전송</button>
+      </form>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="orderModal">
+    <div class="modal-box">
+      <h3>🛒 일반 품목 거래 예약</h3>
+      <p class="card-sub" id="orderModalItemInfo"></p>
+      <form onsubmit="confirmOrderSubmit(event)" style="margin-top:16px;">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>거래 구분</label>
+          <select id="orderType">
+            <option value="구매 신청">백화점/매장에서 구매 (판매가 기준)</option>
+            <option value="판매(납품) 신청">백화점/매장에 판매 납품 (매입가 기준)</option>
           </select>
         </div>
-        <div class="form-group">
-          <label>연락처 (디스코드 ID 또는 인게임 번호)</label>
-          <input type="text" id="appContact" required placeholder="예: leon#0001 / 555-0199">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>수량 (개)</label>
+          <input type="number" id="orderQty" min="1" value="1" required />
         </div>
-      </div>
-      <div class="form-group" style="margin-bottom:1rem;">
-        <label>입점 제안 및 희망 사항</label>
-        <textarea id="appNote" rows="2" placeholder="희망 층수 및 취급 품목 상세 내용을 입력하세요."></textarea>
-      </div>
-      <button type="submit" class="btn btn-primary">입점 심사 신청서 제출</button>
-    </form>
-  </div>
-</div>
-
-<!-- UNDERGROUND VIEW -->
-<div id="undergroundView" class="container hidden">
-  <div class="hero" style="border-color: var(--accent-gold);">
-    <div>
-      <div style="font-size:0.75rem; letter-spacing:2px; color:var(--accent-gold); font-weight:700;">[ AUTHORIZED PERSONNEL ONLY // VERIFIED ]</div>
-      <h1>MURDERHELP // 지하 물자 조달소</h1>
-      <p style="color:var(--text-muted)">모든 거래 기록은 암호화되며 정산 완료 즉시 파기됩니다. 배신 시 모든 코드 권한이 영구 박탈됩니다.</p>
-    </div>
-    <div class="status-badge" style="background:rgba(255,42,42,0.15); color:#ff5252; border-color:#ff2a2a;">ACCESS: OPERATIVE</div>
-  </div>
-
-  <!-- 지하 관리자 전용 통제 -->
-  <div class="panel" style="border-color: var(--accent-gold);">
-    <div class="panel-header">
-      <div class="panel-title">⚠ [지하 관리자 전용] 지하 물자 단가 및 잔여 재고 통제 (0614 인증됨)</div>
-      <div>
-        <button class="btn btn-primary btn-sm" onclick="openModal('addUgItemModal')">+ 신규 특수물자 추가</button>
-        <button class="btn btn-sm" onclick="resetUgDefaults()">초기값 복원</button>
-        <button class="btn btn-danger btn-sm" onclick="exitUnderground()">관리자 잠금</button>
-      </div>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>등급 코드</th><th>품목명</th><th>설명</th><th>공급 단가(원)</th><th>잔여 재고(개)</th><th>관리</th>
-          </tr>
-        </thead>
-        <tbody id="ugAdminItemBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 암호화 조달 요청 로그 -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">📡 [지하 관리자 전용] 암호화 조달 요청 로그</div>
-      <button class="btn btn-danger btn-sm" onclick="clearUgLogs()">로그 전체 파기</button>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>로그 ID</th><th>호출부호</th><th>요청 품목 및 수량</th><th>접선 위치 / 전달 방식</th><th>상태</th>
-          </tr>
-        </thead>
-        <tbody id="ugLogBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 특수 물자 목록 -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">📦 특수 물자 및 설계도 목록</div>
-      <span style="font-size:0.8rem; color:var(--text-muted);">* 현금 또는 검은돈 정산 가능 (단가 및 재고 수정은 지하 관리자 인증 필요)</span>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>등급 코드</th><th>품목명</th><th>설명</th><th>공급 단가(원)</th><th>잔여 재고</th>
-          </tr>
-        </thead>
-        <tbody id="ugPublicItemBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 암호화 거래 및 접선 요청 -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">🔐 암호화 거래 및 접선 요청</div>
-    </div>
-    <p class="panel-desc">* 전송된 전문은 지하 관리자(0614)에게만 비공개 수신됩니다.</p>
-    <form onsubmit="submitUgOrder(event)">
-      <div class="form-grid">
-        <div class="form-group">
-          <label>조직원 코드명 (또는 익명 호출부호)</label>
-          <input type="text" id="ugCaller" required placeholder="예: SHADOW-09">
+        <div class="form-group" style="margin-bottom:16px;">
+          <label>신청자 닉네임 및 연락처</label>
+          <input type="text" id="orderBuyer" placeholder="예: 홍길동 / #2045" required />
         </div>
-        <div class="form-group">
-          <label>요청 품목 및 수량</label>
-          <input type="text" id="ugOrderText" required placeholder="예: C-01 특수 암호화 모듈 2개">
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button type="button" class="btn btn-gray" onclick="closeModal('orderModal')">취소</button>
+          <button type="submit" class="btn btn-dark">거래 예약 전송</button>
         </div>
-        <div class="form-group">
-          <label>희망 접선 위치 / 전달 방식</label>
-          <input type="text" id="ugLocation" required placeholder="예: 북부 폐창고 3번 컨테이너">
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="merchantModal">
+    <div class="modal-box">
+      <h3>🏪 입점 상인 전용 로그인</h3>
+      <p class="card-sub">총괄 관리자에게 발급받은 상점 고유 코드(SHOP-XXXX)를 입력하세요.</p>
+      <div class="form-group" style="margin:16px 0;">
+        <label>상점 고유 코드</label>
+        <input type="text" id="merchantCodeInput" placeholder="예: SHOP-1001" />
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-gray" onclick="closeModal('merchantModal')">닫기</button>
+        <button type="button" class="btn btn-blue" onclick="loginMerchant()">로그인</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="addItemModal">
+    <div class="modal-box">
+      <h3>➕ 신규 취급 품목 등록</h3>
+      <p class="card-sub" id="addItemOwnerLabel"></p>
+      <form onsubmit="submitNewItem(event)" style="margin-top:14px;">
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>층/구분</label>
+          <select id="newItemFloor">
+            <option value="1F 원자재관">1F 원자재관</option>
+            <option value="2F 정밀부품관">2F 정밀부품관</option>
+          </select>
         </div>
-      </div>
-      <button type="submit" class="btn btn-primary">암호화 전문 전송</button>
-    </form>
-  </div>
-</div>
-
-<!-- MODALS -->
-<!-- 일반 품목 거래 예약 모달 -->
-<div id="tradeModal" class="modal-backdrop hidden">
-  <div class="modal">
-    <h3>🛒 일반 품목 거래 예약</h3>
-    <p id="tradeTargetInfo" style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.8rem;"></p>
-    <div class="form-group">
-      <label>거래 구분</label>
-      <select id="tradeType">
-        <option value="구매">백화점/매장에서 구매 (판매가 기준)</option>
-        <option value="판매 납품">백화점/매장에 판매 납품 (매입가 기준)</option>
-      </select>
-    </div>
-    <div class="form-group" style="margin-top:0.8rem;">
-      <label>수량 (개)</label>
-      <input type="number" id="tradeQty" value="1" min="1">
-    </div>
-    <div class="form-group" style="margin-top:0.8rem;">
-      <label>신청자 닉네임 및 연락처</label>
-      <input type="text" id="tradeUser" placeholder="예: 홍길동 / 555-1234">
-    </div>
-    <div class="modal-actions">
-      <button class="btn" onclick="closeModal('tradeModal')">취소</button>
-      <button class="btn btn-primary" onclick="confirmTrade()">거래 예약 전송</button>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>품목명</label>
+          <input type="text" id="newItemName" placeholder="예: 구리 주괴" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>품목 설명</label>
+          <input type="text" id="newItemDesc" placeholder="예: 전선 및 회로 제작용 정련 구리" required />
+        </div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label>매입가(원)</label>
+            <input type="number" id="newItemBuy" value="3000" required />
+          </div>
+          <div class="form-group">
+            <label>판매가(원)</label>
+            <input type="number" id="newItemSell" value="4500" required />
+          </div>
+          <div class="form-group">
+            <label>초기 재고(개)</label>
+            <input type="number" id="newItemStock" value="50" required />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button type="button" class="btn btn-gray" onclick="closeModal('addItemModal')">취소</button>
+          <button type="submit" class="btn btn-dark">품목 등록</button>
+        </div>
+      </form>
     </div>
   </div>
-</div>
 
-<!-- 입점 상인 로그인 모달 -->
-<div id="merchantLoginModal" class="modal-backdrop hidden">
-  <div class="modal">
-    <h3>🏪 입점 상인 전용 로그인</h3>
-    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.8rem;">총괄 관리자에게 발급받은 상점 고유 코드(SHOP-XXXX)를 입력하세요.</p>
-    <div class="form-group">
-      <label>상점 고유 코드</label>
-      <input type="text" id="merchantCodeInput" placeholder="예: SHOP-1001">
-    </div>
-    <div class="modal-actions">
-      <button class="btn" onclick="closeModal('merchantLoginModal')">닫기</button>
-      <button class="btn btn-primary" onclick="loginMerchant()">로그인</button>
+  <div class="modal-backdrop" id="receiptModal">
+    <div class="modal-box">
+      <div style="font-size:12px; font-weight:800; color:#16a34a; margin-bottom:4px;">접수 완료</div>
+      <h3>처리가 완료되었습니다</h3>
+      <p class="card-sub">아래 내역이 시스템에 안전하게 기록되었습니다.</p>
+      <div class="receipt-box" id="receiptContent"></div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" class="btn btn-dark" onclick="closeModal('receiptModal')">확인</button>
+      </div>
     </div>
   </div>
-</div>
 
-<!-- 신규 취급 품목 등록 모달 -->
-<div id="addItemModal" class="modal-backdrop hidden">
-  <div class="modal">
-    <h3>➕ 신규 취급 품목 등록</h3>
-    <input type="hidden" id="newItemStore">
-    <div class="form-group">
-      <label>층/구분</label>
-      <select id="newItemFloor">
-        <option>1F 원자재관</option>
-        <option>2F 정밀부품관</option>
-      </select>
-    </div>
-    <div class="form-group" style="margin-top:0.6rem;">
-      <label>품목명</label>
-      <input type="text" id="newItemName" placeholder="품목 이름">
-    </div>
-    <div class="form-group" style="margin-top:0.6rem;">
-      <label>품목 설명</label>
-      <input type="text" id="newItemDesc" placeholder="간단한 설명">
-    </div>
-    <div class="form-grid" style="margin-top:0.6rem; margin-bottom:0;">
-      <div class="form-group">
-        <label>매입가(원)</label>
-        <input type="number" id="newItemBuy" value="3000">
-      </div>
-      <div class="form-group">
-        <label>판매가(원)</label>
-        <input type="number" id="newItemSell" value="4500">
-      </div>
-      <div class="form-group">
-        <label>초기 재고(개)</label>
-        <input type="number" id="newItemStock" value="50">
-      </div>
-    </div>
-    <div class="modal-actions">
-      <button class="btn" onclick="closeModal('addItemModal')">취소</button>
-      <button class="btn btn-primary" onclick="addNewItem()">품목 등록</button>
-    </div>
-  </div>
-</div>
+  <script>
+    const DEFAULT_ITEMS = [
+      { id: 1, shop: '백화점 직영', floor: '1F 원자재관', name: '목재 (나무)', desc: '건축 및 기초 가공용 표준 원목 자재', buyPrice: 4000, sellPrice: 5500, stock: 120 },
+      { id: 2, shop: '백화점 직영', floor: '1F 원자재관', name: '철 주괴', desc: '고순도 제련 철괴, 공업 제작 필수 자재', buyPrice: 3500, sellPrice: 5000, stock: 85 },
+      { id: 3, shop: '백화점 직영', floor: '1F 원자재관', name: '금 주괴', desc: '귀금속 제련 골드바, 고가치 자산 및 특수 부품용', buyPrice: 35000, sellPrice: 45000, stock: 24 },
+      { id: 4, shop: '백화점 직영', floor: '2F 정밀부품관', name: '전자제어부품', desc: '정밀 회로 및 자동화 설비용 핵심 모듈', buyPrice: 180000, sellPrice: 210000, stock: 15 }
+    ];
 
-<!-- 신규 특수물자 등록 모달 -->
-<div id="addUgItemModal" class="modal-backdrop hidden">
-  <div class="modal">
-    <h3>➕ 신규 특수물자 등록</h3>
-    <div class="form-group">
-      <label>등급 코드</label>
-      <input type="text" id="ugNewCode" placeholder="예: S-03">
-    </div>
-    <div class="form-group" style="margin-top:0.6rem;">
-      <label>품목명</label>
-      <input type="text" id="ugNewName" placeholder="특수 물자명">
-    </div>
-    <div class="form-group" style="margin-top:0.6rem;">
-      <label>설명</label>
-      <input type="text" id="ugNewDesc" placeholder="용도 및 주의사항">
-    </div>
-    <div class="form-grid" style="margin-top:0.6rem; margin-bottom:0;">
-      <div class="form-group">
-        <label>공급 단가(원)</label>
-        <input type="number" id="ugNewPrice" value="50000">
-      </div>
-      <div class="form-group">
-        <label>잔여 재고(개)</label>
-        <input type="number" id="ugNewStock" value="5">
-      </div>
-    </div>
-    <div class="modal-actions">
-      <button class="btn" onclick="closeModal('addUgItemModal')">취소</button>
-      <button class="btn btn-primary" onclick="addUgItem()">등록</button>
-    </div>
-  </div>
-</div>
+    const DEFAULT_APPLIES = [
+      { id: 'ST-01', shopName: '청주 장인공방', owner: '김장인 / #1042', category: '1차 원자재 (나무, 광물, 주괴 등)', contact: 'jangin_01', note: '고급 목재 및 주괴 상시 납품 희망', code: 'SHOP-1001', status: '입점승인' }
+    ];
 
-<!-- 공통 안내 팝업 모달 -->
-<div id="noticeModal" class="modal-backdrop hidden">
-  <div class="modal">
-    <h3 id="noticeTitle">처리 완료</h3>
-    <p id="noticeMessage" style="font-size:0.95rem; margin-bottom:1rem;"></p>
-    <div class="modal-actions">
-      <button class="btn btn-primary" onclick="closeModal('noticeModal')">확인</button>
-    </div>
-  </div>
-</div>
+    const DEFAULT_ORDERS = [];
 
-<script>
-  const ADMIN_PASS = "0614";
-  let isAdmin = false;
-  let currentMerchant = null;
-  let currentFloorFilter = "ALL";
-  let selectedItemId = null;
+    const DEFAULT_SECRET_ITEMS = [
+      { id: 1, grade: 'CLASS-A', name: '9mm 표준 탄약 박스', desc: '50발들이 밀봉 탄약팩 (무각인)', price: 45000, stock: 30 },
+      { id: 2, grade: 'CLASS-S', name: '피스톨 설계도 (9mm)', desc: '개인 화기 조립용 원본 도면', price: 350000, stock: 5 },
+      { id: 3, grade: 'CLASS-B', name: '특수 방탄 플레이트', desc: '중량급 세라믹 방탄판', price: 80000, stock: 18 }
+    ];
 
-  const defaultItems = [
-    { id: 1, floor: "1F 원자재관", store: "백화점 직영", name: "고순도 철 주괴", desc: "제련 완료된 건축 및 공업용 표준 철괴", buy: 1200, sell: 1800, stock: 340 },
-    { id: 2, floor: "1F 원자재관", store: "백화점 직영", name: "압축 목재 판재", desc: "가구 및 시설 확장에 쓰이는 고급 목재", buy: 800, sell: 1250, stock: 520 },
-    { id: 3, floor: "2F 정밀부품관", store: "백화점 직영", name: "정밀 전자 회로기판", desc: "통신 장비 및 고급 설비용 핵심 기판", buy: 4500, sell: 6800, stock: 95 },
-    { id: 4, floor: "2F 정밀부품관", store: "오메가 공업", name: "고출력 서보 모터", desc: "중장비 및 자동화 설비 구동 부품", buy: 7000, sell: 9800, stock: 42 }
-  ];
+    let items = JSON.parse(localStorage.getItem('leon_items')) || structuredClone(DEFAULT_ITEMS);
+    let applies = JSON.parse(localStorage.getItem('leon_applies')) || structuredClone(DEFAULT_APPLIES);
+    let orders = JSON.parse(localStorage.getItem('leon_orders')) || structuredClone(DEFAULT_ORDERS);
+    let secretItems = JSON.parse(localStorage.getItem('leon_secret_items')) || structuredClone(DEFAULT_SECRET_ITEMS);
+    let secretLogs = JSON.parse(localStorage.getItem('leon_secret_logs')) || [];
 
-  const defaultApps = [
-    { id: "APP-001", storeName: "오메가 공업", owner: "박엔진 / 2041", category: "공업 및 전자 부품", contact: "omega_eng#1122", note: "2F 정밀부품관 입점 희망", code: "SHOP-1001", status: "승인됨" },
-    { id: "APP-002", storeName: "그린필드 농산", owner: "최농부 / 3088", category: "식료품 및 소모품", contact: "555-8821", note: "신선 식자재 상시 납품 가능", code: "-", status: "심사대기" }
-  ];
+    let currentFloor = 'ALL';
+    let isAdmin = false;
+    let isSecretAdmin = false;
+    let currentMerchant = null;
+    let selectedOrderItem = null;
+    let addItemTargetShop = '백화점 직영';
 
-  const defaultTrades = [
-    { id: "TR-101", store: "백화점 직영", type: "구매", itemSummary: "고순도 철 주괴 x 20개", user: "이건축 / 555-3310", status: "대기중" },
-    { id: "TR-102", store: "오메가 공업", type: "판매 납품", itemSummary: "고출력 서보 모터 x 5개", user: "정조달 / 555-7741", status: "승인됨" }
-  ];
+    // 로고 5회 클릭 감지 (비밀창고 입장 조건)
+    let logoClickCount = 0;
+    let logoClickTimer = null;
 
-  const defaultUgItems = [
-    { id: 1, code: "S-01", name: "군용 암호화 무전기", desc: "감청 불가 주파수 도약 통신기", price: 85000, stock: 8 },
-    { id: 2, code: "X-09", name: "특수 합금 금고 해체 키트", desc: "고강도 보안 잠금장치 무력화 장비", price: 150000, stock: 3 }
-  ];
+    document.getElementById('brandLogo').addEventListener('click', () => {
+      if (document.body.classList.contains('secret-mode')) return;
+      logoClickCount++;
+      clearTimeout(logoClickTimer);
+      logoClickTimer = setTimeout(() => { logoClickCount = 0; }, 2500);
 
-  const defaultUgLogs = [
-    { id: "LOG-701", caller: "VIPER-01", order: "군용 암호화 무전기 2개", location: "항구 4번 부두 야간 접선", status: "접수완료" }
-  ];
+      if (logoClickCount >= 5) {
+        logoClickCount = 0;
+        enterSecretMode();
+      }
+    });
 
-  let items = JSON.parse(localStorage.getItem("leon_items")) || JSON.parse(JSON.stringify(defaultItems));
-  let applications = JSON.parse(localStorage.getItem("leon_apps")) || JSON.parse(JSON.stringify(defaultApps));
-  let trades = JSON.parse(localStorage.getItem("leon_trades")) || JSON.parse(JSON.stringify(defaultTrades));
-  let ugItems = JSON.parse(localStorage.getItem("leon_ug_items")) || JSON.parse(JSON.stringify(defaultUgItems));
-  let ugLogs = JSON.parse(localStorage.getItem("leon_ug_logs")) || JSON.parse(JSON.stringify(defaultUgLogs));
-
-  function saveAll() {
-    localStorage.setItem("leon_items", JSON.stringify(items));
-    localStorage.setItem("leon_apps", JSON.stringify(applications));
-    localStorage.setItem("leon_trades", JSON.stringify(trades));
-    localStorage.setItem("leon_ug_items", JSON.stringify(ugItems));
-    localStorage.setItem("leon_ug_logs", JSON.stringify(ugLogs));
-  }
-
-  function showNotice(title, msg) {
-    document.getElementById("noticeTitle").innerText = title;
-    document.getElementById("noticeMessage").innerText = msg;
-    openModal("noticeModal");
-  }
-
-  function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
-  function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
-
-  function renderAll() {
-    renderPublicItems();
-    renderTrades();
-    if (isAdmin) {
-      document.getElementById("adminAppPanel").classList.remove("hidden");
-      document.getElementById("adminMarketPanel").classList.remove("hidden");
-      document.getElementById("clearTradesBtn").classList.remove("hidden");
-      renderAdminApps();
-      renderAdminItems();
-    } else {
-      document.getElementById("adminAppPanel").classList.add("hidden");
-      document.getElementById("adminMarketPanel").classList.add("hidden");
-      document.getElementById("clearTradesBtn").classList.add("hidden");
+    function enterSecretMode() {
+      document.body.classList.add('secret-mode');
+      document.getElementById('surfaceView').classList.add('hidden');
+      document.getElementById('surfaceNav').classList.add('hidden');
+      document.getElementById('secretView').classList.remove('hidden');
+      document.getElementById('secretNav').classList.remove('hidden');
+      renderSecretAll();
     }
 
-    if (currentMerchant) {
-      document.getElementById("merchantPanel").classList.remove("hidden");
-      document.getElementById("merchantPanelTitle").innerText = `🏪 [입점 상인 전용] ${currentMerchant.storeName} (${currentMerchant.code}) 매장 관리`;
-      renderMerchantItems();
-    } else {
-      document.getElementById("merchantPanel").classList.add("hidden");
+    function exitSecretMode() {
+      isSecretAdmin = false;
+      document.body.classList.remove('secret-mode');
+      document.getElementById('secretView').classList.add('hidden');
+      document.getElementById('secretNav').classList.add('hidden');
+      document.getElementById('surfaceView').classList.remove('hidden');
+      document.getElementById('surfaceNav').classList.remove('hidden');
     }
 
-    renderUg();
-  }
+    function saveAll() {
+      localStorage.setItem('leon_items', JSON.stringify(items));
+      localStorage.setItem('leon_applies', JSON.stringify(applies));
+      localStorage.setItem('leon_orders', JSON.stringify(orders));
+      localStorage.setItem('leon_secret_items', JSON.stringify(secretItems));
+      localStorage.setItem('leon_secret_logs', JSON.stringify(secretLogs));
+    }
 
-  function filterFloor(floor) {
-    currentFloorFilter = floor;
-    renderPublicItems();
-  }
+    function renderAll() {
+      renderPublicItems();
+      renderOrders();
+      renderAdminPanel();
+      renderMerchantPanel();
+    }
 
-  function renderPublicItems() {
-    const tbody = document.getElementById("publicItemTableBody");
-    tbody.innerHTML = "";
-    const filtered = currentFloorFilter === "ALL" ? items : items.filter(i => i.floor === currentFloorFilter);
-    filtered.forEach(item => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td>${item.floor}</td>
-        <td><b>${item.store}</b></td>
-        <td>${item.name}</td>
-        <td style="color:var(--text-muted)">${item.desc}</td>
-        <td>${item.buy.toLocaleString()}원</td>
-        <td style="color:var(--accent-gold); font-weight:700;">${item.sell.toLocaleString()}원</td>
-        <td>${item.stock}개</td>
-        <td><button class="btn btn-primary btn-sm" onclick="openTradeModal(${item.id})">거래 예약</button></td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
+    function renderPublicItems() {
+      const tbody = document.getElementById('publicItemTableBody');
+      const filtered = currentFloor === 'ALL' ? items : items.filter(i => i.floor === currentFloor);
 
-  function renderAdminItems() {
-    const tbody = document.getElementById("adminItemTableBody");
-    tbody.innerHTML = "";
-    items.forEach(item => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td>${item.store}</td>
-        <td>${item.floor}</td>
-        <td>${item.name}</td>
-        <td>${item.desc}</td>
-        <td><input type="number" value="${item.buy}" style="width:90px" onchange="updateItemField(${item.id}, 'buy', this.value)"></td>
-        <td><input type="number" value="${item.sell}" style="width:90px" onchange="updateItemField(${item.id}, 'sell', this.value)"></td>
-        <td><input type="number" value="${item.stock}" style="width:75px" onchange="updateItemField(${item.id}, 'stock', this.value)"></td>
-        <td><button class="btn btn-danger btn-sm" onclick="deleteItem(${item.id})">삭제</button></td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">등록된 취급 품목이 없습니다.</td></tr>`;
+        return;
+      }
 
-  function renderMerchantItems() {
-    if (!currentMerchant) return;
-    const tbody = document.getElementById("merchantItemTableBody");
-    tbody.innerHTML = "";
-    items.filter(i => i.store === currentMerchant.storeName).forEach(item => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td>${item.floor}</td>
-        <td>${item.name}</td>
-        <td>${item.desc}</td>
-        <td><input type="number" value="${item.buy}" style="width:90px" onchange="updateItemField(${item.id}, 'buy', this.value)"></td>
-        <td><input type="number" value="${item.sell}" style="width:90px" onchange="updateItemField(${item.id}, 'sell', this.value)"></td>
-        <td><input type="number" value="${item.stock}" style="width:75px" onchange="updateItemField(${item.id}, 'stock', this.value)"></td>
-        <td><button class="btn btn-danger btn-sm" onclick="deleteItem(${item.id})">삭제</button></td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
+      tbody.innerHTML = filtered.map(item => `
+        <tr>
+          <td><span class="badge badge-floor">${item.floor}</span></td>
+          <td><span class="badge ${item.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${item.shop}</span></td>
+          <td><strong>${item.name}</strong></td>
+          <td style="color:#475569;">${item.desc}</td>
+          <td>${Number(item.buyPrice).toLocaleString()}원</td>
+          <td><strong>${Number(item.sellPrice).toLocaleString()}원</strong></td>
+          <td>${item.stock}개</td>
+          <td>
+            <button class="btn btn-dark btn-sm" onclick="openOrderModal(${item.id})">거래 예약</button>
+          </td>
+        </tr>
+      `).join('');
+    }
 
-  function updateItemField(id, field, val) {
-    const item = items.find(i => i.id === id);
-    if (item) {
-      item[field] = Number(val);
+    function renderOrders() {
+      const tbody = document.getElementById('orderTableBody');
+      const clearBtn = document.getElementById('clearOrdersBtn');
+      isAdmin ? clearBtn.classList.remove('hidden') : clearBtn.classList.add('hidden');
+
+      if (orders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = orders.map(ord => {
+        let statusBadge = `<span class="badge badge-wait">심사대기</span>`;
+        if (ord.status === '거래승인') statusBadge = `<span class="badge badge-approved">거래승인</span>`;
+        if (ord.status === '거래완료') statusBadge = `<span class="badge badge-done">거래완료</span>`;
+        if (ord.status === '거절') statusBadge = `<span class="badge badge-rejected">거절</span>`;
+
+        const canManage = isAdmin || (currentMerchant && currentMerchant.shopName === ord.shop);
+        let actionBtns = `<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>`;
+
+        if (canManage) {
+          actionBtns = `
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+              <button class="btn btn-green btn-sm" onclick="updateOrderStatus('${ord.id}', '거래승인')">거래승인</button>
+              <button class="btn btn-blue btn-sm" onclick="updateOrderStatus('${ord.id}', '거래완료')">거래완료</button>
+              <button class="btn btn-red btn-sm" onclick="updateOrderStatus('${ord.id}', '거절')">거절</button>
+            </div>
+          `;
+        }
+
+        return `
+          <tr>
+            <td><strong>${ord.id}</strong></td>
+            <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${ord.shop}</span></td>
+            <td>${ord.type}</td>
+            <td><strong>${ord.itemName}</strong> (${ord.qty}개)</td>
+            <td>${ord.buyer}</td>
+            <td>${statusBadge}</td>
+            <td>${actionBtns}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAdminPanel() {
+      const section = document.getElementById('adminSection');
+      const navBtn = document.getElementById('adminNavBtn');
+
+      if (!isAdmin) {
+        section.classList.add('hidden');
+        navBtn.classList.remove('admin-active');
+        navBtn.textContent = '관리자 설정';
+        return;
+      }
+
+      section.classList.remove('hidden');
+      navBtn.classList.add('admin-active');
+      navBtn.textContent = '관리자 인증됨 (0614)';
+
+      const applyTbody = document.getElementById('adminApplyTableBody');
+      if (applies.length === 0) {
+        applyTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:20px;">접수된 입점 신청서가 없습니다.</td></tr>`;
+      } else {
+        applyTbody.innerHTML = applies.map(app => {
+          let stBadge = `<span class="badge badge-wait">심사대기</span>`;
+          if (app.status === '입점승인') stBadge = `<span class="badge badge-approved">입점승인</span>`;
+          if (app.status === '반려') stBadge = `<span class="badge badge-rejected">반려</span>`;
+
+          return `
+            <tr>
+              <td><strong>${app.id}</strong></td>
+              <td><strong>${app.shopName}</strong></td>
+              <td>${app.owner}<br><span style="font-size:12px; color:#64748b;">${app.contact}</span></td>
+              <td>${app.category}</td>
+              <td style="max-width:200px; font-size:13px;">${app.note || '-'}</td>
+              <td><code style="background:#f1f5f9; padding:3px 6px; border-radius:4px; font-weight:700;">${app.code}</code></td>
+              <td>${stBadge}</td>
+              <td>
+                <div style="display:flex; gap:4px;">
+                  <button class="btn btn-green btn-sm" onclick="updateApplyStatus('${app.id}', '입점승인')">입점승인</button>
+                  <button class="btn btn-red btn-sm" onclick="updateApplyStatus('${app.id}', '반려')">반려</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const itemTbody = document.getElementById('adminItemTableBody');
+      itemTbody.innerHTML = items.map(item => `
+        <tr>
+          <td><span class="badge ${item.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${item.shop}</span></td>
+          <td>${item.floor}</td>
+          <td><strong>${item.name}</strong></td>
+          <td>${item.desc}</td>
+          <td><input type="number" class="inline-input" value="${item.buyPrice}" onchange="editItemField(${item.id}, 'buyPrice', this.value)" /></td>
+          <td><input type="number" class="inline-input" value="${item.sellPrice}" onchange="editItemField(${item.id}, 'sellPrice', this.value)" /></td>
+          <td><input type="number" class="inline-input" value="${item.stock}" onchange="editItemField(${item.id}, 'stock', this.value)" /></td>
+          <td><button class="btn btn-red btn-sm" onclick="deleteItem(${item.id})">삭제</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function renderMerchantPanel() {
+      const section = document.getElementById('merchantSection');
+      const navBtn = document.getElementById('merchantNavBtn');
+
+      if (!currentMerchant) {
+        section.classList.add('hidden');
+        navBtn.classList.remove('merchant-active');
+        navBtn.textContent = '상인 로그인';
+        return;
+      }
+
+      section.classList.remove('hidden');
+      navBtn.classList.add('merchant-active');
+      navBtn.textContent = `${currentMerchant.shopName} (${currentMerchant.code})`;
+      document.getElementById('merchantPanelTitle').textContent = `🏪 [입점 상인 전용] ${currentMerchant.shopName} (${currentMerchant.code}) 품목 및 재고 관리`;
+
+      const myItems = items.filter(i => i.shop === currentMerchant.shopName);
+      const tbody = document.getElementById('merchantItemTableBody');
+
+      if (myItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:20px;">등록된 매장 품목이 없습니다. 우측 상단 '+ 내 매장 품목 추가' 버튼을 눌러 등록하세요.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = myItems.map(item => `
+        <tr>
+          <td>${item.floor}</td>
+          <td><strong>${item.name}</strong></td>
+          <td>${item.desc}</td>
+          <td><input type="number" class="inline-input" value="${item.buyPrice}" onchange="editItemField(${item.id}, 'buyPrice', this.value)" /></td>
+          <td><input type="number" class="inline-input" value="${item.sellPrice}" onchange="editItemField(${item.id}, 'sellPrice', this.value)" /></td>
+          <td><input type="number" class="inline-input" value="${item.stock}" onchange="editItemField(${item.id}, 'stock', this.value)" /></td>
+          <td><button class="btn btn-red btn-sm" onclick="deleteItem(${item.id})">삭제</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function filterFloor(floor, btn) {
+      currentFloor = floor;
+      document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderPublicItems();
+    }
+
+    function scrollToSection(id) {
+      document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function toggleAdminAuth() {
+      if (isAdmin) {
+        logoutAdmin();
+        return;
+      }
+      const pw = prompt('총괄 관리자 비밀번호를 입력하세요:');
+      if (pw === '0614') {
+        isAdmin = true;
+        renderAll();
+        showReceipt('총괄 관리자 인증 완료', '비밀번호 0614 인증에 성공했습니다.<br>비공개 입점 신청 현황 및 전체 시세 관리 패널이 활성화되었습니다.');
+      } else if (pw !== null) {
+        alert('관리자 비밀번호가 일치하지 않습니다.');
+      }
+    }
+
+    function logoutAdmin() {
+      isAdmin = false;
+      renderAll();
+    }
+
+    function openMerchantModal() {
+      if (currentMerchant) {
+        scrollToSection('merchantSection');
+        return;
+      }
+      document.getElementById('merchantCodeInput').value = '';
+      document.getElementById('merchantModal').classList.add('show');
+    }
+
+    function loginMerchant() {
+      const code = document.getElementById('merchantCodeInput').value.trim().toUpperCase();
+      const found = applies.find(a => a.code === code && a.status === '입점승인');
+      if (!found) {
+        alert('유효하지 않거나 아직 입점 승인되지 않은 상점 코드입니다.');
+        return;
+      }
+      currentMerchant = found;
+      closeModal('merchantModal');
+      renderAll();
+      showReceipt('입점 상인 로그인 완료', `상호명: <strong>${found.shopName}</strong><br>발급코드: <strong>${found.code}</strong><br>내 매장 품목 관리 및 거래 승인 권한이 활성화되었습니다.`);
+    }
+
+    function logoutMerchant() {
+      currentMerchant = null;
+      renderAll();
+    }
+
+    function submitShopApply(e) {
+      e.preventDefault();
+      const shopName = document.getElementById('applyShopName').value.trim();
+      const owner = document.getElementById('applyOwner').value.trim();
+      const category = document.getElementById('applyCategory').value;
+      const contact = document.getElementById('applyContact').value.trim();
+      const note = document.getElementById('applyNote').value.trim();
+
+      const nextNum = applies.length + 1;
+      const id = 'ST-' + String(nextNum).padStart(2, '0');
+      const code = 'SHOP-' + (1000 + nextNum);
+
+      applies.unshift({ id, shopName, owner, category, contact, note, code, status: '심사대기' });
+      saveAll();
+      renderAll();
+      e.target.reset();
+
+      showReceipt(
+        '입점 심사 신청서 접수 완료',
+        `접수번호: <strong>${id}</strong><br>상호명: <strong>${shopName}</strong><br>대표자: ${owner}<br>안내: 총괄 관리자 전용 패널로 비공개 전송되었습니다.`
+      );
+    }
+
+    function updateApplyStatus(id, status) {
+      const app = applies.find(a => a.id === id);
+      if (!app) return;
+      app.status = status;
+      saveAll();
+      renderAll();
+      showReceipt(
+        `입점 심사 [${status}] 처리`,
+        `접수번호: <strong>${app.id}</strong><br>상호명: <strong>${app.shopName}</strong><br>상점코드: <strong>${app.code}</strong><br>처리결과: <strong>${status}</strong>`
+      );
+    }
+
+    function openOrderModal(itemId) {
+      selectedOrderItem = items.find(i => i.id === itemId);
+      if (!selectedOrderItem) return;
+      document.getElementById('orderModalItemInfo').textContent =
+        `[${selectedOrderItem.shop}] ${selectedOrderItem.name} — 매입가 ${Number(selectedOrderItem.buyPrice).toLocaleString()}원 / 판매가 ${Number(selectedOrderItem.sellPrice).toLocaleString()}원`;
+      document.getElementById('orderQty').value = 1;
+      document.getElementById('orderBuyer').value = '';
+      document.getElementById('orderModal').classList.add('show');
+    }
+
+    function confirmOrderSubmit(e) {
+      e.preventDefault();
+      if (!selectedOrderItem) return;
+      const type = document.getElementById('orderType').value;
+      const qty = parseInt(document.getElementById('orderQty').value, 10);
+      const buyer = document.getElementById('orderBuyer').value.trim();
+
+      const id = 'TR-' + (100 + orders.length + 1);
+      orders.unshift({
+        id,
+        shop: selectedOrderItem.shop,
+        type,
+        itemName: selectedOrderItem.name,
+        qty,
+        buyer,
+        status: '심사대기'
+      });
+
+      saveAll();
+      closeModal('orderModal');
+      renderAll();
+
+      showReceipt(
+        '일반 품목 거래 예약 완료',
+        `거래번호: <strong>${id}</strong><br>대상 매장: <strong>${selectedOrderItem.shop}</strong><br>구분: ${type}<br>품목/수량: <strong>${selectedOrderItem.name} (${qty}개)</strong><br>신청자: ${buyer}`
+      );
+    }
+
+    function updateOrderStatus(id, status) {
+      const ord = orders.find(o => o.id === id);
+      if (!ord) return;
+      ord.status = status;
+      saveAll();
+      renderAll();
+      showReceipt(
+        `거래 상태 [${status}] 변경`,
+        `거래번호: <strong>${ord.id}</strong><br>대상 매장: ${ord.shop}<br>품목: ${ord.itemName} (${ord.qty}개)<br>변경 상태: <strong>${status}</strong>`
+      );
+    }
+
+    function clearAllOrders() {
+      if (!confirm('실시간 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
+      orders = [];
+      saveAll();
+      renderAll();
+    }
+
+    function openAddItemModal(targetShop) {
+      addItemTargetShop = targetShop;
+      document.getElementById('addItemOwnerLabel').textContent = `등록 소속: ${targetShop}`;
+      document.getElementById('newItemName').value = '';
+      document.getElementById('newItemDesc').value = '';
+      document.getElementById('addItemModal').classList.add('show');
+    }
+
+    function submitNewItem(e) {
+      e.preventDefault();
+      const floor = document.getElementById('newItemFloor').value;
+      const name = document.getElementById('newItemName').value.trim();
+      const desc = document.getElementById('newItemDesc').value.trim();
+      const buyPrice = parseInt(document.getElementById('newItemBuy').value, 10);
+      const sellPrice = parseInt(document.getElementById('newItemSell').value, 10);
+      const stock = parseInt(document.getElementById('newItemStock').value, 10);
+
+      items.push({
+        id: Date.now(),
+        shop: addItemTargetShop,
+        floor,
+        name,
+        desc,
+        buyPrice,
+        sellPrice,
+        stock
+      });
+
+      saveAll();
+      closeModal('addItemModal');
+      renderAll();
+      showReceipt('신규 품목 등록 완료', `소속: <strong>${addItemTargetShop}</strong><br>품목명: <strong>${name}</strong> (${floor})<br>매입가: ${buyPrice.toLocaleString()}원 / 판매가: ${sellPrice.toLocaleString()}원`);
+    }
+
+    function editItemField(id, field, val) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      item[field] = parseInt(val, 10) || 0;
       saveAll();
       renderPublicItems();
     }
-  }
 
-  function deleteItem(id) {
-    if (!confirm("해당 품목을 목록에서 삭제하시겠습니까?")) return;
-    items = items.filter(i => i.id !== id);
-    saveAll();
-    renderAll();
-  }
-
-  function openAddItemModal(storeName) {
-    document.getElementById("newItemStore").value = storeName;
-    openModal("addItemModal");
-  }
-
-  function addNewItem() {
-    const store = document.getElementById("newItemStore").value;
-    const floor = document.getElementById("newItemFloor").value;
-    const name = document.getElementById("newItemName").value.trim();
-    const desc = document.getElementById("newItemDesc").value.trim();
-    const buy = Number(document.getElementById("newItemBuy").value);
-    const sell = Number(document.getElementById("newItemSell").value);
-    const stock = Number(document.getElementById("newItemStock").value);
-    if (!name) return alert("품목명을 입력하세요.");
-
-    items.push({ id: Date.now(), floor, store, name, desc: desc || "-", buy, sell, stock });
-    saveAll();
-    closeModal("addItemModal");
-    renderAll();
-    showNotice("품목 등록 완료", `[${store}] ${name} 품목이 등록되었습니다.`);
-  }
-
-  function resetMarketDefaults() {
-    if (!confirm("백화점 시세 및 재고를 초기값으로 복원하시겠습니까?")) return;
-    items = JSON.parse(JSON.stringify(defaultItems));
-    saveAll();
-    renderAll();
-  }
-
-  // 입점 신청서 처리 (반려 시 확인창 후 즉시 삭제 및 팝업 안내)
-  function renderAdminApps() {
-    const tbody = document.getElementById("appTableBody");
-    tbody.innerHTML = "";
-    if (applications.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted);">접수된 입점 신청 내역이 없습니다.</td></tr>`;
-      return;
-    }
-    applications.forEach(app => {
-      const tr = document.createElement("tr");
-      const badgeClass = app.status === "승인됨" ? "badge-ok" : "badge-wait";
-      tr.innerHTML = `
-        <td>${app.id}</td>
-        <td><b>${app.storeName}</b></td>
-        <td>${app.owner} (${app.contact})</td>
-        <td>${app.category}</td>
-        <td>${app.note}</td>
-        <td style="color:var(--accent-gold); font-weight:700;">${app.code}</td>
-        <td><span class="badge ${badgeClass}">${app.status}</span></td>
-        <td>
-          ${app.status !== "승인됨" ? `<button class="btn btn-success btn-sm" onclick="approveApp('${app.id}')">승인</button>` : ""}
-          <button class="btn btn-danger btn-sm" onclick="rejectApp('${app.id}')">반려</button>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
-
-  function submitApplication(e) {
-    e.preventDefault();
-    const storeName = document.getElementById("appStoreName").value.trim();
-    const owner = document.getElementById("appOwner").value.trim();
-    const category = document.getElementById("appCategory").value;
-    const contact = document.getElementById("appContact").value.trim();
-    const note = document.getElementById("appNote").value.trim() || "-";
-
-    const newApp = {
-      id: "APP-" + String(Math.floor(100 + Math.random() * 900)),
-      storeName, owner, category, contact, note,
-      code: "-", status: "심사대기"
-    };
-    applications.unshift(newApp);
-    saveAll();
-    e.target.reset();
-    renderAll();
-    showNotice("접수 완료", "입점 심사 신청서가 총괄 관리자 패널로 안전하게 비공개 전송되었습니다.");
-  }
-
-  function approveApp(id) {
-    const app = applications.find(a => a.id === id);
-    if (!app) return;
-    const code = "SHOP-" + Math.floor(1000 + Math.random() * 9000);
-    app.status = "승인됨";
-    app.code = code;
-    saveAll();
-    renderAll();
-    showNotice("입점 승인 완료", `[${app.storeName}] 입점이 승인되었습니다. 발급 코드: ${code}`);
-  }
-
-  function rejectApp(id) {
-    if (!confirm("정말 입점 신청을 반려하고 목록에서 삭제하시겠습니까?")) return;
-    applications = applications.filter(a => a.id !== id);
-    saveAll();
-    renderAll();
-    showNotice("처리 완료", "입점 신청서가 반려 처리되어 목록에서 즉시 삭제되었습니다.");
-  }
-
-  // 실시간 거래 신청 처리 (거절 시 확인창 후 즉시 삭제 및 완료 안내 팝업)
-  function openTradeModal(itemId) {
-    selectedItemId = itemId;
-    const item = items.find(i => i.id === itemId);
-    if (!item) return;
-    document.getElementById("tradeTargetInfo").innerText = `[${item.store}] ${item.name} (매입가: ${item.buy.toLocaleString()}원 / 판매가: ${item.sell.toLocaleString()}원)`;
-    openModal("tradeModal");
-  }
-
-  function confirmTrade() {
-    const item = items.find(i => i.id === selectedItemId);
-    const type = document.getElementById("tradeType").value;
-    const qty = Number(document.getElementById("tradeQty").value);
-    const user = document.getElementById("tradeUser").value.trim();
-    if (!user || qty < 1) return alert("수량과 신청자 정보를 정확히 입력하세요.");
-
-    trades.unshift({
-      id: "TR-" + Math.floor(100 + Math.random() * 900),
-      store: item.store,
-      type,
-      itemSummary: `${item.name} x ${qty}개`,
-      user,
-      status: "대기중"
-    });
-    saveAll();
-    closeModal("tradeModal");
-    renderAll();
-    showNotice("접수 완료", "거래 예약 신청이 실시간 현황에 등록되었습니다.");
-  }
-
-  function renderTrades() {
-    const tbody = document.getElementById("tradeTableBody");
-    tbody.innerHTML = "";
-    if (trades.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">현재 대기 중인 거래 신청 내역이 없습니다.</td></tr>`;
-      return;
-    }
-    trades.forEach(trd => {
-      const canManage = isAdmin || (currentMerchant && currentMerchant.storeName === trd.store);
-      let badgeClass = "badge-wait";
-      if (trd.status === "승인됨") badgeClass = "badge-ok";
-      if (trd.status === "거래완료") badgeClass = "badge-done";
-
-      const actionHtml = canManage ? `
-        ${trd.status === "대기중" ? `<button class="btn btn-success btn-sm" onclick="updateTradeStatus('${trd.id}', '승인됨')">승인</button>` : ""}
-        ${trd.status !== "거래완료" ? `<button class="btn btn-sm" style="background:var(--info);color:#fff;border:none;" onclick="updateTradeStatus('${trd.id}', '거래완료')">완료</button>` : ""}
-        <button class="btn btn-danger btn-sm" onclick="rejectTrade('${trd.id}')">거절</button>
-      ` : `<span style="color:var(--text-muted); font-size:0.8rem;">권한 필요</span>`;
-
-      const row = document.createElement("tr");
-      row.innerHTML = `
-        <td>${trd.id}</td>
-        <td><b>${trd.store}</b></td>
-        <td>${trd.type}</td>
-        <td>${trd.itemSummary}</td>
-        <td>${trd.user}</td>
-        <td><span class="badge ${badgeClass}">${trd.status}</span></td>
-        <td>${actionHtml}</td>
-      `;
-      tbody.appendChild(row);
-    });
-  }
-
-  function updateTradeStatus(id, newStatus) {
-    const trd = trades.find(t => t.id === id);
-    if (!trd) return;
-    trd.status = newStatus;
-    saveAll();
-    renderAll();
-  }
-
-  function rejectTrade(id) {
-    if (!confirm("정말 거절하고 목록에서 삭제하시겠습니까?")) return;
-    trades = trades.filter(t => t.id !== id);
-    saveAll();
-    renderAll();
-    showNotice("삭제 완료", "해당 거래 신청이 거절 처리되어 목록에서 즉시 삭제되었습니다.");
-  }
-
-  function clearAllTrades() {
-    if (!confirm("모든 거래 신청 내역을 비우시겠습니까?")) return;
-    trades = [];
-    saveAll();
-    renderAll();
-  }
-
-  // 권한 및 로그인 관리
-  function toggleAdminAuth() {
-    if (isAdmin) {
-      logoutAdmin();
-      return;
-    }
-    const pw = prompt("총괄 관리자 인증 코드를 입력하세요:");
-    if (pw === ADMIN_PASS) {
-      isAdmin = true;
-      renderAll();
-      showNotice("관리자 인증 성공", "총괄 관리자(0614) 전용 패널이 활성화되었습니다.");
-    } else if (pw !== null) {
-      alert("인증 코드가 일치하지 않습니다.");
-    }
-  }
-
-  function logoutAdmin() {
-    isAdmin = false;
-    renderAll();
-  }
-
-  function loginMerchant() {
-    const code = document.getElementById("merchantCodeInput").value.trim().toUpperCase();
-    const found = applications.find(a => a.status === "승인됨" && a.code === code);
-    if (!found) {
-      alert("유효하지 않거나 승인되지 않은 상점 코드입니다.");
-      return;
-    }
-    currentMerchant = found;
-    closeModal("merchantLoginModal");
-    renderAll();
-    showNotice("상인 로그인 완료", `[${found.storeName}] 매장 관리 권한이 활성화되었습니다.`);
-  }
-
-  function logoutMerchant() {
-    currentMerchant = null;
-    renderAll();
-  }
-
-  // 지하 물자 조달소 (0614)
-  function enterUnderground() {
-    const pw = prompt("지하 물자 조달소 보안 코드를 입력하세요:");
-    if (pw === ADMIN_PASS) {
-      document.body.classList.add("underground-mode");
-      document.getElementById("surfaceView").classList.add("hidden");
-      document.getElementById("surfaceNav").classList.add("hidden");
-      document.getElementById("undergroundView").classList.remove("hidden");
-      document.getElementById("undergroundNav").classList.remove("hidden");
-      renderUg();
-    } else if (pw !== null) {
-      alert("ACCESS DENIED: 잘못된 보안 코드입니다.");
-    }
-  }
-
-  function exitUnderground() {
-    document.body.classList.remove("underground-mode");
-    document.getElementById("undergroundView").classList.add("hidden");
-    document.getElementById("undergroundNav").classList.add("hidden");
-    document.getElementById("surfaceView").classList.remove("hidden");
-    document.getElementById("surfaceNav").classList.remove("hidden");
-  }
-
-  function renderUg() {
-    const adminBody = document.getElementById("ugAdminItemBody");
-    const pubBody = document.getElementById("ugPublicItemBody");
-    const logBody = document.getElementById("ugLogBody");
-    adminBody.innerHTML = "";
-    pubBody.innerHTML = "";
-    logBody.innerHTML = "";
-
-    ugItems.forEach(item => {
-      adminBody.innerHTML += `
-        <tr>
-          <td><b>${item.code}</b></td>
-          <td>${item.name}</td>
-          <td>${item.desc}</td>
-          <td><input type="number" value="${item.price}" style="width:100px" onchange="updateUgItem(${item.id}, 'price', this.value)"></td>
-          <td><input type="number" value="${item.stock}" style="width:75px" onchange="updateUgItem(${item.id}, 'stock', this.value)"></td>
-          <td><button class="btn btn-danger btn-sm" onclick="deleteUgItem(${item.id})">삭제</button></td>
-        </tr>
-      `;
-      pubBody.innerHTML += `
-        <tr>
-          <td><b>${item.code}</b></td>
-          <td>${item.name}</td>
-          <td style="color:var(--text-muted)">${item.desc}</td>
-          <td style="color:var(--accent-gold); font-weight:700;">${item.price.toLocaleString()}원</td>
-          <td>${item.stock}개</td>
-        </tr>
-      `;
-    });
-
-    if (ugLogs.length === 0) {
-      logBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">기록된 암호화 조달 로그가 없습니다.</td></tr>`;
-    } else {
-      ugLogs.forEach(log => {
-        logBody.innerHTML += `
-          <tr>
-            <td>${log.id}</td>
-            <td><b>${log.caller}</b></td>
-            <td>${log.order}</td>
-            <td>${log.location}</td>
-            <td><span class="badge badge-ok">${log.status}</span></td>
-          </tr>
-        `;
-      });
-    }
-  }
-
-  function updateUgItem(id, field, val) {
-    const item = ugItems.find(i => i.id === id);
-    if (item) {
-      item[field] = Number(val);
+    function deleteItem(id) {
+      if (!confirm('해당 품목을 삭제하시겠습니까?')) return;
+      items = items.filter(i => i.id !== id);
       saveAll();
-      renderUg();
+      renderAll();
     }
-  }
 
-  function deleteUgItem(id) {
-    if (!confirm("해당 특수 물자를 삭제하시겠습니까?")) return;
-    ugItems = ugItems.filter(i => i.id !== id);
-    saveAll();
-    renderUg();
-  }
+    function resetDefaultData() {
+      if (!confirm('품목 목록을 초기 기본값(목재, 철 주괴, 금 주괴, 전자제어부품)으로 복원하시겠습니까?')) return;
+      items = structuredClone(DEFAULT_ITEMS);
+      saveAll();
+      renderAll();
+    }
 
-  function addUgItem() {
-    const code = document.getElementById("ugNewCode").value.trim();
-    const name = document.getElementById("ugNewName").value.trim();
-    const desc = document.getElementById("ugNewDesc").value.trim() || "-";
-    const price = Number(document.getElementById("ugNewPrice").value);
-    const stock = Number(document.getElementById("ugNewStock").value);
-    if (!code || !name) return alert("등급 코드와 품목명을 입력하세요.");
-    ugItems.push({ id: Date.now(), code, name, desc, price, stock });
-    saveAll();
-    closeModal("addUgItemModal");
-    renderUg();
-  }
+    // =========================================================
+    // 지하 물자 조달소 (MURDERHELP) 권한 분리 및 로직 (0614)
+    // =========================================================
+    function toggleSecretAdminAuth() {
+      if (isSecretAdmin) {
+        logoutSecretAdmin();
+        return;
+      }
+      const pw = prompt('지하 물자 조달소 관리자 비밀번호를 입력하세요:');
+      if (pw === '0614') {
+        isSecretAdmin = true;
+        renderSecretAll();
+        showReceipt('지하 관리자 인증 완료', '비밀번호 0614 인증 완료.<br>지하 물자 통제 및 암호화 조달 요청 로그 패널이 활성화되었습니다.');
+      } else if (pw !== null) {
+        alert('지하 관리자 비밀번호가 일치하지 않습니다.');
+      }
+    }
 
-  function resetUgDefaults() {
-    if (!confirm("지하 물자 목록을 초기값으로 복원하시겠습니까?")) return;
-    ugItems = JSON.parse(JSON.stringify(defaultUgItems));
-    saveAll();
-    renderUg();
-  }
+    function logoutSecretAdmin() {
+      isSecretAdmin = false;
+      renderSecretAll();
+    }
 
-  function submitUgOrder(e) {
-    e.preventDefault();
-    const caller = document.getElementById("ugCaller").value.trim();
-    const order = document.getElementById("ugOrderText").value.trim();
-    const location = document.getElementById("ugLocation").value.trim();
-    ugLogs.unshift({
-      id: "LOG-" + Math.floor(100 + Math.random() * 900),
-      caller, order, location, status: "암호화 수신됨"
-    });
-    saveAll();
-    e.target.reset();
-    renderUg();
-    showNotice("전문 전송 완료", "암호화된 조달 요청 전문이 지하 관리자(0614)에게 비공개 전송되었습니다.");
-  }
+    function renderSecretAll() {
+      const adminSection = document.getElementById('secretAdminSection');
+      const navBtn = document.getElementById('secretAdminNavBtn');
+      const statusBadge = document.getElementById('secretStatusBadge');
 
-  function clearUgLogs() {
-    if (!confirm("모든 암호화 조달 로그를 영구 파기하시겠습니까?")) return;
-    ugLogs = [];
-    saveAll();
-    renderUg();
-  }
+      if (isSecretAdmin) {
+        adminSection.classList.remove('hidden');
+        navBtn.classList.add('admin-active');
+        navBtn.textContent = '지하 관리자 인증됨 (0614)';
+        statusBadge.textContent = 'ACCESS: ADMIN (0614)';
+      } else {
+        adminSection.classList.add('hidden');
+        navBtn.classList.remove('admin-active');
+        navBtn.textContent = '지하 관리자 인증';
+        statusBadge.textContent = 'ACCESS: OPERATIVE';
+      }
 
-  renderAll();
-</script>
+      const pubTbody = document.getElementById('secretPublicItemTableBody');
+      if (secretItems.length === 0) {
+        pubTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">현재 조달 가능한 특수 물자가 없습니다.</td></tr>`;
+      } else {
+        pubTbody.innerHTML = secretItems.map(it => `
+          <tr>
+            <td><span class="badge badge-rejected">${it.grade}</span></td>
+            <td><strong>${it.name}</strong></td>
+            <td style="color:#a1a1aa;">${it.desc}</td>
+            <td><strong>${Number(it.price).toLocaleString()}원</strong></td>
+            <td>${it.stock}개</td>
+          </tr>
+        `).join('');
+      }
+
+      if (isSecretAdmin) {
+        const adminItemTbody = document.getElementById('secretAdminItemTableBody');
+        adminItemTbody.innerHTML = secretItems.map(it => `
+          <tr>
+            <td><span class="badge badge-rejected">${it.grade}</span></td>
+            <td><strong>${it.name}</strong></td>
+            <td style="color:#a1a1aa;">${it.desc}</td>
+            <td><input type="number" class="inline-input" value="${it.price}" onchange="editSecretField(${it.id}, 'price', this.value)" /></td>
+            <td><input type="number" class="inline-input" value="${it.stock}" onchange="editSecretField(${it.id}, 'stock', this.value)" /></td>
+            <td><button class="btn btn-red btn-sm" onclick="deleteSecretItem(${it.id})">파기</button></td>
+          </tr>
+        `).join('');
+
+        const logTbody = document.getElementById('secretLogTableBody');
+        if (secretLogs.length === 0) {
+          logTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">기록된 암호화 조달 로그가 없습니다.</td></tr>`;
+        } else {
+          logTbody.innerHTML = secretLogs.map(lg => `
+            <tr>
+              <td style="font-family:monospace; color:#f87171;">${lg.id}</td>
+              <td><strong>${lg.caller}</strong></td>
+              <td>${lg.item}</td>
+              <td>${lg.drop}</td>
+              <td><span class="badge badge-approved">전송완료</span></td>
+            </tr>
+          `).join('');
+        }
+      }
+    }
+
+    function editSecretField(id, field, val) {
+      const it = secretItems.find(x => x.id === id);
+      if (!it) return;
+      it[field] = parseInt(val, 10) || 0;
+      saveAll();
+      renderSecretAll();
+    }
+
+    function deleteSecretItem(id) {
+      secretItems = secretItems.filter(x => x.id !== id);
+      saveAll();
+      renderSecretAll();
+    }
+
+    function addSecretItem() {
+      const name = prompt('신규 특수물자 품목명:');
+      if (!name) return;
+      const desc = prompt('설명:') || '암호화 특수 조달 품목';
+      const price = parseInt(prompt('공급 단가(원):', '100000'), 10) || 100000;
+      const stock = parseInt(prompt('잔여 재고(개):', '10'), 10) || 10;
+      secretItems.push({ id: Date.now(), grade: 'CLASS-X', name, desc, price, stock });
+      saveAll();
+      renderSecretAll();
+    }
+
+    function resetSecretData() {
+      secretItems = structuredClone(DEFAULT_SECRET_ITEMS);
+      saveAll();
+      renderSecretAll();
+    }
+
+    function submitSecretOrder(e) {
+      e.preventDefault();
+      const caller = document.getElementById('secCaller').value.trim();
+      const item = document.getElementById('secItem').value.trim();
+      const drop = document.getElementById('secDrop').value.trim();
+      const id = 'MH-' + Math.floor(1000 + Math.random() * 9000);
+
+      secretLogs.unshift({ id, caller, item, drop });
+      saveAll();
+      renderSecretAll();
+      e.target.reset();
+      showReceipt('암호화 전문 전송 완료', `로그 ID: <strong>${id}</strong><br>호출부호: ${caller}<br>요청 내역: ${item}<br>접선 방식: ${drop}`);
+    }
+
+    function clearSecretLogs() {
+      if (!confirm('모든 암호화 조달 로그를 영구 파기하시겠습니까?')) return;
+      secretLogs = [];
+      saveAll();
+      renderSecretAll();
+    }
+
+    function showReceipt(title, htmlContent) {
+      document.querySelector('#receiptModal h3').textContent = title;
+      document.getElementById('receiptContent').innerHTML = htmlContent;
+      document.getElementById('receiptModal').classList.add('show');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('show');
+    }
+
+    renderAll();
+  </script>
 </body>
 </html>

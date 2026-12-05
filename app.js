@@ -411,6 +411,17 @@ function renderMerchantPanel() {
 // =========================================================
 // 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE)
 // =========================================================
+function generateSecureShopCode() {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const randomValues = new Uint32Array(8);
+  window.crypto.getRandomValues(randomValues);
+  let result = '';
+  for (let i = 0; i < 8; i++) {
+    result += chars[randomValues[i] % chars.length];
+  }
+  return 'SHOP-' + result;
+}
+
 async function submitShopApply(form) {
   const shopName = document.getElementById('applyShopName').value.trim();
   const owner = document.getElementById('applyOwner').value.trim();
@@ -418,9 +429,8 @@ async function submitShopApply(form) {
   const contact = document.getElementById('applyContact').value.trim();
   const note = document.getElementById('applyNote').value.trim();
 
-  const randNum = Math.floor(1000 + Math.random() * 9000);
-  const applyCode = 'ST-' + randNum;
-  const shopCode = 'SHOP-' + randNum;
+  const applyCode = 'ST-' + Math.floor(1000 + Math.random() * 9000);
+  const shopCode = generateSecureShopCode();
 
   const { error } = await db.from('applies').insert([{
     apply_code: applyCode,
@@ -442,6 +452,7 @@ async function submitShopApply(form) {
     `접수번호: <strong>${escapeHTML(applyCode)}</strong><br>상호명: <strong>${escapeHTML(shopName)}</strong><br>안내: 총괄 관리자 전용 패널로 비공개 전송되었습니다.`
   );
 }
+
 
 async function updateApplyStatus(applyCode, status) {
   const { error } = await db.rpc('admin_update_apply', {

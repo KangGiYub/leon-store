@@ -1,0 +1,213 @@
+:root {
+  --navy: #0f172a;
+  --navy-light: #1e293b;
+  --bg: #f4f6f9;
+  --card: #ffffff;
+  --border: #e2e8f0;
+  --text: #1e293b;
+  --muted: #64748b;
+  --gold: #b48a3e;
+  --gold-dark: #96702b;
+  --green: #16a34a;
+  --red: #dc2626;
+  --blue: #2563eb;
+  /* 비밀창고(MURDERHELP) 테마 */
+  --dark-bg: #09090b;
+  --dark-card: #121216;
+  --dark-border: #27272a;
+  --crimson: #ef4444;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+header {
+  background-color: var(--navy);
+  color: #fff;
+  padding: 0 32px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+}
+
+.logo {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo span {
+  color: #cbd5e1;
+  font-weight: 400;
+  font-size: 15px;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nav-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #cbd5e1;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.nav-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+.nav-btn.active { background: var(--gold); color: #fff; }
+.nav-btn.outline { border-color: #475569; color: #f8fafc; }
+.nav-btn.outline:hover { border-color: #94a3b8; }
+.nav-btn.admin-active { background: #dc2626; color: #fff; border-color: #dc2626; }
+.nav-btn.merchant-active { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+.container {
+  max-width: 1200px;
+  margin: 28px auto;
+  padding: 0 20px 60px;
+}
+
+.hero-banner {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 36px 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.hero-banner h1 { font-size: 26px; font-weight: 800; color: var(--navy); margin-bottom: 8px; }
+.hero-banner p { color: var(--muted); font-size: 15px; }
+
+.status-badge {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 26px 30px;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.card-title { font-size: 18px; font-weight: 800; color: var(--navy); display: flex; align-items: center; gap: 8px; }
+.card-sub { font-size: 13px; color: var(--muted); }
+.admin-panel { border: 2px solid #fecaca; background: #fffafa; }
+.merchant-panel { border: 2px solid #bfdbfe; background: #f8fbff; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+th { background: #f8fafc; color: #475569; font-weight: 700; padding: 12px 14px; border-bottom: 2px solid var(--border); white-space: nowrap; }
+td { padding: 13px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:hover td { background: #f8fafc; }
+
+.badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+.badge-floor { background: #f1f5f9; color: #334155; }
+.badge-direct { background: #e0f2fe; color: #0369a1; }
+.badge-shop { background: #fef3c7; color: #92400e; }
+.badge-wait { background: #fef9c3; color: #854d0e; }
+.badge-approved { background: #dcfce7; color: #166534; }
+.badge-done { background: #e0e7ff; color: #3730a3; }
+.badge-rejected { background: #fee2e2; color: #991b1b; }
+
+.btn { padding: 7px 14px; border-radius: 6px; border: none; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.15s; white-space: nowrap; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-dark { background: var(--navy); color: #fff; }
+.btn-dark:hover:not(:disabled) { background: #334155; }
+.btn-gold { background: var(--gold); color: #fff; }
+.btn-gold:hover:not(:disabled) { background: var(--gold-dark); }
+.btn-green { background: var(--green); color: #fff; }
+.btn-green:hover:not(:disabled) { background: #15803d; }
+.btn-blue { background: var(--blue); color: #fff; }
+.btn-blue:hover:not(:disabled) { background: #1d4ed8; }
+.btn-red { background: var(--red); color: #fff; }
+.btn-red:hover:not(:disabled) { background: #b91c1c; }
+.btn-gray { background: #e2e8f0; color: #334155; }
+.btn-gray:hover:not(:disabled) { background: #cbd5e1; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label { font-size: 13px; font-weight: 700; color: #334155; }
+input, select, textarea { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; outline: none; background: #fff; }
+input:focus, select:focus, textarea:focus { border-color: var(--navy); }
+.inline-input { width: 90px; padding: 5px 8px; font-size: 13px; }
+
+.modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 999; align-items: center; justify-content: center; padding: 20px; }
+.modal-backdrop.show { display: flex; }
+.modal-box { background: #fff; border-radius: 12px; max-width: 440px; width: 100%; padding: 28px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); }
+.modal-box h3 { font-size: 19px; font-weight: 800; color: var(--navy); margin-bottom: 8px; }
+.receipt-box { background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; line-height: 1.7; }
+.hidden { display: none !important; }
+
+/* MURDERHELP // 지하 물자 조달소 */
+body.secret-mode { background-color: var(--dark-bg); color: #e4e4e7; }
+body.secret-mode header { background-color: #000000; border-bottom: 1px solid #3f3f46; }
+.secret-banner { background: linear-gradient(135deg, #18181b 0%, #09090b 100%); border: 1px solid #7f1d1d; border-radius: 10px; padding: 32px 36px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 0 25px rgba(220, 38, 38, 0.15); gap: 16px; flex-wrap: wrap; }
+.secret-tag { color: var(--crimson); font-size: 12px; font-weight: 800; letter-spacing: 2px; margin-bottom: 6px; }
+.secret-banner h1 { color: #fff; font-size: 26px; font-weight: 900; letter-spacing: 1px; margin-bottom: 8px; }
+.secret-banner p { color: #a1a1aa; font-size: 14px; }
+.code-active { background: rgba(220, 38, 38, 0.15); color: #f87171; border: 1px solid #991b1b; padding: 8px 16px; border-radius: 6px; font-family: monospace; font-weight: 800; font-size: 13px; }
+.secret-card { background: var(--dark-card); border: 1px solid var(--dark-border); border-radius: 10px; padding: 24px 28px; margin-bottom: 24px; }
+.secret-admin-box { border: 1px solid #991b1b; background: #140c0c; }
+.secret-card .card-header { border-bottom-color: var(--dark-border); }
+.secret-card .card-title { color: #f4f4f5; }
+.secret-card th { background: #18181b; color: #a1a1aa; border-bottom-color: #27272a; }
+.secret-card td { border-bottom-color: #27272a; color: #e4e4e7; }
+.secret-card tr:hover td { background: #18181b; }
+.secret-card input, .secret-card select { background: #18181b; border-color: #3f3f46; color: #fff; }
+.secret-card label { color: #a1a1aa; }

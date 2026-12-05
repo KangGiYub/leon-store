@@ -1,0 +1,721 @@
+// =========================================================
+// 1. SUPABASE 초기 설정 (본인의 Supabase 프로젝트 값 적용 완료)
+// =========================================================
+const SUPABASE_URL = 'https://edwzkpsqsajpeorinvnw.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_h7gw1s5lqfCUJnbX_b_dig_3XG14v5j';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// 상태 관리 변수 (비밀번호는 절대 코드에 저장하지 않음)
+let state = {
+  items: [],
+  applies: [],
+  orders: [],
+  secretItems: [],
+  secretLogs: [],
+  currentFloor: 'ALL',
+  adminCodeToken: null,
+  secretAdminToken: null,
+  currentMerchant: null,
+  selectedOrderItem: null,
+  addItemTargetShop: '백화점 직영'
+};
+
+// =========================================================
+// 2. 보안 유틸리티 (XSS 방어 및 중복 클릭 방지)
+// =========================================================
+function escapeHTML(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function withLock(btn, asyncFn) {
+  if (btn) btn.disabled = true;
+  try {
+    await asyncFn();
+  } catch (err) {
+    console.error(err);
+    alert('처리 중 오류가 발생했습니다: ' + (err.message || '서버 통신 실패'));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// =========================================================
+// 3. 초기화 및 이벤트 바인딩
+// =========================================================
+document.addEventListener('DOMContentLoaded', () => {
+  bindEvents();
+  fetchSurfaceData();
+});
+
+function bindEvents() {
+  document.querySelectorAll('#surfaceNav .nav-btn[data-floor]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.currentFloor = btn.dataset.floor;
+      document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderPublicItems();
+    });
+  });
+
+  document.getElementById('navApplyBtn').addEventListener('click', () => {
+    document.getElementById('applySection').scrollIntoView({ behavior: 'smooth' });
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+
+  let logoClickCount = 0;
+  let logoClickTimer = null;
+  document.getElementById('brandLogo').addEventListener('click', () => {
+    if (document.body.classList.contains('secret-mode')) return;
+    logoClickCount++;
+    clearTimeout(logoClickTimer);
+    logoClickTimer = setTimeout(() => { logoClickCount = 0; }, 2500);
+    if (logoClickCount >= 5) {
+      logoClickCount = 0;
+      enterSecretMode();
+    }
+  });
+
+  document.getElementById('adminNavBtn').addEventListener('click', handleAdminAuth);
+  document.getElementById('logoutAdminBtn').addEventListener('click', () => {
+    state.adminCodeToken = null;
+    state.applies = [];
+    renderAll();
+  });
+  document.getElementById('merchantNavBtn').addEventListener('click', () => {
+    if (state.currentMerchant) {
+      document.getElementById('merchantSection').scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    document.getElementById('merchantCodeInput').value = '';
+    document.getElementById('merchantModal').classList.add('show');
+  });
+  document.getElementById('loginMerchantBtn').addEventListener('click', (e) => withLock(e.target, loginMerchant));
+  document.getElementById('logoutMerchantBtn').addEventListener('click', () => {
+    state.currentMerchant = null;
+    renderAll();
+  });
+
+  document.getElementById('shopApplyForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    withLock(e.submitter, () => submitShopApply(e.target));
+  });
+  document.getElementById('orderSubmitForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    withLock(e.submitter, confirmOrderSubmit);
+  });
+  document.getElementById('newItemForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    withLock(e.submitter, submitNewItem);
+  });
+
+  document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('백화점 직영'));
+  document.getElementById('merchantAddItemBtn').addEventListener('click', () => openAddItemModal(state.currentMerchant.shop_name));
+  document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
+
+  document.getElementById('exitSecretBtn').addEventListener('click', exitSecretMode);
+  document.getElementById('secretAdminNavBtn').addEventListener('click', handleSecretAdminAuth);
+  document.getElementById('logoutSecretAdminBtn').addEventListener('click', () => {
+    state.secretAdminToken = null;
+    state.secretLogs = [];
+    renderSecretAll();
+  });
+  document.getElementById('addSecretItemBtn').addEventListener('click', (e) => withLock(e.target, addSecretItem));
+  document.getElementById('clearSecretLogsBtn').addEventListener('click', (e) => withLock(e.target, clearSecretLogs));
+  document.getElementById('secretOrderForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    withLock(e.submitter, () => submitSecretOrder(e.target));
+  });
+}
+
+// =========================================================
+// 4. 데이터 조회 (SUPABASE SELECT / RPC)
+// =========================================================
+async function fetchSurfaceData() {
+  const [itemsRes, ordersRes] = await Promise.all([
+    db.from('items').select('*').order('id', { ascending: true }),
+    db.from('orders').select('*').order('created_at', { ascending: false })
+  ]);
+
+  if (itemsRes.data) state.items = itemsRes.data;
+  if (ordersRes.data) state.orders = ordersRes.data;
+
+  if (state.adminCodeToken) {
+    const { data } = await db.rpc('get_admin_applies', { p_admin_code: state.adminCodeToken });
+    if (data) state.applies = data;
+  }
+
+  renderAll();
+}
+
+async function fetchSecretData() {
+  const { data: itemsData } = await db.from('secret_items').select('*').order('id', { ascending: true });
+  if (itemsData) state.secretItems = itemsData;
+
+  if (state.secretAdminToken) {
+    const { data: logsData } = await db.rpc('get_secret_logs', { p_admin_code: state.secretAdminToken });
+    if (logsData) state.secretLogs = logsData;
+  }
+
+  renderSecretAll();
+}
+
+// =========================================================
+// 5. 인증 로직 (서버 RPC 검증)
+// =========================================================
+async function handleAdminAuth() {
+  if (state.adminCodeToken) {
+    state.adminCodeToken = null;
+    state.applies = [];
+    renderAll();
+    return;
+  }
+  const pw = prompt('총괄 관리자 비밀번호를 입력하세요:');
+  if (!pw) return;
+
+  const { data: isValid, error } = await db.rpc('verify_admin_code', { p_code: pw });
+  if (error || !isValid) {
+    alert('관리자 비밀번호가 일치하지 않습니다.');
+    return;
+  }
+
+  state.adminCodeToken = pw;
+  await fetchSurfaceData();
+  showReceipt('총괄 관리자 인증 완료', '서버 보안 인증에 성공했습니다.<br>비공개 입점 신청 현황 및 전체 시세 관리 패널이 활성화되었습니다.');
+}
+
+async function loginMerchant() {
+  const code = document.getElementById('merchantCodeInput').value.trim().toUpperCase();
+  if (!code) return;
+
+  const { data, error } = await db.rpc('verify_merchant_code', { p_shop_code: code });
+  if (error || !data || data.length === 0) {
+    alert('유효하지 않거나 아직 입점 승인되지 않은 상점 코드입니다.');
+    return;
+  }
+
+  state.currentMerchant = data[0];
+  closeModal('merchantModal');
+  renderAll();
+  showReceipt(
+    '입점 상인 로그인 완료',
+    `상호명: <strong>${escapeHTML(state.currentMerchant.shop_name)}</strong><br>발급코드: <strong>${escapeHTML(state.currentMerchant.code)}</strong>`
+  );
+}
+
+async function handleSecretAdminAuth() {
+  if (state.secretAdminToken) {
+    state.secretAdminToken = null;
+    state.secretLogs = [];
+    renderSecretAll();
+    return;
+  }
+  const pw = prompt('지하 물자 조달소 관리자 비밀번호를 입력하세요:');
+  if (!pw) return;
+
+  const { data: isValid, error } = await db.rpc('verify_admin_code', { p_code: pw });
+  if (error || !isValid) {
+    alert('지하 관리자 비밀번호가 일치하지 않습니다.');
+    return;
+  }
+
+  state.secretAdminToken = pw;
+  await fetchSecretData();
+  showReceipt('지하 관리자 인증 완료', '서버 보안 인증 완료.<br>지하 물자 통제 및 암호화 조달 요청 로그 패널이 활성화되었습니다.');
+}
+
+// =========================================================
+// 6. 화면 렌더링 (XSS 안전 적용)
+// =========================================================
+function renderAll() {
+  renderPublicItems();
+  renderOrders();
+  renderAdminPanel();
+  renderMerchantPanel();
+}
+
+function renderPublicItems() {
+  const tbody = document.getElementById('publicItemTableBody');
+  const filtered = state.currentFloor === 'ALL'
+    ? state.items
+    : state.items.filter(i => i.floor === state.currentFloor);
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">등록된 취급 품목이 없습니다.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(item => `
+    <tr>
+      <td><span class="badge badge-floor">${escapeHTML(item.floor)}</span></td>
+      <td><span class="badge ${item.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(item.shop)}</span></td>
+      <td><strong>${escapeHTML(item.name)}</strong></td>
+      <td style="color:#475569;">${escapeHTML(item.description)}</td>
+      <td>${Number(item.buy_price).toLocaleString()}원</td>
+      <td><strong>${Number(item.sell_price).toLocaleString()}원</strong></td>
+      <td>${Number(item.stock)}개</td>
+      <td>
+        <button class="btn btn-dark btn-sm" onclick="openOrderModal(${Number(item.id)})">거래 예약</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function renderOrders() {
+  const tbody = document.getElementById('orderTableBody');
+  const clearBtn = document.getElementById('clearOrdersBtn');
+  state.adminCodeToken ? clearBtn.classList.remove('hidden') : clearBtn.classList.add('hidden');
+
+  if (state.orders.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = state.orders.map(ord => {
+    let statusBadge = `<span class="badge badge-wait">심사대기</span>`;
+    if (ord.status === '거래승인') statusBadge = `<span class="badge badge-approved">거래승인</span>`;
+    if (ord.status === '거래완료') statusBadge = `<span class="badge badge-done">거래완료</span>`;
+    if (ord.status === '거절') statusBadge = `<span class="badge badge-rejected">거절</span>`;
+
+    const canManage = state.adminCodeToken || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
+    let actionBtns = `<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>`;
+
+    if (canManage) {
+      const safeId = escapeHTML(ord.order_code);
+      actionBtns = `
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="btn btn-green btn-sm" onclick="updateOrderStatus('${safeId}', '거래승인')">거래승인</button>
+          <button class="btn btn-blue btn-sm" onclick="updateOrderStatus('${safeId}', '거래완료')">거래완료</button>
+          <button class="btn btn-red btn-sm" onclick="updateOrderStatus('${safeId}', '거절')">거절</button>
+        </div>
+      `;
+    }
+
+    return `
+      <tr>
+        <td><strong>${escapeHTML(ord.order_code)}</strong></td>
+        <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
+        <td>${escapeHTML(ord.type)}</td>
+        <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
+        <td>${escapeHTML(ord.buyer)}</td>
+        <td>${statusBadge}</td>
+        <td>${actionBtns}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderAdminPanel() {
+  const section = document.getElementById('adminSection');
+  const navBtn = document.getElementById('adminNavBtn');
+
+  if (!state.adminCodeToken) {
+    section.classList.add('hidden');
+    navBtn.classList.remove('admin-active');
+    navBtn.textContent = '관리자 설정';
+    return;
+  }
+
+  section.classList.remove('hidden');
+  navBtn.classList.add('admin-active');
+  navBtn.textContent = '관리자 인증됨';
+
+  const applyTbody = document.getElementById('adminApplyTableBody');
+  if (state.applies.length === 0) {
+    applyTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:20px;">접수된 입점 신청서가 없습니다.</td></tr>`;
+  } else {
+    applyTbody.innerHTML = state.applies.map(app => {
+      let stBadge = `<span class="badge badge-wait">심사대기</span>`;
+      if (app.status === '입점승인') stBadge = `<span class="badge badge-approved">입점승인</span>`;
+      const safeCode = escapeHTML(app.apply_code);
+
+      return `
+        <tr>
+          <td><strong>${safeCode}</strong></td>
+          <td><strong>${escapeHTML(app.shop_name)}</strong></td>
+          <td>${escapeHTML(app.owner)}<br><span style="font-size:12px; color:#64748b;">${escapeHTML(app.contact)}</span></td>
+          <td>${escapeHTML(app.category)}</td>
+          <td style="max-width:200px; font-size:13px;">${escapeHTML(app.note || '-')}</td>
+          <td><code style="background:#f1f5f9; padding:3px 6px; border-radius:4px; font-weight:700;">${escapeHTML(app.code)}</code></td>
+          <td>${stBadge}</td>
+          <td>
+            <div style="display:flex; gap:4px;">
+              <button class="btn btn-green btn-sm" onclick="updateApplyStatus('${safeCode}', '입점승인')">입점승인</button>
+              <button class="btn btn-red btn-sm" onclick="updateApplyStatus('${safeCode}', '반려')">반려</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  const itemTbody = document.getElementById('adminItemTableBody');
+  itemTbody.innerHTML = state.items.map(item => `
+    <tr>
+      <td><span class="badge ${item.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(item.shop)}</span></td>
+      <td>${escapeHTML(item.floor)}</td>
+      <td><strong>${escapeHTML(item.name)}</strong></td>
+      <td>${escapeHTML(item.description)}</td>
+      <td><input type="number" class="inline-input" value="${Number(item.buy_price)}" onchange="editItemField(${Number(item.id)}, 'buy_price', this.value)" /></td>
+      <td><input type="number" class="inline-input" value="${Number(item.sell_price)}" onchange="editItemField(${Number(item.id)}, 'sell_price', this.value)" /></td>
+      <td><input type="number" class="inline-input" value="${Number(item.stock)}" onchange="editItemField(${Number(item.id)}, 'stock', this.value)" /></td>
+      <td><button class="btn btn-red btn-sm" onclick="deleteItem(${Number(item.id)})">삭제</button></td>
+    </tr>
+  `).join('');
+}
+
+function renderMerchantPanel() {
+  const section = document.getElementById('merchantSection');
+  const navBtn = document.getElementById('merchantNavBtn');
+
+  if (!state.currentMerchant) {
+    section.classList.add('hidden');
+    navBtn.classList.remove('merchant-active');
+    navBtn.textContent = '상인 로그인';
+    return;
+  }
+
+  section.classList.remove('hidden');
+  navBtn.classList.add('merchant-active');
+  navBtn.textContent = `${state.currentMerchant.shop_name} (${state.currentMerchant.code})`;
+  document.getElementById('merchantPanelTitle').textContent = `🏪 [입점 상인 전용] ${state.currentMerchant.shop_name} (${state.currentMerchant.code}) 품목 및 재고 관리`;
+
+  const myItems = state.items.filter(i => i.shop === state.currentMerchant.shop_name);
+  const tbody = document.getElementById('merchantItemTableBody');
+
+  if (myItems.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:20px;">등록된 매장 품목이 없습니다.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = myItems.map(item => `
+    <tr>
+      <td>${escapeHTML(item.floor)}</td>
+      <td><strong>${escapeHTML(item.name)}</strong></td>
+      <td>${escapeHTML(item.description)}</td>
+      <td><input type="number" class="inline-input" value="${Number(item.buy_price)}" onchange="editItemField(${Number(item.id)}, 'buy_price', this.value)" /></td>
+      <td><input type="number" class="inline-input" value="${Number(item.sell_price)}" onchange="editItemField(${Number(item.id)}, 'sell_price', this.value)" /></td>
+      <td><input type="number" class="inline-input" value="${Number(item.stock)}" onchange="editItemField(${Number(item.id)}, 'stock', this.value)" /></td>
+      <td><button class="btn btn-red btn-sm" onclick="deleteItem(${Number(item.id)})">삭제</button></td>
+    </tr>
+  `).join('');
+}
+
+// =========================================================
+// 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE)
+// =========================================================
+async function submitShopApply(form) {
+  const shopName = document.getElementById('applyShopName').value.trim();
+  const owner = document.getElementById('applyOwner').value.trim();
+  const category = document.getElementById('applyCategory').value;
+  const contact = document.getElementById('applyContact').value.trim();
+  const note = document.getElementById('applyNote').value.trim();
+
+  const randNum = Math.floor(1000 + Math.random() * 9000);
+  const applyCode = 'ST-' + randNum;
+  const shopCode = 'SHOP-' + randNum;
+
+  const { error } = await db.from('applies').insert([{
+    apply_code: applyCode,
+    shop_name: shopName,
+    owner,
+    category,
+    contact,
+    note,
+    code: shopCode,
+    status: '심사대기'
+  }]);
+
+  if (error) throw error;
+  form.reset();
+  if (state.adminCodeToken) await fetchSurfaceData();
+
+  showReceipt(
+    '입점 심사 신청서 접수 완료',
+    `접수번호: <strong>${escapeHTML(applyCode)}</strong><br>상호명: <strong>${escapeHTML(shopName)}</strong><br>안내: 총괄 관리자 전용 패널로 비공개 전송되었습니다.`
+  );
+}
+
+async function updateApplyStatus(applyCode, status) {
+  const { error } = await db.rpc('admin_update_apply', {
+    p_admin_code: state.adminCodeToken,
+    p_apply_code: applyCode,
+    p_status: status
+  });
+  if (error) throw error;
+  await fetchSurfaceData();
+  showReceipt(
+    `입점 심사 [${escapeHTML(status)}] 처리`,
+    `접수번호: <strong>${escapeHTML(applyCode)}</strong><br>처리결과: <strong>${status === '반려' ? '반려 (즉시 삭제됨)' : escapeHTML(status)}</strong>`
+  );
+}
+
+function openOrderModal(itemId) {
+  state.selectedOrderItem = state.items.find(i => i.id === itemId);
+  if (!state.selectedOrderItem) return;
+  document.getElementById('orderModalItemInfo').textContent =
+    `[${state.selectedOrderItem.shop}] ${state.selectedOrderItem.name} — 매입가 ${Number(state.selectedOrderItem.buy_price).toLocaleString()}원 / 판매가 ${Number(state.selectedOrderItem.sell_price).toLocaleString()}원`;
+  document.getElementById('orderQty').value = 1;
+  document.getElementById('orderBuyer').value = '';
+  document.getElementById('orderModal').classList.add('show');
+}
+
+async function confirmOrderSubmit() {
+  if (!state.selectedOrderItem) return;
+  const type = document.getElementById('orderType').value;
+  const qty = parseInt(document.getElementById('orderQty').value, 10);
+  const buyer = document.getElementById('orderBuyer').value.trim();
+  const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+
+  const { error } = await db.from('orders').insert([{
+    order_code: orderCode,
+    shop: state.selectedOrderItem.shop,
+    type,
+    item_name: state.selectedOrderItem.name,
+    qty,
+    buyer,
+    status: '심사대기'
+  }]);
+
+  if (error) throw error;
+  closeModal('orderModal');
+  await fetchSurfaceData();
+
+  showReceipt(
+    '일반 품목 거래 예약 완료',
+    `거래번호: <strong>${escapeHTML(orderCode)}</strong><br>대상 매장: <strong>${escapeHTML(state.selectedOrderItem.shop)}</strong><br>품목/수량: <strong>${escapeHTML(state.selectedOrderItem.name)} (${qty}개)</strong>`
+  );
+}
+
+async function updateOrderStatus(orderCode, status) {
+  const { error } = await db.from('orders').update({ status }).eq('order_code', orderCode);
+  if (error) throw error;
+  await fetchSurfaceData();
+}
+
+async function clearAllOrders() {
+  if (!confirm('실시간 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
+  const { error } = await db.rpc('admin_clear_orders', { p_admin_code: state.adminCodeToken });
+  if (error) throw error;
+  await fetchSurfaceData();
+}
+
+function openAddItemModal(targetShop) {
+  state.addItemTargetShop = targetShop;
+  document.getElementById('addItemOwnerLabel').textContent = `등록 소속: ${targetShop}`;
+  document.getElementById('newItemName').value = '';
+  document.getElementById('newItemDesc').value = '';
+  document.getElementById('addItemModal').classList.add('show');
+}
+
+async function submitNewItem() {
+  const floor = document.getElementById('newItemFloor').value;
+  const name = document.getElementById('newItemName').value.trim();
+  const description = document.getElementById('newItemDesc').value.trim();
+  const buy_price = parseInt(document.getElementById('newItemBuy').value, 10);
+  const sell_price = parseInt(document.getElementById('newItemSell').value, 10);
+  const stock = parseInt(document.getElementById('newItemStock').value, 10);
+
+  const { error } = await db.from('items').insert([{
+    shop: state.addItemTargetShop,
+    floor,
+    name,
+    description,
+    buy_price,
+    sell_price,
+    stock
+  }]);
+
+  if (error) throw error;
+  closeModal('addItemModal');
+  await fetchSurfaceData();
+}
+
+async function editItemField(id, field, val) {
+  const numVal = parseInt(val, 10) || 0;
+  const { error } = await db.from('items').update({ [field]: numVal }).eq('id', id);
+  if (error) {
+    alert('수정 실패: ' + error.message);
+    return;
+  }
+  await fetchSurfaceData();
+}
+
+async function deleteItem(id) {
+  if (!confirm('해당 품목을 삭제하시겠습니까?')) return;
+  const { error } = await db.from('items').delete().eq('id', id);
+  if (error) {
+    alert('삭제 실패: ' + error.message);
+    return;
+  }
+  await fetchSurfaceData();
+}
+
+// =========================================================
+// 8. 지하 물자 조달소 (MURDERHELP) 로직
+// =========================================================
+function enterSecretMode() {
+  document.body.classList.add('secret-mode');
+  document.getElementById('surfaceView').classList.add('hidden');
+  document.getElementById('surfaceNav').classList.add('hidden');
+  document.getElementById('secretView').classList.remove('hidden');
+  document.getElementById('secretNav').classList.remove('hidden');
+  fetchSecretData();
+}
+
+function exitSecretMode() {
+  state.secretAdminToken = null;
+  state.secretLogs = [];
+  document.body.classList.remove('secret-mode');
+  document.getElementById('secretView').classList.add('hidden');
+  document.getElementById('secretNav').classList.add('hidden');
+  document.getElementById('surfaceView').classList.remove('hidden');
+  document.getElementById('surfaceNav').classList.remove('hidden');
+}
+
+function renderSecretAll() {
+  const adminSection = document.getElementById('secretAdminSection');
+  const navBtn = document.getElementById('secretAdminNavBtn');
+  const statusBadge = document.getElementById('secretStatusBadge');
+
+  if (state.secretAdminToken) {
+    adminSection.classList.remove('hidden');
+    navBtn.classList.add('admin-active');
+    navBtn.textContent = '지하 관리자 인증됨';
+    statusBadge.textContent = 'ACCESS: ADMIN';
+  } else {
+    adminSection.classList.add('hidden');
+    navBtn.classList.remove('admin-active');
+    navBtn.textContent = '지하 관리자 인증';
+    statusBadge.textContent = 'ACCESS: OPERATIVE';
+  }
+
+  const pubTbody = document.getElementById('secretPublicItemTableBody');
+  if (state.secretItems.length === 0) {
+    pubTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">현재 조달 가능한 특수 물자가 없습니다.</td></tr>`;
+  } else {
+    pubTbody.innerHTML = state.secretItems.map(it => `
+      <tr>
+        <td><span class="badge badge-rejected">${escapeHTML(it.grade)}</span></td>
+        <td><strong>${escapeHTML(it.name)}</strong></td>
+        <td style="color:#a1a1aa;">${escapeHTML(it.description)}</td>
+        <td><strong>${Number(it.price).toLocaleString()}원</strong></td>
+        <td>${Number(it.stock)}개</td>
+      </tr>
+    `).join('');
+  }
+
+  if (state.secretAdminToken) {
+    const adminItemTbody = document.getElementById('secretAdminItemTableBody');
+    adminItemTbody.innerHTML = state.secretItems.map(it => `
+      <tr>
+        <td><span class="badge badge-rejected">${escapeHTML(it.grade)}</span></td>
+        <td><strong>${escapeHTML(it.name)}</strong></td>
+        <td style="color:#a1a1aa;">${escapeHTML(it.description)}</td>
+        <td><input type="number" class="inline-input" value="${Number(it.price)}" onchange="editSecretField(${Number(it.id)}, 'price', this.value)" /></td>
+        <td><input type="number" class="inline-input" value="${Number(it.stock)}" onchange="editSecretField(${Number(it.id)}, 'stock', this.value)" /></td>
+        <td><button class="btn btn-red btn-sm" onclick="deleteSecretItem(${Number(it.id)})">파기</button></td>
+      </tr>
+    `).join('');
+
+    const logTbody = document.getElementById('secretLogTableBody');
+    if (state.secretLogs.length === 0) {
+      logTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">기록된 암호화 조달 로그가 없습니다.</td></tr>`;
+    } else {
+      logTbody.innerHTML = state.secretLogs.map(lg => `
+        <tr>
+          <td style="font-family:monospace; color:#f87171;">${escapeHTML(lg.log_code)}</td>
+          <td><strong>${escapeHTML(lg.caller)}</strong></td>
+          <td>${escapeHTML(lg.item)}</td>
+          <td>${escapeHTML(lg.drop_location)}</td>
+          <td><span class="badge badge-approved">전송완료</span></td>
+        </tr>
+      `).join('');
+    }
+  }
+}
+
+async function editSecretField(id, field, val) {
+  const numVal = parseInt(val, 10) || 0;
+  const { error } = await db.rpc('admin_update_secret_item', {
+    p_admin_code: state.secretAdminToken,
+    p_id: id,
+    p_field: field,
+    p_value: numVal
+  });
+  if (error) alert('수정 실패: ' + error.message);
+  await fetchSecretData();
+}
+
+async function deleteSecretItem(id) {
+  const { error } = await db.rpc('admin_delete_secret_item', {
+    p_admin_code: state.secretAdminToken,
+    p_id: id
+  });
+  if (error) alert('파기 실패: ' + error.message);
+  await fetchSecretData();
+}
+
+async function addSecretItem() {
+  const name = prompt('신규 특수물자 품목명:');
+  if (!name) return;
+  const description = prompt('설명:') || '암호화 특수 조달 품목';
+  const price = parseInt(prompt('공급 단가(원):', '100000'), 10) || 100000;
+  const stock = parseInt(prompt('잔여 재고(개):', '10'), 10) || 10;
+
+  const { error } = await db.rpc('admin_add_secret_item', {
+    p_admin_code: state.secretAdminToken,
+    p_name: name,
+    p_desc: description,
+    p_price: price,
+    p_stock: stock
+  });
+  if (error) throw error;
+  await fetchSecretData();
+}
+
+async function submitSecretOrder(form) {
+  const caller = document.getElementById('secCaller').value.trim();
+  const item = document.getElementById('secItem').value.trim();
+  const drop_location = document.getElementById('secDrop').value.trim();
+  const log_code = 'MH-' + Math.floor(1000 + Math.random() * 9000);
+
+  const { error } = await db.from('secret_logs').insert([{
+    log_code,
+    caller,
+    item,
+    drop_location
+  }]);
+
+  if (error) throw error;
+  form.reset();
+  if (state.secretAdminToken) await fetchSecretData();
+  showReceipt('암호화 전문 전송 완료', `로그 ID: <strong>${escapeHTML(log_code)}</strong><br>호출부호: ${escapeHTML(caller)}`);
+}
+
+async function clearSecretLogs() {
+  if (!confirm('모든 암호화 조달 로그를 영구 파기하시겠습니까?')) return;
+  const { error } = await db.rpc('admin_clear_secret_logs', { p_admin_code: state.secretAdminToken });
+  if (error) throw error;
+  await fetchSecretData();
+}
+
+// =========================================================
+// 9. 모달 공통 함수
+// =========================================================
+function showReceipt(title, htmlContent) {
+  document.getElementById('receiptTitle').textContent = title;
+  document.getElementById('receiptContent').innerHTML = htmlContent;
+  document.getElementById('receiptModal').classList.add('show');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}

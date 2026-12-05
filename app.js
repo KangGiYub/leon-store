@@ -528,10 +528,28 @@ async function confirmOrderSubmit() {
 
 
 async function updateOrderStatus(orderCode, status) {
+  if (status === '거래완료') {
+    const { error } = await db.rpc('complete_order_with_stock', { p_order_code: orderCode });
+    if (error) {
+      alert('거래완료 처리 실패: ' + error.message);
+      return;
+    }
+    await fetchSurfaceData();
+    showReceipt(
+      '거래 완료 및 재고 자동 반영',
+      `거래번호: <strong>${escapeHTML(orderCode)}</strong><br>안내: 거래 구분(구매/납품)에 따라 현재 재고가 자동으로 반영되었습니다.`
+    );
+    return;
+  }
+
   const { error } = await db.from('orders').update({ status }).eq('order_code', orderCode);
-  if (error) throw error;
+  if (error) {
+    alert('상태 변경 실패: ' + error.message);
+    return;
+  }
   await fetchSurfaceData();
 }
+
 
 async function clearAllOrders() {
   if (!confirm('실시간 거래 신청 내역을 모두 삭제하시겠습니까?')) return;

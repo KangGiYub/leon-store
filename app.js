@@ -111,6 +111,9 @@ function bindEvents() {
     e.preventDefault();
     withLock(e.submitter, confirmOrderSubmit);
   });
+    document.getElementById('orderType').addEventListener('change', updateOrderTotal);
+  document.getElementById('orderQty').addEventListener('input', updateOrderTotal);
+
   document.getElementById('newItemForm').addEventListener('submit', (e) => {
     e.preventDefault();
     withLock(e.submitter, submitNewItem);
@@ -468,6 +471,18 @@ async function updateApplyStatus(applyCode, status) {
   );
 }
 
+function updateOrderTotal() {
+  if (!state.selectedOrderItem) return;
+  const type = document.getElementById('orderType').value;
+  const qty = parseInt(document.getElementById('orderQty').value, 10) || 0;
+  const unitPrice = type === '구매 신청'
+    ? Number(state.selectedOrderItem.sell_price)
+    : Number(state.selectedOrderItem.buy_price);
+
+  const total = unitPrice * Math.max(0, qty);
+  document.getElementById('orderTotalAmount').textContent = `${total.toLocaleString()}원`;
+}
+
 function openOrderModal(itemId) {
   state.selectedOrderItem = state.items.find(i => i.id === itemId);
   if (!state.selectedOrderItem) return;
@@ -475,6 +490,7 @@ function openOrderModal(itemId) {
     `[${state.selectedOrderItem.shop}] ${state.selectedOrderItem.name} — 매입가 ${Number(state.selectedOrderItem.buy_price).toLocaleString()}원 / 판매가 ${Number(state.selectedOrderItem.sell_price).toLocaleString()}원`;
   document.getElementById('orderQty').value = 1;
   document.getElementById('orderBuyer').value = '';
+  updateOrderTotal();
   document.getElementById('orderModal').classList.add('show');
 }
 
@@ -484,6 +500,11 @@ async function confirmOrderSubmit() {
   const qty = parseInt(document.getElementById('orderQty').value, 10);
   const buyer = document.getElementById('orderBuyer').value.trim();
   const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+
+  const unitPrice = type === '구매 신청'
+    ? Number(state.selectedOrderItem.sell_price)
+    : Number(state.selectedOrderItem.buy_price);
+  const totalAmount = unitPrice * qty;
 
   const { error } = await db.from('orders').insert([{
     order_code: orderCode,
@@ -501,9 +522,10 @@ async function confirmOrderSubmit() {
 
   showReceipt(
     '일반 품목 거래 예약 완료',
-    `거래번호: <strong>${escapeHTML(orderCode)}</strong><br>대상 매장: <strong>${escapeHTML(state.selectedOrderItem.shop)}</strong><br>품목/수량: <strong>${escapeHTML(state.selectedOrderItem.name)} (${qty}개)</strong>`
+    `거래번호: <strong>${escapeHTML(orderCode)}</strong><br>대상 매장: <strong>${escapeHTML(state.selectedOrderItem.shop)}</strong><br>품목/수량: <strong>${escapeHTML(state.selectedOrderItem.name)} (${qty}개)</strong><br>총 정산 금액: <strong style="color:#16a34a;">${totalAmount.toLocaleString()}원</strong>`
   );
 }
+
 
 async function updateOrderStatus(orderCode, status) {
   const { error } = await db.from('orders').update({ status }).eq('order_code', orderCode);

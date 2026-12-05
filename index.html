@@ -331,6 +331,10 @@
           <label>신청자 닉네임 및 연락처</label>
           <input type="text" id="orderBuyer" placeholder="예: 홍길동 / #2045" required />
         </div>
+                <div id="orderTotalBox" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px 14px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:13px; font-weight:700; color:#475569;">예상 총 정산 금액</span>
+          <strong id="orderTotalAmount" style="font-size:17px; color:#0f172a;">0원</strong>
+        </div>
         <div style="display:flex; gap:8px; justify-content:flex-end;">
           <button type="button" class="btn btn-gray" data-close="orderModal">취소</button>
           <button type="submit" class="btn btn-dark">거래 예약 전송</button>

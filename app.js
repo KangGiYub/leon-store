@@ -153,22 +153,24 @@ function setupRealtimeSubscriptions() {
     })
     .subscribe();
 
-  // 3) 신규 입점 문의 알림 (총괄 관리자 인증 시에만 알림)
+  // 3) 신규 입점 문의 알림 (총괄 관리자 인증 시 즉시 알림 + 자동 갱신)
   db.channel('public:applies')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'applies' }, (payload) => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'applies' }, async (payload) => {
       if (state.adminCodeToken) {
-        fetchSurfaceData();
-        if (payload.eventType === 'INSERT' && payload.new) {
-          const app = payload.new;
+        await fetchSurfaceData();
+        if (payload.eventType === 'INSERT') {
+          const shopName = payload.new?.shop_name || '신규 매장';
+          const owner = payload.new?.owner || '신청자';
           playAlertSound(false);
           showToastAlert(
             '신규 입점 심사 신청 접수',
-            `상호명: <strong>${escapeHTML(app.shop_name)}</strong><br>대표자: ${escapeHTML(app.owner)}`
+            `상호명: <strong>${escapeHTML(shopName)}</strong><br>대표자: ${escapeHTML(owner)}`
           );
         }
       }
     })
     .subscribe();
+
 
   // 4) 지하 물자 조달소 품목/로그 실시간 반영 (지하 관리자 인증 시 알림)
   db.channel('public:secret_items')

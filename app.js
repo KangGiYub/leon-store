@@ -1,5 +1,5 @@
 // =========================================================
-// 1. SUPABASE 초기 설정 (본인의 Supabase 프로젝트 값 적용 완료)
+// 1. SUPABASE 초기 설정 (본인의 Supabase 프로젝트 값 적용됨)
 // =========================================================
 const SUPABASE_URL = 'https://edwzkpsqsajpeorinvnw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_h7gw1s5lqfCUJnbX_b_dig_3XG14v5j';
@@ -21,7 +21,7 @@ let state = {
 };
 
 // =========================================================
-// 2. 보안 유틸리티 (XSS 방어 및 중복 클릭 방지)
+// 2. 보안 및 알림 유틸리티 (XSS 방어, 중복 클릭 방지, 실시간 알림음/토스트)
 // =========================================================
 function escapeHTML(str) {
   if (str === null || str === undefined) return '';
@@ -45,15 +45,158 @@ async function withLock(btn, asyncFn) {
   }
 }
 
+function generateSecureShopCode() {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const randomValues = new Uint32Array(8);
+  window.crypto.getRandomValues(randomValues);
+  let result = '';
+  for (let i = 0; i < 8; i++) {
+    result += chars[randomValues[i] % chars.length];
+  }
+  return 'SHOP-' + result;
+}
+
+// Web Audio API 기반 알림음 ("띵동!" / 경고음)
+function playAlertSound(isSecret = false) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = isSecret ? 'sawtooth' : 'sine';
+    osc1.frequency.setValueAtTime(isSecret ? 440 : 880, now);
+    gain1.gain.setValueAtTime(0.15, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.25);
+
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = isSecret ? 'sawtooth' : 'sine';
+    osc2.frequency.setValueAtTime(isSecret ? 330 : 1174.66, now + 0.18);
+    gain2.gain.setValueAtTime(0.15, now + 0.18);
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.18);
+    osc2.stop(now + 0.55);
+  } catch (e) {
+    console.warn('Audio play blocked until user interaction:', e);
+  }
+}
+
+// 우측 상단 실시간 토스트 알림 배너
+function showToastAlert(title, message, isSecret = false) {
+  let container = document.getElementById('toastAlertContainer');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toastAlertContainer';
+    container.style.cssText = 'position:fixed; top:82px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:10px; max-width:340px;';
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement('div');
+  toast.style.cssText = isSecret
+    ? 'background:#18181b; color:#fff; border:1px solid #ef4444; border-left:5px solid #ef4444; padding:14px 16px; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.4); font-size:13px; line-height:1.5; animation:fadeIn 0.2s ease;'
+    : 'background:#0f172a; color:#fff; border:1px solid #334155; border-left:5px solid #b48a3e; padding:14px 16px; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.25); font-size:13px; line-height:1.5; animation:fadeIn 0.2s ease;';
+
+  toast.innerHTML = `
+    <div style="font-weight:800; font-size:14px; margin-bottom:4px; color:${isSecret ? '#f87171' : '#fbbf24'};">🔔 ${escapeHTML(title)}</div>
+    <div style="color:#e2e8f0;">${message}</div>
+  `;
+
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.3s';
+    setTimeout(() => toast.remove(), 300);
+  }, 6000);
+}
+
 // =========================================================
-// 3. 초기화 및 이벤트 바인딩
+// 3. 초기화 및 이벤트 바인딩 + SUPABASE REALTIME 구독
 // =========================================================
 document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   fetchSurfaceData();
+  setupRealtimeSubscriptions();
 });
 
+function setupRealtimeSubscriptions() {
+  // 1) 일반 품목 시세/재고 실시간 반영
+  db.channel('public:items')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => {
+      fetchSurfaceData();
+    })
+    .subscribe();
+
+  // 2) 실시간 거래 예약 신청 알림 (총괄 관리자 또는 해당 입점 상인에게만 알림)
+  db.channel('public:orders')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+      fetchSurfaceData();
+      if (payload.eventType === 'INSERT' && payload.new) {
+        const ord = payload.new;
+        const isTargetMerchant = state.currentMerchant && state.currentMerchant.shop_name === ord.shop;
+        if (state.adminCodeToken || isTargetMerchant) {
+          playAlertSound(false);
+          showToastAlert(
+            `신규 거래 예약 (${ord.shop})`,
+            `<strong>${escapeHTML(ord.type)}</strong>: ${escapeHTML(ord.item_name)} (${Number(ord.qty)}개)<br>신청자: ${escapeHTML(ord.buyer)}`
+          );
+        }
+      }
+    })
+    .subscribe();
+
+  // 3) 신규 입점 문의 알림 (총괄 관리자 인증 시에만 알림)
+  db.channel('public:applies')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'applies' }, (payload) => {
+      if (state.adminCodeToken) {
+        fetchSurfaceData();
+        if (payload.eventType === 'INSERT' && payload.new) {
+          const app = payload.new;
+          playAlertSound(false);
+          showToastAlert(
+            '신규 입점 심사 신청 접수',
+            `상호명: <strong>${escapeHTML(app.shop_name)}</strong><br>대표자: ${escapeHTML(app.owner)}`
+          );
+        }
+      }
+    })
+    .subscribe();
+
+  // 4) 지하 물자 조달소 품목/로그 실시간 반영 (지하 관리자 인증 시 알림)
+  db.channel('public:secret_items')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'secret_items' }, () => {
+      if (!document.getElementById('secretView').classList.contains('hidden')) {
+        fetchSecretData();
+      }
+    })
+    .subscribe();
+
+  db.channel('public:secret_logs')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'secret_logs' }, (payload) => {
+      if (state.secretAdminToken && payload.new) {
+        fetchSecretData();
+        const lg = payload.new;
+        playAlertSound(true);
+        showToastAlert(
+          '지하 조달 암호화 전문 수신',
+          `호출부호: <strong>${escapeHTML(lg.caller)}</strong><br>요청: ${escapeHTML(lg.item)}`,
+          true
+        );
+      }
+    })
+    .subscribe();
+}
+
 function bindEvents() {
+  // 층별 필터 버튼
   document.querySelectorAll('#surfaceNav .nav-btn[data-floor]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.currentFloor = btn.dataset.floor;
@@ -63,6 +206,7 @@ function bindEvents() {
     });
   });
 
+  // 네비게이션 및 모달 닫기
   document.getElementById('navApplyBtn').addEventListener('click', () => {
     document.getElementById('applySection').scrollIntoView({ behavior: 'smooth' });
   });
@@ -70,6 +214,7 @@ function bindEvents() {
     btn.addEventListener('click', () => closeModal(btn.dataset.close));
   });
 
+  // 비밀창고 로고 5회 클릭 진입
   let logoClickCount = 0;
   let logoClickTimer = null;
   document.getElementById('brandLogo').addEventListener('click', () => {
@@ -83,6 +228,7 @@ function bindEvents() {
     }
   });
 
+  // 관리자 및 상인 인증
   document.getElementById('adminNavBtn').addEventListener('click', handleAdminAuth);
   document.getElementById('logoutAdminBtn').addEventListener('click', () => {
     state.adminCodeToken = null;
@@ -103,6 +249,7 @@ function bindEvents() {
     renderAll();
   });
 
+  // 폼 제출 및 실시간 총금액 계산 이벤트
   document.getElementById('shopApplyForm').addEventListener('submit', (e) => {
     e.preventDefault();
     withLock(e.submitter, () => submitShopApply(e.target));
@@ -111,7 +258,7 @@ function bindEvents() {
     e.preventDefault();
     withLock(e.submitter, confirmOrderSubmit);
   });
-    document.getElementById('orderType').addEventListener('change', updateOrderTotal);
+  document.getElementById('orderType').addEventListener('change', updateOrderTotal);
   document.getElementById('orderQty').addEventListener('input', updateOrderTotal);
 
   document.getElementById('newItemForm').addEventListener('submit', (e) => {
@@ -119,10 +266,12 @@ function bindEvents() {
     withLock(e.submitter, submitNewItem);
   });
 
+  // 품목 추가 & 주문 비우기
   document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('백화점 직영'));
   document.getElementById('merchantAddItemBtn').addEventListener('click', () => openAddItemModal(state.currentMerchant.shop_name));
   document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
 
+  // 비밀창고 이벤트
   document.getElementById('exitSecretBtn').addEventListener('click', exitSecretMode);
   document.getElementById('secretAdminNavBtn').addEventListener('click', handleSecretAdminAuth);
   document.getElementById('logoutSecretAdminBtn').addEventListener('click', () => {
@@ -191,7 +340,7 @@ async function handleAdminAuth() {
 
   state.adminCodeToken = pw;
   await fetchSurfaceData();
-  showReceipt('총괄 관리자 인증 완료', '서버 보안 인증에 성공했습니다.<br>비공개 입점 신청 현황 및 전체 시세 관리 패널이 활성화되었습니다.');
+  showReceipt('총괄 관리자 인증 완료', '서버 보안 인증에 성공했습니다.<br>비공개 입점 신청 현황, 전체 시세 관리 및 <strong>실시간 거래 알림</strong>이 활성화되었습니다.');
 }
 
 async function loginMerchant() {
@@ -209,7 +358,7 @@ async function loginMerchant() {
   renderAll();
   showReceipt(
     '입점 상인 로그인 완료',
-    `상호명: <strong>${escapeHTML(state.currentMerchant.shop_name)}</strong><br>발급코드: <strong>${escapeHTML(state.currentMerchant.code)}</strong>`
+    `상호명: <strong>${escapeHTML(state.currentMerchant.shop_name)}</strong><br>발급코드: <strong>${escapeHTML(state.currentMerchant.code)}</strong><br>안내: 본인 매장으로 들어오는 <strong>실시간 거래 알림</strong>이 활성화되었습니다.`
   );
 }
 
@@ -231,7 +380,7 @@ async function handleSecretAdminAuth() {
 
   state.secretAdminToken = pw;
   await fetchSecretData();
-  showReceipt('지하 관리자 인증 완료', '서버 보안 인증 완료.<br>지하 물자 통제 및 암호화 조달 요청 로그 패널이 활성화되었습니다.');
+  showReceipt('지하 관리자 인증 완료', '서버 보안 인증 완료.<br>지하 물자 통제, 암호화 조달 요청 로그 및 <strong>실시간 수신 알림</strong>이 활성화되었습니다.');
 }
 
 // =========================================================
@@ -412,19 +561,8 @@ function renderMerchantPanel() {
 }
 
 // =========================================================
-// 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE)
+// 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE / RPC)
 // =========================================================
-function generateSecureShopCode() {
-  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const randomValues = new Uint32Array(8);
-  window.crypto.getRandomValues(randomValues);
-  let result = '';
-  for (let i = 0; i < 8; i++) {
-    result += chars[randomValues[i] % chars.length];
-  }
-  return 'SHOP-' + result;
-}
-
 async function submitShopApply(form) {
   const shopName = document.getElementById('applyShopName').value.trim();
   const owner = document.getElementById('applyOwner').value.trim();
@@ -456,7 +594,6 @@ async function submitShopApply(form) {
   );
 }
 
-
 async function updateApplyStatus(applyCode, status) {
   const { error } = await db.rpc('admin_update_apply', {
     p_admin_code: state.adminCodeToken,
@@ -480,7 +617,8 @@ function updateOrderTotal() {
     : Number(state.selectedOrderItem.buy_price);
 
   const total = unitPrice * Math.max(0, qty);
-  document.getElementById('orderTotalAmount').textContent = `${total.toLocaleString()}원`;
+  const el = document.getElementById('orderTotalAmount');
+  if (el) el.textContent = `${total.toLocaleString()}원`;
 }
 
 function openOrderModal(itemId) {
@@ -526,7 +664,6 @@ async function confirmOrderSubmit() {
   );
 }
 
-
 async function updateOrderStatus(orderCode, status) {
   if (status === '거래완료') {
     const { error } = await db.rpc('complete_order_with_stock', { p_order_code: orderCode });
@@ -549,7 +686,6 @@ async function updateOrderStatus(orderCode, status) {
   }
   await fetchSurfaceData();
 }
-
 
 async function clearAllOrders() {
   if (!confirm('실시간 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
@@ -755,7 +891,7 @@ async function clearSecretLogs() {
   if (!confirm('모든 암호화 조달 로그를 영구 파기하시겠습니까?')) return;
   const { error } = await db.rpc('admin_clear_secret_logs', { p_admin_code: state.secretAdminToken });
   if (error) throw error;
-  await fetchSecretData();
+  await fetchSurfaceData();
 }
 
 // =========================================================

@@ -270,6 +270,7 @@ function bindEvents() {
   document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('백화점 직영'));
   document.getElementById('merchantAddItemBtn').addEventListener('click', () => openAddItemModal(state.currentMerchant.shop_name));
   document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
+  document.getElementById('clearCompletedOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearCompletedOrders));
 
   // 비밀창고 이벤트
   document.getElementById('exitSecretBtn').addEventListener('click', exitSecretMode);
@@ -421,48 +422,79 @@ function renderPublicItems() {
 }
 
 function renderOrders() {
-  const tbody = document.getElementById('orderTableBody');
+  const activeTbody = document.getElementById('orderTableBody');
+  const completedTbody = document.getElementById('completedOrderTableBody');
   const clearBtn = document.getElementById('clearOrdersBtn');
-  state.adminCodeToken ? clearBtn.classList.remove('hidden') : clearBtn.classList.add('hidden');
+  const clearCompBtn = document.getElementById('clearCompletedOrdersBtn');
 
-  if (state.orders.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
-    return;
+  if (state.adminCodeToken) {
+    clearBtn.classList.remove('hidden');
+    if (clearCompBtn) clearCompBtn.classList.remove('hidden');
+  } else {
+    clearBtn.classList.add('hidden');
+    if (clearCompBtn) clearCompBtn.classList.add('hidden');
   }
 
-  tbody.innerHTML = state.orders.map(ord => {
-    let statusBadge = `<span class="badge badge-wait">심사대기</span>`;
-    if (ord.status === '거래승인') statusBadge = `<span class="badge badge-approved">거래승인</span>`;
-    if (ord.status === '거래완료') statusBadge = `<span class="badge badge-done">거래완료</span>`;
-    if (ord.status === '거절') statusBadge = `<span class="badge badge-rejected">거절</span>`;
+  // 진행 중 내역과 거래완료 내역 분리
+  const activeOrders = state.orders.filter(ord => ord.status !== '거래완료');
+  const completedOrders = state.orders.filter(ord => ord.status === '거래완료');
 
-    const canManage = state.adminCodeToken || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
-    let actionBtns = `<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>`;
+  // 1. 실시간 거래 신청 현황 (진행 중) 렌더링
+  if (activeOrders.length === 0) {
+    activeTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
+  } else {
+    activeTbody.innerHTML = activeOrders.map(ord => {
+      let statusBadge = `<span class="badge badge-wait">심사대기</span>`;
+      if (ord.status === '거래승인') statusBadge = `<span class="badge badge-approved">거래승인</span>`;
+      if (ord.status === '거절') statusBadge = `<span class="badge badge-rejected">거절</span>`;
 
-    if (canManage) {
-      const safeId = escapeHTML(ord.order_code);
-      actionBtns = `
-        <div style="display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="btn btn-green btn-sm" onclick="updateOrderStatus('${safeId}', '거래승인')">거래승인</button>
-          <button class="btn btn-blue btn-sm" onclick="updateOrderStatus('${safeId}', '거래완료')">거래완료</button>
-          <button class="btn btn-red btn-sm" onclick="updateOrderStatus('${safeId}', '거절')">거절</button>
-        </div>
+      const canManage = state.adminCodeToken || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
+      let actionBtns = `<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>`;
+
+      if (canManage) {
+        const safeId = escapeHTML(ord.order_code);
+        actionBtns = `
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button class="btn btn-green btn-sm" onclick="updateOrderStatus('${safeId}', '거래승인')">거래승인</button>
+            <button class="btn btn-blue btn-sm" onclick="updateOrderStatus('${safeId}', '거래완료')">거래완료</button>
+            <button class="btn btn-red btn-sm" onclick="updateOrderStatus('${safeId}', '거절')">거절</button>
+          </div>
+        `;
+      }
+
+      return `
+        <tr>
+          <td><strong>${escapeHTML(ord.order_code)}</strong></td>
+          <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
+          <td>${escapeHTML(ord.type)}</td>
+          <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
+          <td>${escapeHTML(ord.buyer)}</td>
+          <td>${statusBadge}</td>
+          <td>${actionBtns}</td>
+        </tr>
       `;
-    }
+    }).join('');
+  }
 
-    return `
-      <tr>
-        <td><strong>${escapeHTML(ord.order_code)}</strong></td>
-        <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
-        <td>${escapeHTML(ord.type)}</td>
-        <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
-        <td>${escapeHTML(ord.buyer)}</td>
-        <td>${statusBadge}</td>
-        <td>${actionBtns}</td>
-      </tr>
-    `;
-  }).join('');
+  // 2. 거래완료 현황 렌더링
+  if (completedTbody) {
+    if (completedOrders.length === 0) {
+      completedTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>`;
+    } else {
+      completedTbody.innerHTML = completedOrders.map(ord => `
+        <tr>
+          <td><strong>${escapeHTML(ord.order_code)}</strong></td>
+          <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
+          <td>${escapeHTML(ord.type)}</td>
+          <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
+          <td>${escapeHTML(ord.buyer)}</td>
+          <td><span class="badge badge-done">거래완료</span></td>
+        </tr>
+      `).join('');
+    }
+  }
 }
+
 
 function renderAdminPanel() {
   const section = document.getElementById('adminSection');
@@ -688,11 +720,19 @@ async function updateOrderStatus(orderCode, status) {
 }
 
 async function clearAllOrders() {
-  if (!confirm('실시간 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
-  const { error } = await db.rpc('admin_clear_orders', { p_admin_code: state.adminCodeToken });
+  if (!confirm('진행 중인 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
+  const { error } = await db.from('orders').delete().neq('status', '거래완료');
   if (error) throw error;
   await fetchSurfaceData();
 }
+
+async function clearCompletedOrders() {
+  if (!confirm('거래완료 현황 내역을 모두 삭제하시겠습니까?')) return;
+  const { error } = await db.from('orders').delete().eq('status', '거래완료');
+  if (error) throw error;
+  await fetchSurfaceData();
+}
+
 
 function openAddItemModal(targetShop) {
   state.addItemTargetShop = targetShop;

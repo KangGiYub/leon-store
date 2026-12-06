@@ -166,6 +166,32 @@
         </table>
       </div>
     </section>
+    
+    <!-- 거래완료 현황 -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">✅ 거래완료 현황</div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="card-sub">* 정산 및 재고 반영이 최종 완료된 거래 내역입니다.</span>
+          <button id="clearCompletedOrdersBtn" class="btn btn-red btn-sm hidden">완료 내역 비우기</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>거래번호</th>
+              <th>대상 매장</th>
+              <th>거래 구분</th>
+              <th>품목 및 수량</th>
+              <th>신청자 (닉네임/연락처)</th>
+              <th>처리 상태</th>
+            </tr>
+          </thead>
+          <tbody id="completedOrderTableBody"></tbody>
+        </table>
+      </div>
+    </section>
 
     <section class="card" id="applySection">
       <div class="card-header">

@@ -511,15 +511,18 @@ function renderAdminPanel() {
   navBtn.classList.add('admin-active');
   navBtn.textContent = '관리자 인증됨';
 
-  const applyTbody = document.getElementById('adminApplyTableBody');
-  if (state.applies.length === 0) {
-    applyTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:20px;">접수된 입점 신청서가 없습니다.</td></tr>`;
-  } else {
-    applyTbody.innerHTML = state.applies.map(app => {
-      let stBadge = `<span class="badge badge-wait">심사대기</span>`;
-      if (app.status === '입점승인') stBadge = `<span class="badge badge-approved">입점승인</span>`;
-      const safeCode = escapeHTML(app.apply_code);
+    const applyTbody = document.getElementById('adminApplyTableBody');
+  const approvedTbody = document.getElementById('adminApprovedShopTableBody');
 
+  const pendingApplies = state.applies.filter(app => app.status !== '입점승인');
+  const approvedApplies = state.applies.filter(app => app.status === '입점승인');
+
+  // 1. 심사대기 입점 신청서 렌더링
+  if (pendingApplies.length === 0) {
+    applyTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:20px;">심사 대기 중인 입점 신청서가 없습니다.</td></tr>`;
+  } else {
+    applyTbody.innerHTML = pendingApplies.map(app => {
+      const safeCode = escapeHTML(app.apply_code);
       return `
         <tr>
           <td><strong>${safeCode}</strong></td>
@@ -528,7 +531,7 @@ function renderAdminPanel() {
           <td>${escapeHTML(app.category)}</td>
           <td style="max-width:200px; font-size:13px;">${escapeHTML(app.note || '-')}</td>
           <td><code style="background:#f1f5f9; padding:3px 6px; border-radius:4px; font-weight:700;">${escapeHTML(app.code)}</code></td>
-          <td>${stBadge}</td>
+          <td><span class="badge badge-wait">심사대기</span></td>
           <td>
             <div style="display:flex; gap:4px;">
               <button class="btn btn-green btn-sm" onclick="updateApplyStatus('${safeCode}', '입점승인')">입점승인</button>
@@ -539,6 +542,37 @@ function renderAdminPanel() {
       `;
     }).join('');
   }
+
+  // 2. 공식 입점 승인 매장 목록 렌더링 (승인 날짜 및 시간 표시)
+  if (approvedTbody) {
+    if (approvedApplies.length === 0) {
+      approvedTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:20px;">현재 승인된 입점 매장이 없습니다.</td></tr>`;
+    } else {
+      approvedTbody.innerHTML = approvedApplies.map(app => {
+        const safeCode = escapeHTML(app.apply_code);
+        const approvedDate = app.approved_at
+          ? new Date(app.approved_at).toLocaleString('ko-KR', {
+              year: 'numeric', month: '2-digit', day: '2-digit',
+              hour: '2-digit', minute: '2-digit'
+            })
+          : '기록 이전 승인';
+
+        return `
+          <tr>
+            <td style="font-size:13px; color:#059669; font-weight:700;">${escapeHTML(approvedDate)}</td>
+            <td><strong>${escapeHTML(app.shop_name)}</strong></td>
+            <td>${escapeHTML(app.owner)}<br><span style="font-size:12px; color:#64748b;">${escapeHTML(app.contact)}</span></td>
+            <td>${escapeHTML(app.category)}</td>
+            <td><code style="background:#dcfce7; color:#166534; padding:4px 8px; border-radius:4px; font-weight:800;">${escapeHTML(app.code)}</code></td>
+            <td>
+              <button class="btn btn-red btn-sm" onclick="if(confirm('이 매장의 입점 권한을 해지(삭제)하시겠습니까?')) updateApplyStatus('${safeCode}', '퇴점삭제')">권한 해지</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
 
   const itemTbody = document.getElementById('adminItemTableBody');
   itemTbody.innerHTML = state.items.map(item => `

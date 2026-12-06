@@ -437,13 +437,22 @@ function renderOrders() {
     if (clearCompBtn) clearCompBtn.classList.add('hidden');
   }
 
+  // 총 정산 금액 계산 헬퍼
+  const getOrderTotal = (ord) => {
+    if (Number(ord.total_price) > 0) return Number(ord.total_price);
+    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
+    if (!matchedItem) return 0;
+    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
+    return unit * Number(ord.qty);
+  };
+
   // 진행 중 내역과 거래완료 내역 분리
   const activeOrders = state.orders.filter(ord => ord.status !== '거래완료');
   const completedOrders = state.orders.filter(ord => ord.status === '거래완료');
 
   // 1. 실시간 거래 신청 현황 (진행 중) 렌더링
   if (activeOrders.length === 0) {
-    activeTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
+    activeTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
   } else {
     activeTbody.innerHTML = activeOrders.map(ord => {
       let statusBadge = `<span class="badge badge-wait">심사대기</span>`;
@@ -464,12 +473,15 @@ function renderOrders() {
         `;
       }
 
+      const displayTotal = getOrderTotal(ord);
+
       return `
         <tr>
           <td><strong>${escapeHTML(ord.order_code)}</strong></td>
           <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
           <td>${escapeHTML(ord.type)}</td>
           <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
+          <td><strong style="color:#059669;">${displayTotal.toLocaleString()}원</strong></td>
           <td>${escapeHTML(ord.buyer)}</td>
           <td>${statusBadge}</td>
           <td>${actionBtns}</td>
@@ -481,21 +493,26 @@ function renderOrders() {
   // 2. 거래완료 현황 렌더링
   if (completedTbody) {
     if (completedOrders.length === 0) {
-      completedTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>`;
+      completedTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>`;
     } else {
-      completedTbody.innerHTML = completedOrders.map(ord => `
-        <tr>
-          <td><strong>${escapeHTML(ord.order_code)}</strong></td>
-          <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
-          <td>${escapeHTML(ord.type)}</td>
-          <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
-          <td>${escapeHTML(ord.buyer)}</td>
-          <td><span class="badge badge-done">거래완료</span></td>
-        </tr>
-      `).join('');
+      completedTbody.innerHTML = completedOrders.map(ord => {
+        const displayTotal = getOrderTotal(ord);
+        return `
+          <tr>
+            <td><strong>${escapeHTML(ord.order_code)}</strong></td>
+            <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
+            <td>${escapeHTML(ord.type)}</td>
+            <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
+            <td><strong style="color:#059669;">${displayTotal.toLocaleString()}원</strong></td>
+            <td>${escapeHTML(ord.buyer)}</td>
+            <td><span class="badge badge-done">거래완료</span></td>
+          </tr>
+        `;
+      }).join('');
     }
   }
 }
+
 
 
 function renderAdminPanel() {
@@ -718,6 +735,7 @@ async function confirmOrderSubmit() {
     type,
     item_name: state.selectedOrderItem.name,
     qty,
+    total_price: totalAmount,
     buyer,
     status: '심사대기'
   }]);

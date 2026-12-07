@@ -10,6 +10,7 @@ let state = {
   items: [],
   applies: [],
   orders: [],
+  managers: [],
   secretItems: [],
   secretLogs: [],
   currentFloor: 'ALL',
@@ -273,6 +274,10 @@ function bindEvents() {
   document.getElementById('merchantAddItemBtn').addEventListener('click', () => openAddItemModal(state.currentMerchant.shop_name));
   document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
   document.getElementById('clearCompletedOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearCompletedOrders));
+  const addMgrBtn = document.getElementById('adminAddManagerBtn');
+  if (addMgrBtn) {
+    addMgrBtn.addEventListener('click', (e) => withLock(e.target, addManager));
+  }
 
   // 비밀창고 이벤트
   document.getElementById('exitSecretBtn').addEventListener('click', exitSecretMode);
@@ -294,13 +299,15 @@ function bindEvents() {
 // 4. 데이터 조회 (SUPABASE SELECT / RPC)
 // =========================================================
 async function fetchSurfaceData() {
-  const [itemsRes, ordersRes] = await Promise.all([
+  const [itemsRes, ordersRes, managersRes] = await Promise.all([
     db.from('items').select('*').order('id', { ascending: true }),
-    db.from('orders').select('*').order('created_at', { ascending: false })
+    db.from('orders').select('*').order('created_at', { ascending: false }),
+    db.from('managers').select('*').order('id', { ascending: true })
   ]);
 
   if (itemsRes.data) state.items = itemsRes.data;
   if (ordersRes.data) state.orders = ordersRes.data;
+  if (managersRes.data) state.managers = managersRes.data;
 
   if (state.adminCodeToken) {
     const { data } = await db.rpc('get_admin_applies', { p_admin_code: state.adminCodeToken });
@@ -309,6 +316,7 @@ async function fetchSurfaceData() {
 
   renderAll();
 }
+
 
 async function fetchSecretData() {
   const { data: itemsData } = await db.from('secret_items').select('*').order('id', { ascending: true });
@@ -392,6 +400,7 @@ async function handleSecretAdminAuth() {
 function renderAll() {
   renderPublicItems();
   renderOrders();
+  renderPublicManagers();
   renderAdminPanel();
   renderMerchantPanel();
 }
@@ -606,6 +615,71 @@ function renderAdminPanel() {
       <td><button class="btn btn-red btn-sm" onclick="deleteItem(${Number(item.id)})">삭제</button></td>
     </tr>
   `).join('');
+    const mgrTbody = document.getElementById('adminManagerTableBody');
+  if (mgrTbody) {
+    if (state.managers.length === 0) {
+      mgrTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#64748b; padding:20px;">임명된 직영 담당자가 없습니다. 우측 상단 '+ 신규 담당자 임명' 버튼을 눌러 등록하세요.</td></tr>`;
+    } else {
+      mgrTbody.innerHTML = state.managers.map(mgr => {
+        const regDate = mgr.created_at ? new Date(mgr.created_at).toLocaleDateString('ko-KR') : '-';
+        return `
+          <tr>
+            <td style="font-size:13px; color:#64748b;">${escapeHTML(regDate)}</td>
+            <td><span class="badge badge-direct">${escapeHTML(mgr.role)}</span></td>
+            <td><strong>${escapeHTML(mgr.name)}</strong></td>
+            <td>${escapeHTML(mgr.contact)}</td>
+            <td><button class="btn btn-red btn-sm" onclick="removeManager(${Number(mgr.id)}, '${escapeHTML(mgr.name)}')">해임</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+}
+function renderPublicManagers() {
+  const tbody = document.getElementById('publicManagerTableBody');
+  if (!tbody) return;
+  if (state.managers.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b; padding:20px;">현재 등록된 직영 담당자가 없습니다.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.managers.map(mgr => `
+    <tr>
+      <td><span class="badge badge-direct">${escapeHTML(mgr.role)}</span></td>
+      <td><strong>${escapeHTML(mgr.name)}</strong></td>
+      <td>${escapeHTML(mgr.contact)}</td>
+      <td><span class="badge badge-approved">근무 가능</span></td>
+    </tr>
+  `).join('');
+}
+
+async function addManager() {
+  const name = prompt('임명할 담당자 성함 (닉네임 / 고유번호):');
+  if (!name || !name.trim()) return;
+  const role = prompt('직책 또는 담당 구역 (예: 총괄지배인, 1F 원자재 담당, 3F 명품관 매니저):', '백화점 직영 매니저');
+  if (!role || !role.trim()) return;
+  const contact = prompt('연락처 (디스코드 ID 또는 인게임 번호):');
+  if (!contact || !contact.trim()) return;
+
+  const { error } = await db.rpc('admin_add_manager', {
+    p_admin_code: state.adminCodeToken,
+    p_name: name.trim(),
+    p_role: role.trim(),
+    p_contact: contact.trim()
+  });
+  if (error) throw error;
+  await fetchSurfaceData();
+  showReceipt('신규 담당자 임명 완료', `직책: <strong>${escapeHTML(role)}</strong><br>성함: <strong>${escapeHTML(name)}</strong>`);
+}
+
+async function removeManager(id, name) {
+  if (!confirm(`[${name}] 담당자를 정말 해임하시겠습니까?`)) return;
+  const { error } = await db.rpc('admin_delete_manager', {
+    p_admin_code: state.adminCodeToken,
+    p_id: id
+  });
+  if (error) throw error;
+  await fetchSurfaceData();
 }
 
 function renderMerchantPanel() {

@@ -639,17 +639,30 @@ function renderAdminPanel() {
       mgrTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#64748b; padding:20px;">임명된 직영 담당자가 없습니다. 우측 상단 '+ 신규 담당자 임명' 버튼을 눌러 등록하세요.</td></tr>`;
     } else {
       mgrTbody.innerHTML = state.managers.map(mgr => {
-        const regDate = mgr.created_at ? new Date(mgr.created_at).toLocaleDateString('ko-KR') : '-';
+        const regDate = mgr.created_at
+          ? new Date(mgr.created_at).toLocaleDateString('ko-KR')
+          : '-';
+        const working = mgr.is_working !== false;
+        const toggleBtn = working
+          ? `<button class="btn btn-gray btn-sm" onclick="toggleManagerStatus(${Number(mgr.id)})">퇴근 처리</button>`
+          : `<button class="btn btn-green btn-sm" onclick="toggleManagerStatus(${Number(mgr.id)})">출근 처리</button>`;
+
         return `
           <tr>
             <td style="font-size:13px; color:#64748b;">${escapeHTML(regDate)}</td>
             <td><span class="badge badge-direct">${escapeHTML(mgr.role)}</span></td>
-            <td><strong>${escapeHTML(mgr.name)}</strong></td>
+            <td><strong>${escapeHTML(mgr.name)}</strong> ${working ? '<span class="badge badge-approved">근무중</span>' : '<span class="badge badge-rejected">퇴근</span>'}</td>
             <td>${escapeHTML(mgr.contact)}</td>
-            <td><button class="btn btn-red btn-sm" onclick="removeManager(${Number(mgr.id)}, '${escapeHTML(mgr.name)}')">해임</button></td>
+            <td>
+              <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                ${toggleBtn}
+                <button class="btn btn-red btn-sm" onclick="removeManager(${Number(mgr.id)}, '${escapeHTML(mgr.name)}')">해임</button>
+              </div>
+            </td>
           </tr>
         `;
       }).join('');
+
     }
   }
 
@@ -657,19 +670,29 @@ function renderAdminPanel() {
 function renderPublicManagers() {
   const tbody = document.getElementById('publicManagerTableBody');
   if (!tbody) return;
+
   if (state.managers.length === 0) {
     tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b; padding:20px;">현재 등록된 직영 담당자가 없습니다.</td></tr>`;
     return;
   }
-  tbody.innerHTML = state.managers.map(mgr => `
-    <tr>
-      <td><span class="badge badge-direct">${escapeHTML(mgr.role)}</span></td>
-      <td><strong>${escapeHTML(mgr.name)}</strong></td>
-      <td>${escapeHTML(mgr.contact)}</td>
-      <td><span class="badge badge-approved">근무 가능</span></td>
-    </tr>
-  `).join('');
+
+  tbody.innerHTML = state.managers.map(mgr => {
+    const working = mgr.is_working !== false;
+    const statusBadge = working
+      ? `<span class="badge badge-approved">근무 가능</span>`
+      : `<span class="badge badge-rejected">퇴근 (부재중)</span>`;
+
+    return `
+      <tr>
+        <td><span class="badge badge-direct">${escapeHTML(mgr.role)}</span></td>
+        <td><strong>${escapeHTML(mgr.name)}</strong></td>
+        <td>${escapeHTML(mgr.contact)}</td>
+        <td>${statusBadge}</td>
+      </tr>
+    `;
+  }).join('');
 }
+
 
 async function addManager() {
   const name = prompt('임명할 담당자 성함 (닉네임 / 고유번호):');
@@ -697,6 +720,18 @@ async function removeManager(id, name) {
     p_id: id
   });
   if (error) throw error;
+  await fetchSurfaceData();
+}
+
+async function toggleManagerStatus(id) {
+  const { error } = await db.rpc('admin_toggle_manager_status', {
+    p_admin_code: state.adminCodeToken,
+    p_id: id
+  });
+  if (error) {
+    alert('상태 변경 실패: ' + error.message);
+    return;
+  }
   await fetchSurfaceData();
 }
 

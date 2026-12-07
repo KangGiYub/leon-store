@@ -36,6 +36,38 @@
       </div>
       <div class="status-badge">● 실시간 DB 연동중</div>
     </section>
+    <!-- 백화점 층별 안내 플로어 가이드 -->
+    <section class="floor-guide-grid" id="floorGuideGrid">
+      <div class="floor-guide-card" data-floor="1F 원자재관">
+        <div class="floor-guide-badge">1ST FLOOR · RAW MATERIALS</div>
+        <div class="floor-guide-title">🪵 1F 원자재관</div>
+        <div class="floor-guide-desc">목재, 철·금 주괴, 광물 등 건축 및 기초 가공에 필요한 1차 산업 핵심 원자재 매입·판매</div>
+        <div class="floor-guide-footer">
+          <span id="count-1F">취급 품목 0종</span>
+          <span>층별 보기 →</span>
+        </div>
+      </div>
+
+      <div class="floor-guide-card" data-floor="2F 정밀부품관">
+        <div class="floor-guide-badge">2ND FLOOR · PRECISION PARTS</div>
+        <div class="floor-guide-title">⚙️ 2F 정밀부품관</div>
+        <div class="floor-guide-desc">전자제어부품, 정밀 회로, 공업 및 자동화 설비 제작에 쓰이는 고도화 기술 부품 취급</div>
+        <div class="floor-guide-footer">
+          <span id="count-2F">취급 품목 0종</span>
+          <span>층별 보기 →</span>
+        </div>
+      </div>
+
+      <div class="floor-guide-card" data-floor="3F 명품관">
+        <div class="floor-guide-badge">3RD FLOOR · LUXURY & VIP</div>
+        <div class="floor-guide-title">💎 3F 명품관</div>
+        <div class="floor-guide-desc">B-COIN 충전 패키지, 신분·외형·번호 변경권, 가방 및 슬롯 확장권 등 프리미엄 VIP 상품</div>
+        <div class="floor-guide-footer">
+          <span id="count-3F">취급 품목 0종</span>
+          <span>층별 보기 →</span>
+        </div>
+      </div>
+    </section>
 
     <section id="adminSection" class="card admin-panel hidden">
       <div class="card-header">
@@ -95,9 +127,13 @@
 
     <section class="card">
       <div class="card-header">
-        <div class="card-title">📊 층별 취급 품목 및 오늘의 시세</div>
-        <div class="card-sub">* 실시간 재고 상황에 따라 매입/판매가가 변동됩니다.</div>
+        <div class="card-title" id="itemSectionTitle">🏛️ 전체 층별 취급 품목 및 오늘의 시세</div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <input type="text" id="itemSearchInput" placeholder="🔍 품목명 검색..." style="padding:6px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; width:180px;" />
+          <span class="card-sub">* 실시간 재고 상황에 따라 매입/판매가가 변동됩니다.</span>
+        </div>
       </div>
+
       <div class="table-wrap">
         <table>
           <thead>

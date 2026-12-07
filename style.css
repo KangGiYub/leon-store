@@ -211,3 +211,60 @@ body.secret-mode header { background-color: #000000; border-bottom: 1px solid #3
 .secret-card tr:hover td { background: #18181b; }
 .secret-card input, .secret-card select { background: #18181b; border-color: #3f3f46; color: #fff; }
 .secret-card label { color: #a1a1aa; }
+/* =========================================================
+   왼쪽 고정 직영 담당자 안내 위젯
+   ========================================================= */
+.floating-manager-box {
+  position: fixed;
+  top: 90px;
+  left: 20px;
+  width: 260px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top: 4px solid #b48a3e;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+  z-index: 90;
+}
+
+.floating-manager-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.floating-manager-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+.manager-widget-item {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.manager-widget-item:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 1550px) {
+  .floating-manager-box {
+    position: static;
+    width: 100%;
+    max-width: 1120px;
+    max-height: none;
+    margin: 20px auto 0;
+  }
+}

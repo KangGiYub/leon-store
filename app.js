@@ -225,6 +225,16 @@ function bindEvents() {
   if (searchInput) {
     searchInput.addEventListener('input', renderPublicItems);
   }
+  const backBtn = document.getElementById('backToAllFloorsBtn');
+  if (backBtn) {
+    backBtn.addEventListener('click', () => {
+      state.currentFloor = 'ALL';
+      document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.floor === 'ALL');
+      });
+      renderPublicItems();
+    });
+  }
 
   // 네비게이션 및 모달 닫기
   document.querySelectorAll('[data-close]').forEach(btn => {
@@ -390,6 +400,7 @@ function renderAll() {
 
 function renderPublicItems() {
   const tbody = document.getElementById('publicItemTableBody');
+  const itemCard = document.getElementById('itemListCard');
 
   // 1. 플로어 가이드 카드 활성 표시 및 층별 품목 수 업데이트
   document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
@@ -402,19 +413,25 @@ function renderPublicItems() {
   if (c2) c2.textContent = `취급 품목 ${state.items.filter(i => i.floor === '2F 정밀부품관').length}종`;
   if (c3) c3.textContent = `취급 품목 ${state.items.filter(i => i.floor === '3F 명품관').length}종`;
 
-  // 2. 선택된 층에 맞춰 표 제목 변경
-  const titleEl = document.getElementById('itemSectionTitle');
-  if (titleEl) {
-    titleEl.textContent = state.currentFloor === 'ALL'
-      ? '🏛️ 전체 층별 취급 품목 및 오늘의 시세'
-      : `🏛️ ${state.currentFloor} — 취급 품목 및 오늘의 시세`;
+  // 2. '전체 층별안내(ALL)' 상태일 때는 시세표를 숨겨 로비 역할에 집중
+  if (itemCard) {
+    if (state.currentFloor === 'ALL') {
+      itemCard.classList.add('hidden');
+      return;
+    } else {
+      itemCard.classList.remove('hidden');
+    }
   }
 
-  // 3. 층별 필터 + 검색어 필터 적용
+  // 3. 선택된 층에 맞춰 표 제목 변경
+  const titleEl = document.getElementById('itemSectionTitle');
+  if (titleEl) {
+    titleEl.textContent = `🏛️ ${state.currentFloor} — 취급 품목 및 오늘의 시세`;
+  }
+
+  // 4. 층별 필터 + 검색어 필터 적용
   const keyword = (document.getElementById('itemSearchInput')?.value || '').trim().toLowerCase();
-  let filtered = state.currentFloor === 'ALL'
-    ? state.items
-    : state.items.filter(i => i.floor === state.currentFloor);
+  let filtered = state.items.filter(i => i.floor === state.currentFloor);
 
   if (keyword) {
     filtered = filtered.filter(i =>
@@ -443,6 +460,7 @@ function renderPublicItems() {
     </tr>
   `).join('');
 }
+
 
 
 function renderOrders() {

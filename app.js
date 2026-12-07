@@ -210,9 +210,6 @@ function bindEvents() {
   });
 
   // 네비게이션 및 모달 닫기
-  document.getElementById('navApplyBtn').addEventListener('click', () => {
-    document.getElementById('applySection').scrollIntoView({ behavior: 'smooth' });
-  });
   document.querySelectorAll('[data-close]').forEach(btn => {
     btn.addEventListener('click', () => closeModal(btn.dataset.close));
   });
@@ -238,25 +235,9 @@ function bindEvents() {
     state.applies = [];
     renderAll();
   });
-  document.getElementById('merchantNavBtn').addEventListener('click', () => {
-    if (state.currentMerchant) {
-      document.getElementById('merchantSection').scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    document.getElementById('merchantCodeInput').value = '';
-    document.getElementById('merchantModal').classList.add('show');
-  });
-  document.getElementById('loginMerchantBtn').addEventListener('click', (e) => withLock(e.target, loginMerchant));
-  document.getElementById('logoutMerchantBtn').addEventListener('click', () => {
-    state.currentMerchant = null;
-    renderAll();
-  });
 
   // 폼 제출 및 실시간 총금액 계산 이벤트
-  document.getElementById('shopApplyForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    withLock(e.submitter, () => submitShopApply(e.target));
-  });
+
   document.getElementById('orderSubmitForm').addEventListener('submit', (e) => {
     e.preventDefault();
     withLock(e.submitter, confirmOrderSubmit);
@@ -271,7 +252,7 @@ function bindEvents() {
 
   // 품목 추가 & 주문 비우기
   document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('백화점 직영'));
-  document.getElementById('merchantAddItemBtn').addEventListener('click', () => openAddItemModal(state.currentMerchant.shop_name));
+
   document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
   document.getElementById('clearCompletedOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearCompletedOrders));
   const addMgrBtn = document.getElementById('adminAddManagerBtn');
@@ -358,25 +339,6 @@ async function handleAdminAuth() {
   showReceipt('총괄 관리자 인증 완료', '서버 보안 인증에 성공했습니다.<br>비공개 입점 신청 현황, 전체 시세 관리 및 <strong>실시간 거래 알림</strong>이 활성화되었습니다.');
 }
 
-async function loginMerchant() {
-  const code = document.getElementById('merchantCodeInput').value.trim().toUpperCase();
-  if (!code) return;
-
-  const { data, error } = await db.rpc('verify_merchant_code', { p_shop_code: code });
-  if (error || !data || data.length === 0) {
-    alert('유효하지 않거나 아직 입점 승인되지 않은 상점 코드입니다.');
-    return;
-  }
-
-  state.currentMerchant = data[0];
-  closeModal('merchantModal');
-  renderAll();
-  showReceipt(
-    '입점 상인 로그인 완료',
-    `상호명: <strong>${escapeHTML(state.currentMerchant.shop_name)}</strong><br>발급코드: <strong>${escapeHTML(state.currentMerchant.code)}</strong><br>안내: 본인 매장으로 들어오는 <strong>실시간 거래 알림</strong>이 활성화되었습니다.`
-  );
-}
-
 async function handleSecretAdminAuth() {
   if (state.secretAdminToken) {
     state.secretAdminToken = null;
@@ -406,7 +368,7 @@ function renderAll() {
   renderOrders();
   renderPublicManagers();
   renderAdminPanel();
-  renderMerchantPanel();
+
 }
 
 function renderPublicItems() {
@@ -557,67 +519,7 @@ function renderAdminPanel() {
   navBtn.classList.add('admin-active');
   navBtn.textContent = '관리자 인증됨';
 
-    const applyTbody = document.getElementById('adminApplyTableBody');
-  const approvedTbody = document.getElementById('adminApprovedShopTableBody');
 
-  const pendingApplies = state.applies.filter(app => app.status !== '입점승인');
-  const approvedApplies = state.applies.filter(app => app.status === '입점승인');
-
-  // 1. 심사대기 입점 신청서 렌더링
-  if (pendingApplies.length === 0) {
-    applyTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:20px;">심사 대기 중인 입점 신청서가 없습니다.</td></tr>`;
-  } else {
-    applyTbody.innerHTML = pendingApplies.map(app => {
-      const safeCode = escapeHTML(app.apply_code);
-      return `
-        <tr>
-          <td><strong>${safeCode}</strong></td>
-          <td><strong>${escapeHTML(app.shop_name)}</strong></td>
-          <td>${escapeHTML(app.owner)}<br><span style="font-size:12px; color:#64748b;">${escapeHTML(app.contact)}</span></td>
-          <td>${escapeHTML(app.category)}</td>
-          <td style="max-width:200px; font-size:13px;">${escapeHTML(app.note || '-')}</td>
-          <td><code style="background:#f1f5f9; padding:3px 6px; border-radius:4px; font-weight:700;">${escapeHTML(app.code)}</code></td>
-          <td><span class="badge badge-wait">심사대기</span></td>
-          <td>
-            <div style="display:flex; gap:4px;">
-              <button class="btn btn-green btn-sm" onclick="updateApplyStatus('${safeCode}', '입점승인')">입점승인</button>
-              <button class="btn btn-red btn-sm" onclick="updateApplyStatus('${safeCode}', '반려')">반려</button>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  // 2. 공식 입점 승인 매장 목록 렌더링 (승인 날짜 및 시간 표시)
-  if (approvedTbody) {
-    if (approvedApplies.length === 0) {
-      approvedTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:20px;">현재 승인된 입점 매장이 없습니다.</td></tr>`;
-    } else {
-      approvedTbody.innerHTML = approvedApplies.map(app => {
-        const safeCode = escapeHTML(app.apply_code);
-        const approvedDate = app.approved_at
-          ? new Date(app.approved_at).toLocaleString('ko-KR', {
-              year: 'numeric', month: '2-digit', day: '2-digit',
-              hour: '2-digit', minute: '2-digit'
-            })
-          : '기록 이전 승인';
-
-        return `
-          <tr>
-            <td style="font-size:13px; color:#059669; font-weight:700;">${escapeHTML(approvedDate)}</td>
-            <td><strong>${escapeHTML(app.shop_name)}</strong></td>
-            <td>${escapeHTML(app.owner)}<br><span style="font-size:12px; color:#64748b;">${escapeHTML(app.contact)}</span></td>
-            <td>${escapeHTML(app.category)}</td>
-            <td><code style="background:#dcfce7; color:#166534; padding:4px 8px; border-radius:4px; font-weight:800;">${escapeHTML(app.code)}</code></td>
-            <td>
-              <button class="btn btn-red btn-sm" onclick="if(confirm('이 매장의 입점 권한을 해지(삭제)하시겠습니까?')) updateApplyStatus('${safeCode}', '퇴점삭제')">권한 해지</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-  }
 
 
   const itemTbody = document.getElementById('adminItemTableBody');
@@ -745,90 +647,10 @@ async function toggleManagerStatus(id) {
   await fetchSurfaceData();
 }
 
-function renderMerchantPanel() {
-  const section = document.getElementById('merchantSection');
-  const navBtn = document.getElementById('merchantNavBtn');
-
-  if (!state.currentMerchant) {
-    section.classList.add('hidden');
-    navBtn.classList.remove('merchant-active');
-    navBtn.textContent = '상인 로그인';
-    return;
-  }
-
-  section.classList.remove('hidden');
-  navBtn.classList.add('merchant-active');
-  navBtn.textContent = `${state.currentMerchant.shop_name} (${state.currentMerchant.code})`;
-  document.getElementById('merchantPanelTitle').textContent = `🏪 [입점 상인 전용] ${state.currentMerchant.shop_name} (${state.currentMerchant.code}) 품목 및 재고 관리`;
-
-  const myItems = state.items.filter(i => i.shop === state.currentMerchant.shop_name);
-  const tbody = document.getElementById('merchantItemTableBody');
-
-  if (myItems.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:20px;">등록된 매장 품목이 없습니다.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = myItems.map(item => `
-    <tr>
-      <td>${escapeHTML(item.floor)}</td>
-      <td><strong>${escapeHTML(item.name)}</strong></td>
-      <td>${escapeHTML(item.description)}</td>
-      <td><input type="number" class="inline-input" value="${Number(item.buy_price)}" onchange="editItemField(${Number(item.id)}, 'buy_price', this.value)" /></td>
-      <td><input type="number" class="inline-input" value="${Number(item.sell_price)}" onchange="editItemField(${Number(item.id)}, 'sell_price', this.value)" /></td>
-      <td><input type="number" class="inline-input" value="${Number(item.stock)}" onchange="editItemField(${Number(item.id)}, 'stock', this.value)" /></td>
-      <td><button class="btn btn-red btn-sm" onclick="deleteItem(${Number(item.id)})">삭제</button></td>
-    </tr>
-  `).join('');
-}
 
 // =========================================================
 // 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE / RPC)
 // =========================================================
-async function submitShopApply(form) {
-  const shopName = document.getElementById('applyShopName').value.trim();
-  const owner = document.getElementById('applyOwner').value.trim();
-  const category = document.getElementById('applyCategory').value;
-  const contact = document.getElementById('applyContact').value.trim();
-  const note = document.getElementById('applyNote').value.trim();
-
-  const applyCode = 'ST-' + Math.floor(1000 + Math.random() * 9000);
-  const shopCode = generateSecureShopCode();
-
-  const { error } = await db.from('applies').insert([{
-    apply_code: applyCode,
-    shop_name: shopName,
-    owner,
-    category,
-    contact,
-    note,
-    code: shopCode,
-    status: '심사대기'
-  }]);
-
-  if (error) throw error;
-  form.reset();
-  if (state.adminCodeToken) await fetchSurfaceData();
-
-  showReceipt(
-    '입점 심사 신청서 접수 완료',
-    `접수번호: <strong>${escapeHTML(applyCode)}</strong><br>상호명: <strong>${escapeHTML(shopName)}</strong><br>안내: 총괄 관리자 전용 패널로 비공개 전송되었습니다.`
-  );
-}
-
-async function updateApplyStatus(applyCode, status) {
-  const { error } = await db.rpc('admin_update_apply', {
-    p_admin_code: state.adminCodeToken,
-    p_apply_code: applyCode,
-    p_status: status
-  });
-  if (error) throw error;
-  await fetchSurfaceData();
-  showReceipt(
-    `입점 심사 [${escapeHTML(status)}] 처리`,
-    `접수번호: <strong>${escapeHTML(applyCode)}</strong><br>처리결과: <strong>${status === '반려' ? '반려 (즉시 삭제됨)' : escapeHTML(status)}</strong>`
-  );
-}
 
 function updateOrderTotal() {
   if (!state.selectedOrderItem) return;

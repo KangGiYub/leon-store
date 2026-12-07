@@ -501,6 +501,21 @@
       </div>
     </div>
   </div>
+  <!-- 직영 담당자 배정 모달 -->
+  <div class="modal-backdrop" id="assignManagerModal">
+    <div class="modal-box">
+      <h3 style="margin-bottom:6px;">👔 백화점 직영 담당자 배정</h3>
+      <p class="card-sub" id="assignOrderInfo" style="margin-bottom:16px;"></p>
+      <div class="form-group" style="margin-bottom:18px;">
+        <label>배정할 공식 담당자 선택</label>
+        <select id="assignManagerSelect"></select>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-gray" data-close="assignManagerModal">취소</button>
+        <button type="button" class="btn btn-green" id="confirmAssignBtn">배정 및 거래승인</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

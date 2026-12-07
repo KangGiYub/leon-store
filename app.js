@@ -510,9 +510,17 @@ function renderOrders() {
     } else {
       completedTbody.innerHTML = completedOrders.map(ord => {
         const displayTotal = getOrderTotal(ord);
-        const handlerDisplay = ord.handler_name
-          ? `<span class="badge badge-direct">${escapeHTML(ord.handler_name)}</span>`
+               let handlerText = ord.handler_name || '';
+        if (handlerText && state.managers.length > 0) {
+          const matchedMgr = state.managers.find(m => handlerText.includes(m.name));
+          if (matchedMgr && !handlerText.includes(matchedMgr.contact)) {
+            handlerText = `${matchedMgr.name} (${matchedMgr.contact})`;
+          }
+        }
+        const handlerDisplay = handlerText
+          ? `<span class="badge badge-direct">${escapeHTML(handlerText)}</span>`
           : `<span style="color:#94a3b8; font-size:12px;">-</span>`;
+
 
         return `
           <tr>

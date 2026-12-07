@@ -278,6 +278,10 @@ function bindEvents() {
   if (addMgrBtn) {
     addMgrBtn.addEventListener('click', (e) => withLock(e.target, addManager));
   }
+  const confirmAssignBtn = document.getElementById('confirmAssignBtn');
+  if (confirmAssignBtn) {
+    confirmAssignBtn.addEventListener('click', (e) => withLock(e.target, confirmAssignManager));
+  }
 
   // 비밀창고 이벤트
   document.getElementById('exitSecretBtn').addEventListener('click', exitSecretMode);
@@ -830,6 +834,8 @@ async function confirmOrderSubmit() {
   );
 }
 
+let pendingAssignOrderCode = null;
+
 async function updateOrderStatus(orderCode, status) {
   if (status === '거래완료') {
     const { error } = await db.rpc('complete_order_with_stock', { p_order_code: orderCode });
@@ -845,36 +851,31 @@ async function updateOrderStatus(orderCode, status) {
     return;
   }
 
-  let updatePayload = { status };
-
   if (status === '거래승인') {
     const targetOrder = state.orders.find(o => o.order_code === orderCode);
     if (targetOrder && targetOrder.shop === '백화점 직영') {
-      if (state.managers.length > 0) {
-        const listText = state.managers.map((m, idx) => `${idx + 1}. [${m.role}] ${m.name}`).join('\n');
-        const choice = prompt(`배정할 직영 담당자 번호(또는 이름)를 입력하세요:\n\n${listText}`);
-        if (!choice || !choice.trim()) {
-          alert('담당자를 지정해야 거래를 승인할 수 있습니다.');
-          return;
-        }
-        const num = parseInt(choice.trim(), 10);
-        if (!isNaN(num) && num >= 1 && num <= state.managers.length) {
-          const picked = state.managers[num - 1];
-          updatePayload.handler_name = `${picked.name} (${picked.role})`;
-        } else {
-          updatePayload.handler_name = choice.trim();
-        }
-      } else {
-        const handler = prompt('백화점 직영 거래 승인 담당자 성함(닉네임)을 입력하세요:');
-        if (!handler || !handler.trim()) {
-          alert('담당자 이름을 입력해야 거래를 승인할 수 있습니다.');
-          return;
-        }
-        updatePayload.handler_name = handler.trim();
+      if (state.managers.length === 0) {
+        alert('등록된 직영 담당자가 없습니다. 먼저 관리자 패널에서 담당자를 임명해 주세요.');
+        return;
       }
-    } else if (state.currentMerchant) {
-      updatePayload.handler_name = state.currentMerchant.shop_name;
+      pendingAssignOrderCode = orderCode;
+      document.getElementById('assignOrderInfo').textContent =
+        `거래번호: ${targetOrder.order_code} | ${targetOrder.item_name} (${targetOrder.qty}개) — 신청자: ${targetOrder.buyer}`;
+
+      const selectEl = document.getElementById('assignManagerSelect');
+      selectEl.innerHTML = state.managers.map(m => {
+        const label = `${m.name} (${m.role})`;
+        return `<option value="${escapeHTML(label)}">[${escapeHTML(m.role)}] ${escapeHTML(m.name)}</option>`;
+      }).join('');
+
+      document.getElementById('assignManagerModal').classList.add('show');
+      return;
     }
+  }
+
+  let updatePayload = { status };
+  if (status === '거래승인' && state.currentMerchant) {
+    updatePayload.handler_name = state.currentMerchant.shop_name;
   }
 
   const { error } = await db.from('orders').update(updatePayload).eq('order_code', orderCode);
@@ -882,6 +883,26 @@ async function updateOrderStatus(orderCode, status) {
     alert('상태 변경 실패: ' + error.message);
     return;
   }
+  await fetchSurfaceData();
+}
+
+async function confirmAssignManager() {
+  if (!pendingAssignOrderCode) return;
+  const selectedHandler = document.getElementById('assignManagerSelect').value;
+  if (!selectedHandler) return;
+
+  const { error } = await db
+    .from('orders')
+    .update({ status: '거래승인', handler_name: selectedHandler })
+    .eq('order_code', pendingAssignOrderCode);
+
+  if (error) {
+    alert('담당자 배정 실패: ' + error.message);
+    return;
+  }
+
+  pendingAssignOrderCode = null;
+  closeModal('assignManagerModal');
   await fetchSurfaceData();
 }
 

@@ -108,6 +108,25 @@
           <tbody id="adminItemTableBody"></tbody>
         </table>
       </div>
+            <div class="card-header" style="margin-top: 28px;">
+        <div class="card-title">👔 [총괄 관리자 전용] 레온백화점 직영 담당자 인사 관리</div>
+        <button class="btn btn-dark btn-sm" id="adminAddManagerBtn">+ 신규 담당자 임명</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>임명일</th>
+              <th>직책 / 담당 구역</th>
+              <th>담당자 성함 (닉네임)</th>
+              <th>연락처</th>
+              <th>인사 관리</th>
+            </tr>
+          </thead>
+          <tbody id="adminManagerTableBody"></tbody>
+        </table>
+      </div>
+
     </section>
 
     <section id="merchantSection" class="card merchant-panel hidden">
@@ -208,7 +227,7 @@
               <th>품목 및 수량</th>
               <th>총 정산 금액</th>
               <th>신청자 (닉네임/연락처)</th>
-
+              <th>처리 담당자</th>
               <th>처리 상태</th>
             </tr>
           </thead>
@@ -216,6 +235,25 @@
         </table>
       </div>
     </section>
+ <section class="card">
+   <div class="card-header">
+     <div class="card-title">👔 레온백화점 직영 공식 담당자 안내</div>
+     <span class="card-sub">* 백화점 직영 품목 거래 승인 및 정산을 전담하는 공식 담당자입니다.</span>
+   </div>
+   <div class="table-wrap">
+     <table>
+       <thead>
+         <tr>
+           <th>직책 / 담당 구역</th>
+           <th>담당자 성함</th>
+           <th>연락처 (인게임 / 디스코드)</th>
+           <th>상태</th>
+         </tr>
+       </thead>
+       <tbody id="publicManagerTableBody"></tbody>
+     </table>
+   </div>
+ </section>
 
     <section class="card" id="applySection">
       <div class="card-header">

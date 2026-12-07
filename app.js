@@ -446,7 +446,6 @@ function renderOrders() {
     if (clearCompBtn) clearCompBtn.classList.add('hidden');
   }
 
-  // 총 정산 금액 계산 헬퍼
   const getOrderTotal = (ord) => {
     if (Number(ord.total_price) > 0) return Number(ord.total_price);
     const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
@@ -455,13 +454,11 @@ function renderOrders() {
     return unit * Number(ord.qty);
   };
 
-  // 진행 중 내역과 거래완료 내역 분리
   const activeOrders = state.orders.filter(ord => ord.status !== '거래완료');
   const completedOrders = state.orders.filter(ord => ord.status === '거래완료');
 
-  // 1. 실시간 거래 신청 현황 (진행 중) 렌더링
   if (activeOrders.length === 0) {
-    activeTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
+    activeTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>`;
   } else {
     activeTbody.innerHTML = activeOrders.map(ord => {
       let statusBadge = `<span class="badge badge-wait">심사대기</span>`;
@@ -483,6 +480,9 @@ function renderOrders() {
       }
 
       const displayTotal = getOrderTotal(ord);
+      const handlerDisplay = ord.handler_name
+        ? `<span class="badge badge-direct">${escapeHTML(ord.handler_name)}</span>`
+        : `<span style="color:#94a3b8; font-size:12px;">미배정</span>`;
 
       return `
         <tr>
@@ -492,6 +492,7 @@ function renderOrders() {
           <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
           <td><strong style="color:#059669;">${displayTotal.toLocaleString()}원</strong></td>
           <td>${escapeHTML(ord.buyer)}</td>
+          <td>${handlerDisplay}</td>
           <td>${statusBadge}</td>
           <td>${actionBtns}</td>
         </tr>
@@ -499,13 +500,16 @@ function renderOrders() {
     }).join('');
   }
 
-  // 2. 거래완료 현황 렌더링
   if (completedTbody) {
     if (completedOrders.length === 0) {
-      completedTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>`;
+      completedTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>`;
     } else {
       completedTbody.innerHTML = completedOrders.map(ord => {
         const displayTotal = getOrderTotal(ord);
+        const handlerDisplay = ord.handler_name
+          ? `<span class="badge badge-direct">${escapeHTML(ord.handler_name)}</span>`
+          : `<span style="color:#94a3b8; font-size:12px;">-</span>`;
+
         return `
           <tr>
             <td><strong>${escapeHTML(ord.order_code)}</strong></td>
@@ -514,6 +518,7 @@ function renderOrders() {
             <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
             <td><strong style="color:#059669;">${displayTotal.toLocaleString()}원</strong></td>
             <td>${escapeHTML(ord.buyer)}</td>
+            <td>${handlerDisplay}</td>
             <td><span class="badge badge-done">거래완료</span></td>
           </tr>
         `;
@@ -521,6 +526,7 @@ function renderOrders() {
     }
   }
 }
+
 
 
 
@@ -839,13 +845,46 @@ async function updateOrderStatus(orderCode, status) {
     return;
   }
 
-  const { error } = await db.from('orders').update({ status }).eq('order_code', orderCode);
+  let updatePayload = { status };
+
+  if (status === '거래승인') {
+    const targetOrder = state.orders.find(o => o.order_code === orderCode);
+    if (targetOrder && targetOrder.shop === '백화점 직영') {
+      if (state.managers.length > 0) {
+        const listText = state.managers.map((m, idx) => `${idx + 1}. [${m.role}] ${m.name}`).join('\n');
+        const choice = prompt(`배정할 직영 담당자 번호(또는 이름)를 입력하세요:\n\n${listText}`);
+        if (!choice || !choice.trim()) {
+          alert('담당자를 지정해야 거래를 승인할 수 있습니다.');
+          return;
+        }
+        const num = parseInt(choice.trim(), 10);
+        if (!isNaN(num) && num >= 1 && num <= state.managers.length) {
+          const picked = state.managers[num - 1];
+          updatePayload.handler_name = `${picked.name} (${picked.role})`;
+        } else {
+          updatePayload.handler_name = choice.trim();
+        }
+      } else {
+        const handler = prompt('백화점 직영 거래 승인 담당자 성함(닉네임)을 입력하세요:');
+        if (!handler || !handler.trim()) {
+          alert('담당자 이름을 입력해야 거래를 승인할 수 있습니다.');
+          return;
+        }
+        updatePayload.handler_name = handler.trim();
+      }
+    } else if (state.currentMerchant) {
+      updatePayload.handler_name = state.currentMerchant.shop_name;
+    }
+  }
+
+  const { error } = await db.from('orders').update(updatePayload).eq('order_code', orderCode);
   if (error) {
     alert('상태 변경 실패: ' + error.message);
     return;
   }
   await fetchSurfaceData();
 }
+
 
 async function clearAllOrders() {
   if (!confirm('진행 중인 거래 신청 내역을 모두 삭제하시겠습니까?')) return;

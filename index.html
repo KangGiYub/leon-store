@@ -125,14 +125,15 @@
 
 
 
-    <section class="card">
+    <section class="card hidden" id="itemListCard">
       <div class="card-header">
         <div class="card-title" id="itemSectionTitle">🏛️ 전체 층별 취급 품목 및 오늘의 시세</div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <input type="text" id="itemSearchInput" placeholder="🔍 품목명 검색..." style="padding:6px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; width:180px;" />
-          <span class="card-sub">* 실시간 재고 상황에 따라 매입/판매가가 변동됩니다.</span>
+          <button type="button" class="btn btn-gray btn-sm" id="backToAllFloorsBtn">← 층별 안내 로비</button>
         </div>
       </div>
+
 
       <div class="table-wrap">
         <table>

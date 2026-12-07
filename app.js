@@ -208,6 +208,23 @@ function bindEvents() {
       renderPublicItems();
     });
   });
+  // 플로어 가이드 카드 클릭 시 해당 층 선택 (이미 선택된 카드를 다시 누르면 전체 보기)
+  document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
+    card.addEventListener('click', () => {
+      const targetFloor = card.dataset.floor;
+      state.currentFloor = (state.currentFloor === targetFloor) ? 'ALL' : targetFloor;
+      document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.floor === state.currentFloor);
+      });
+      renderPublicItems();
+    });
+  });
+
+  // 품목명 검색창 입력 이벤트
+  const searchInput = document.getElementById('itemSearchInput');
+  if (searchInput) {
+    searchInput.addEventListener('input', renderPublicItems);
+  }
 
   // 네비게이션 및 모달 닫기
   document.querySelectorAll('[data-close]').forEach(btn => {
@@ -373,12 +390,41 @@ function renderAll() {
 
 function renderPublicItems() {
   const tbody = document.getElementById('publicItemTableBody');
-  const filtered = state.currentFloor === 'ALL'
+
+  // 1. 플로어 가이드 카드 활성 표시 및 층별 품목 수 업데이트
+  document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
+    card.classList.toggle('active', card.dataset.floor === state.currentFloor);
+  });
+  const c1 = document.getElementById('count-1F');
+  const c2 = document.getElementById('count-2F');
+  const c3 = document.getElementById('count-3F');
+  if (c1) c1.textContent = `취급 품목 ${state.items.filter(i => i.floor === '1F 원자재관').length}종`;
+  if (c2) c2.textContent = `취급 품목 ${state.items.filter(i => i.floor === '2F 정밀부품관').length}종`;
+  if (c3) c3.textContent = `취급 품목 ${state.items.filter(i => i.floor === '3F 명품관').length}종`;
+
+  // 2. 선택된 층에 맞춰 표 제목 변경
+  const titleEl = document.getElementById('itemSectionTitle');
+  if (titleEl) {
+    titleEl.textContent = state.currentFloor === 'ALL'
+      ? '🏛️ 전체 층별 취급 품목 및 오늘의 시세'
+      : `🏛️ ${state.currentFloor} — 취급 품목 및 오늘의 시세`;
+  }
+
+  // 3. 층별 필터 + 검색어 필터 적용
+  const keyword = (document.getElementById('itemSearchInput')?.value || '').trim().toLowerCase();
+  let filtered = state.currentFloor === 'ALL'
     ? state.items
     : state.items.filter(i => i.floor === state.currentFloor);
 
+  if (keyword) {
+    filtered = filtered.filter(i =>
+      (i.name && i.name.toLowerCase().includes(keyword)) ||
+      (i.description && i.description.toLowerCase().includes(keyword))
+    );
+  }
+
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">등록된 취급 품목이 없습니다.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">조건에 맞는 취급 품목이 없습니다.</td></tr>`;
     return;
   }
 
@@ -397,6 +443,7 @@ function renderPublicItems() {
     </tr>
   `).join('');
 }
+
 
 function renderOrders() {
   const activeTbody = document.getElementById('orderTableBody');

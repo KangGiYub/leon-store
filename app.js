@@ -668,30 +668,40 @@ function renderAdminPanel() {
 
 }
 function renderPublicManagers() {
-  const tbody = document.getElementById('publicManagerTableBody');
-  if (!tbody) return;
+  const container = document.getElementById('publicManagerWidgetList');
+  if (!container) return;
 
   if (state.managers.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b; padding:20px;">현재 등록된 직영 담당자가 없습니다.</td></tr>`;
+    container.innerHTML = `<div style="text-align:center; color:#64748b; font-size:12px; padding:16px 0;">등록된 직영 담당자가 없습니다.</div>`;
     return;
   }
 
-  tbody.innerHTML = state.managers.map(mgr => {
+  // 근무 가능(출근) 담당자가 위쪽에 먼저 보이도록 정렬
+  const sortedManagers = [...state.managers].sort((a, b) => {
+    const aWork = a.is_working !== false ? 1 : 0;
+    const bWork = b.is_working !== false ? 1 : 0;
+    return bWork - aWork;
+  });
+
+  container.innerHTML = sortedManagers.map(mgr => {
     const working = mgr.is_working !== false;
     const statusBadge = working
-      ? `<span class="badge badge-approved">근무 가능</span>`
-      : `<span class="badge badge-rejected">퇴근 (부재중)</span>`;
+      ? `<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>`
+      : `<span class="badge badge-rejected" style="font-size:11px; padding:2px 6px;">퇴근</span>`;
 
     return `
-      <tr>
-        <td><span class="badge badge-direct">${escapeHTML(mgr.role)}</span></td>
-        <td><strong>${escapeHTML(mgr.name)}</strong></td>
-        <td>${escapeHTML(mgr.contact)}</td>
-        <td>${statusBadge}</td>
-      </tr>
+      <div class="manager-widget-item" style="${working ? 'border-left: 3px solid #16a34a;' : 'opacity: 0.7;'}">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <strong style="font-size:13px; color:#0f172a;">${escapeHTML(mgr.name)}</strong>
+          ${statusBadge}
+        </div>
+        <div style="font-size:11px; color:#b48a3e; font-weight:700; margin-bottom:2px;">${escapeHTML(mgr.role)}</div>
+        <div style="font-size:12px; color:#475569; font-family:monospace;">📞 ${escapeHTML(mgr.contact)}</div>
+      </div>
     `;
   }).join('');
 }
+
 
 
 async function addManager() {

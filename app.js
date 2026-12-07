@@ -864,9 +864,9 @@ async function updateOrderStatus(orderCode, status) {
 
       const selectEl = document.getElementById('assignManagerSelect');
       selectEl.innerHTML = state.managers.map(m => {
-        const label = `${m.name} (${m.role})`;
-        return `<option value="${escapeHTML(label)}">[${escapeHTML(m.role)}] ${escapeHTML(m.name)}</option>`;
+        return `<option value="${Number(m.id)}">[${escapeHTML(m.role)}] ${escapeHTML(m.name)} (${escapeHTML(m.contact)})</option>`;
       }).join('');
+
 
       document.getElementById('assignManagerModal').classList.add('show');
       return;
@@ -888,7 +888,13 @@ async function updateOrderStatus(orderCode, status) {
 
 async function confirmAssignManager() {
   if (!pendingAssignOrderCode) return;
-  const selectedHandler = document.getElementById('assignManagerSelect').value;
+  const selectEl = document.getElementById('assignManagerSelect');
+  const selectedId = Number(selectEl.value);
+  const picked = state.managers.find(m => Number(m.id) === selectedId);
+  const selectedHandler = picked
+    ? `${picked.name} (${picked.contact})`
+    : selectEl.options[selectEl.selectedIndex]?.text || '';
+
   if (!selectedHandler) return;
 
   const { error } = await db
@@ -905,6 +911,7 @@ async function confirmAssignManager() {
   closeModal('assignManagerModal');
   await fetchSurfaceData();
 }
+
 
 
 async function clearAllOrders() {

@@ -1269,6 +1269,29 @@ function showReceipt(title, htmlContent) {
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
 }
+// 직급별 차등 인센티브 비율(%) 설정 (필요 시 숫자만 수정하세요)
+const RANK_INCENTIVE_RATES = {
+  '스토어 수습사원': 2,     // 2%
+  '원자재관 영업사원': 3,   // 3%
+  '가공관 영업사원': 3,     // 3%
+  '명품관 영업사원': 3,     // 3%
+  '스토어 직영 매니저': 5,  // 5%
+  '스토어 총괄 지배인': 8   // 8%
+};
+
+// 직책명을 바탕으로 인센티브 비율(%)을 찾아주는 함수
+function getStaffIncentiveRate(role, fallbackRate) {
+  if (!role) return fallbackRate;
+  if (RANK_INCENTIVE_RATES[role] !== undefined) {
+    return RANK_INCENTIVE_RATES[role];
+  }
+  if (role.includes('지배인')) return 8;
+  if (role.includes('매니저')) return 5;
+  if (role.includes('영업사원')) return 3;
+  if (role.includes('수습')) return 2;
+  return fallbackRate;
+}
+
 function renderAdminSettlementStats() {
   const salesEl = document.getElementById('statTotalSales');
   const purchasesEl = document.getElementById('statTotalPurchases');
@@ -1277,7 +1300,7 @@ function renderAdminSettlementStats() {
   if (!salesEl || !statsBody) return;
 
   const basis = document.getElementById('incentiveBasisSelect')?.value || 'total';
-  const rate = Math.max(0, parseFloat(document.getElementById('incentiveRateInput')?.value) || 0);
+  const defaultRate = Math.max(0, parseFloat(document.getElementById('incentiveRateInput')?.value) || 3);
   const perOrderBonus = Math.max(0, parseInt(document.getElementById('perOrderBonusInput')?.value, 10) || 0);
 
   const getOrderTotal = (ord) => {
@@ -1341,18 +1364,33 @@ function renderAdminSettlementStats() {
     return;
   }
 
+  const managerList = (state.adminManagers && state.adminManagers.length > 0) ? state.adminManagers : state.managers;
   let totalPayroll = 0;
 
   statsBody.innerHTML = staffEntries.map(([name, data]) => {
     const totalHandled = data.sales + data.purchases;
     const baseAmount = basis === 'sales' ? data.sales : totalHandled;
     const isUnassigned = name === '미배정 / 직접처리';
-    const estimatedPay = isUnassigned ? 0 : Math.floor(baseAmount * (rate / 100)) + (data.count * perOrderBonus);
+
+    const matchedMgr = managerList.find(m => name.includes(m.name));
+    const staffRole = matchedMgr ? matchedMgr.role : '';
+    const appliedRate = isUnassigned ? 0 : getStaffIncentiveRate(staffRole, defaultRate);
+
+    const estimatedPay = isUnassigned
+      ? 0
+      : Math.floor(baseAmount * (appliedRate / 100)) + (data.count * perOrderBonus);
     totalPayroll += estimatedPay;
+
+    const rankBadge = isUnassigned
+      ? ''
+      : `<div style="font-size:11px; color:#b48a3e; font-weight:700; margin-top:2px;">${escapeHTML(staffRole || '직급 미지정')} (${appliedRate}%)</div>`;
 
     return `
       <tr>
-        <td><strong>${escapeHTML(name)}</strong></td>
+        <td>
+          <strong>${escapeHTML(name)}</strong>
+          ${rankBadge}
+        </td>
         <td>${data.count}건</td>
         <td style="color:#15803d;">+${data.sales.toLocaleString()}원</td>
         <td style="color:#dc2626;">-${data.purchases.toLocaleString()}원</td>
@@ -1365,6 +1403,7 @@ function renderAdminSettlementStats() {
   const payrollEl = document.getElementById('statTotalPayroll');
   if (payrollEl) payrollEl.textContent = `${totalPayroll.toLocaleString()}원`;
 }
+
 // 드롭다운에 표시될 직급 목록 (원하시는 직책명 순서대로 자유롭게 추가/수정 가능)
 const STAFF_ROLE_OPTIONS = [
   '스토어 수습사원',

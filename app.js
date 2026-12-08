@@ -1487,19 +1487,30 @@ async function handleManagerRoleDropdownChange(managerId, selectEl) {
 // 10. 정산 결과 텍스트 원클릭 복사 기능 (디스코드 / 공지용)
 // =========================================================
 function initSettlementCopyButton() {
-  const statsBody = document.getElementById('adminStaffStatsBody');
-  if (!statsBody || document.getElementById('copySettlementBtn')) return;
+  if (document.getElementById('copySettlementBtn')) return;
 
-  // '담당자별 거래 실적 및 예상 지급 급여' 제목(h4) 찾기
-  const tableWrap = statsBody.closest('.table-wrap') || statsBody.closest('table');
-  const heading = tableWrap ? tableWrap.previousElementSibling : null;
+  // '담당자별 거래 실적 및 예상 지급 급여' 텍스트가 들어있는 제목 직접 찾기
+  const headings = document.querySelectorAll('#adminSection h4, #adminSection h3, .card h4');
+  let targetHeading = null;
 
-  if (heading) {
-    heading.style.display = 'flex';
-    heading.style.justifyContent = 'space-between';
-    heading.style.alignItems = 'center';
-    heading.style.flexWrap = 'wrap';
-    heading.style.gap = '8px';
+  headings.forEach(el => {
+    if (el.textContent.includes('담당자별 거래 실적')) {
+      targetHeading = el;
+    }
+  });
+
+  // 제목을 못 찾을 경우 '총 지급 예정 급여 합계' 옆에 버튼 추가
+  if (!targetHeading) {
+    const payrollEl = document.getElementById('statTotalPayroll');
+    targetHeading = payrollEl ? payrollEl.parentElement : null;
+  }
+
+  if (targetHeading) {
+    targetHeading.style.display = 'flex';
+    targetHeading.style.justifyContent = 'space-between';
+    targetHeading.style.alignItems = 'center';
+    targetHeading.style.flexWrap = 'wrap';
+    targetHeading.style.gap = '8px';
 
     const copyBtn = document.createElement('button');
     copyBtn.id = 'copySettlementBtn';
@@ -1507,9 +1518,10 @@ function initSettlementCopyButton() {
     copyBtn.className = 'btn btn-dark btn-sm';
     copyBtn.innerHTML = '📋 디스코드용 정산 내역 복사';
     copyBtn.onclick = copySettlementToClipboard;
-    heading.appendChild(copyBtn);
+    targetHeading.appendChild(copyBtn);
   }
 }
+
 
 function copySettlementToClipboard() {
   const totalSales = document.getElementById('statTotalSales')?.textContent || '0원';

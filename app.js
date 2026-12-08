@@ -723,7 +723,7 @@ function renderAdminPanel() {
   section.classList.remove('hidden');
   navBtn.classList.add('admin-active');
   navBtn.textContent = '관리자 인증됨';
-
+  renderAdminSettlementStats();
   const itemTbody = document.getElementById('adminItemTableBody');
   itemTbody.innerHTML = state.items.map(item => {
     const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
@@ -1268,4 +1268,100 @@ function showReceipt(title, htmlContent) {
 
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
+}
+function renderAdminSettlementStats() {
+  const salesEl = document.getElementById('statTotalSales');
+  const purchasesEl = document.getElementById('statTotalPurchases');
+  const netEl = document.getElementById('statNetProfit');
+  const statsBody = document.getElementById('adminStaffStatsBody');
+  if (!salesEl || !statsBody) return;
+
+  const basis = document.getElementById('incentiveBasisSelect')?.value || 'total';
+  const rate = Math.max(0, parseFloat(document.getElementById('incentiveRateInput')?.value) || 0);
+  const perOrderBonus = Math.max(0, parseInt(document.getElementById('perOrderBonusInput')?.value, 10) || 0);
+
+  const getOrderTotal = (ord) => {
+    if (Number(ord.total_price) > 0) return Number(ord.total_price);
+    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
+    if (!matchedItem) return 0;
+    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
+    return unit * Number(ord.qty);
+  };
+
+  const completed = state.orders.filter(o => o.status === '거래완료');
+
+  let totalSales = 0;
+  let salesCount = 0;
+  let totalPurchases = 0;
+  let purchaseCount = 0;
+  const staffMap = {};
+
+  completed.forEach(ord => {
+    const amount = getOrderTotal(ord);
+    const isSale = ord.type === '구매 신청';
+
+    if (isSale) {
+      totalSales += amount;
+      salesCount++;
+    } else {
+      totalPurchases += amount;
+      purchaseCount++;
+    }
+
+    const handler = (ord.handler_name && ord.handler_name.trim()) ? ord.handler_name.trim() : '미배정 / 직접처리';
+    if (!staffMap[handler]) {
+      staffMap[handler] = { count: 0, sales: 0, purchases: 0 };
+    }
+    staffMap[handler].count++;
+    if (isSale) {
+      staffMap[handler].sales += amount;
+    } else {
+      staffMap[handler].purchases += amount;
+    }
+  });
+
+  const netProfit = totalSales - totalPurchases;
+
+  salesEl.textContent = `${totalSales.toLocaleString()}원`;
+  document.getElementById('statSalesCount').textContent = `완료 ${salesCount}건`;
+
+  purchasesEl.textContent = `${totalPurchases.toLocaleString()}원`;
+  document.getElementById('statPurchaseCount').textContent = `완료 ${purchaseCount}건`;
+
+  netEl.textContent = `${netProfit >= 0 ? '+' : ''}${netProfit.toLocaleString()}원`;
+  netEl.style.color = netProfit >= 0 ? '#1d4ed8' : '#dc2626';
+  document.getElementById('statTotalCount').textContent = `총 완료 거래 ${completed.length}건`;
+
+  const staffEntries = Object.entries(staffMap).sort((a, b) => (b[1].sales + b[1].purchases) - (a[1].sales + a[1].purchases));
+
+  if (staffEntries.length === 0) {
+    statsBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:16px;">아직 집계할 거래완료 내역이 없습니다.</td></tr>`;
+    const payrollEl = document.getElementById('statTotalPayroll');
+    if (payrollEl) payrollEl.textContent = '0원';
+    return;
+  }
+
+  let totalPayroll = 0;
+
+  statsBody.innerHTML = staffEntries.map(([name, data]) => {
+    const totalHandled = data.sales + data.purchases;
+    const baseAmount = basis === 'sales' ? data.sales : totalHandled;
+    const isUnassigned = name === '미배정 / 직접처리';
+    const estimatedPay = isUnassigned ? 0 : Math.floor(baseAmount * (rate / 100)) + (data.count * perOrderBonus);
+    totalPayroll += estimatedPay;
+
+    return `
+      <tr>
+        <td><strong>${escapeHTML(name)}</strong></td>
+        <td>${data.count}건</td>
+        <td style="color:#15803d;">+${data.sales.toLocaleString()}원</td>
+        <td style="color:#dc2626;">-${data.purchases.toLocaleString()}원</td>
+        <td><strong>${totalHandled.toLocaleString()}원</strong></td>
+        <td style="background:#fefce8;"><strong style="color:#b45309;">${estimatedPay.toLocaleString()}원</strong></td>
+      </tr>
+    `;
+  }).join('');
+
+  const payrollEl = document.getElementById('statTotalPayroll');
+  if (payrollEl) payrollEl.textContent = `${totalPayroll.toLocaleString()}원`;
 }

@@ -1483,3 +1483,99 @@ async function handleManagerRoleDropdownChange(managerId, selectEl) {
     `직책이 <strong>${escapeHTML(prevRole)}</strong>에서 <strong>${escapeHTML(nextRole)}</strong>(으)로 변경되었습니다.`
   );
 }
+// =========================================================
+// 10. 정산 결과 텍스트 원클릭 복사 기능 (디스코드 / 공지용)
+// =========================================================
+function initSettlementCopyButton() {
+  const statsBody = document.getElementById('adminStaffStatsBody');
+  if (!statsBody || document.getElementById('copySettlementBtn')) return;
+
+  // '담당자별 거래 실적 및 예상 지급 급여' 제목(h4) 찾기
+  const tableWrap = statsBody.closest('.table-wrap') || statsBody.closest('table');
+  const heading = tableWrap ? tableWrap.previousElementSibling : null;
+
+  if (heading) {
+    heading.style.display = 'flex';
+    heading.style.justifyContent = 'space-between';
+    heading.style.alignItems = 'center';
+    heading.style.flexWrap = 'wrap';
+    heading.style.gap = '8px';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.id = 'copySettlementBtn';
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-dark btn-sm';
+    copyBtn.innerHTML = '📋 디스코드용 정산 내역 복사';
+    copyBtn.onclick = copySettlementToClipboard;
+    heading.appendChild(copyBtn);
+  }
+}
+
+function copySettlementToClipboard() {
+  const totalSales = document.getElementById('statTotalSales')?.textContent || '0원';
+  const salesCount = document.getElementById('statSalesCount')?.textContent || '완료 0건';
+  const totalPurchases = document.getElementById('statTotalPurchases')?.textContent || '0원';
+  const purchaseCount = document.getElementById('statPurchaseCount')?.textContent || '완료 0건';
+  const netProfit = document.getElementById('statNetProfit')?.textContent || '0원';
+  const totalCount = document.getElementById('statTotalCount')?.textContent || '총 완료 거래 0건';
+  const totalPayroll = document.getElementById('statTotalPayroll')?.textContent || '0원';
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('ko-KR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+
+  // 담당자별 실적 행 데이터 수집
+  const rows = document.querySelectorAll('#adminStaffStatsBody tr');
+  const staffLines = [];
+
+  rows.forEach(tr => {
+    const tds = tr.querySelectorAll('td');
+    if (tds.length < 6) return;
+
+    const strongName = tds[0].querySelector('strong')?.textContent.trim() || '';
+    const rankInfo = tds[0].querySelector('div')?.textContent.trim() || '';
+    const count = tds[1].textContent.trim();
+    const totalHandled = tds[4].textContent.trim();
+    const pay = tds[5].textContent.trim();
+
+    const label = rankInfo ? `${strongName} [${rankInfo}]` : strongName;
+    staffLines.push(`• ${label} : ${count} / 총 취급 ${totalHandled} ➔ 급여 ${pay}`);
+  });
+
+  const staffSection = staffLines.length > 0
+    ? staffLines.join('\n')
+    : '• 집계된 완료 거래 내역이 없습니다.';
+
+  // 디스코드 붙여넣기용 마크다운 텍스트 포맷
+  const reportText = [
+    `📊 **[반타블랙 스토어] 정산 및 급여 내역 (${dateStr})**`,
+    `━━━━━━━━━━━━━━━━━━━━━━`,
+    `💰 **총 판매 매출:** ${totalSales} (${salesCount})`,
+    `📦 **총 매입 지출:** ${totalPurchases} (${purchaseCount})`,
+    `📈 **스토어 순수익:** ${netProfit} (${totalCount})`,
+    `💵 **총 지급 예정 급여:** ${totalPayroll}`,
+    `━━━━━━━━━━━━━━━━━━━━━━`,
+    `👤 **담당자별 실적 및 지급 급여**`,
+    staffSection
+  ].join('\n');
+
+  navigator.clipboard.writeText(reportText).then(() => {
+    showToastAlert(
+      '정산 내역 복사 완료',
+      '디스코드나 공지창에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.'
+    );
+  }).catch(err => {
+    console.error('복사 실패:', err);
+    alert('클립보드 복사에 실패했습니다. 브라우저 권한을 확인해 주세요.');
+  });
+}
+
+// 정산 표가 그려질 때마다 복사 버튼이 유지되도록 기존 함수와 연결
+const _origRenderAdminSettlementStats = renderAdminSettlementStats;
+renderAdminSettlementStats = function () {
+  _origRenderAdminSettlementStats();
+  initSettlementCopyButton();
+};

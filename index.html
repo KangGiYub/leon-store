@@ -37,6 +37,21 @@
       </div>
       <div class="status-badge">● 실시간 DB 연동중</div>
     </section>
+        <!-- 직원 로그인 시 표시되는 본인 출·퇴근 관리 패널 -->
+    <div id="staffWorkPanel" class="card hidden" style="border: 2px solid #2563eb; background: #eff6ff; margin-bottom: 18px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <span class="badge badge-direct" style="margin-right: 6px;">직원 전용 근무 단말기</span>
+          <strong id="staffPanelInfo" style="font-size: 15px; color: #0f172a;"></strong>
+          <span id="staffPanelStatusBadge" style="margin-left: 8px;"></span>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button type="button" id="staffToggleWorkBtn" class="btn btn-green btn-sm">출근 / 퇴근 전환</button>
+          <button type="button" id="staffLogoutBtn" class="btn btn-gray btn-sm">로그아웃</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 백화점 층별 안내 플로어 가이드 -->
     <section class="floor-guide-grid" id="floorGuideGrid">
       <div class="floor-guide-card" data-floor="1F 원자재관">

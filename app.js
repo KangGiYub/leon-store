@@ -278,7 +278,7 @@ function bindEvents() {
   });
 
   // 품목 추가 & 주문 비우기
-  document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('백화점 직영'));
+  document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('스토어 직영'));
 
   document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
   document.getElementById('clearCompletedOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearCompletedOrders));
@@ -448,7 +448,7 @@ function renderPublicItems() {
   tbody.innerHTML = filtered.map(item => `
     <tr>
       <td><span class="badge badge-floor">${escapeHTML(item.floor)}</span></td>
-      <td><span class="badge ${item.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(item.shop)}</span></td>
+      <td><span class="badge ${item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(item.shop)}</span></td>
       <td><strong>${escapeHTML(item.name)}</strong></td>
       <td style="color:#475569;">${escapeHTML(item.description)}</td>
       <td>${Number(item.buy_price).toLocaleString()}원</td>
@@ -518,7 +518,7 @@ function renderOrders() {
       return `
         <tr>
           <td><strong>${escapeHTML(ord.order_code)}</strong></td>
-          <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
+          <td><span class="badge ${ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
           <td>${escapeHTML(ord.type)}</td>
           <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
           <td><strong style="color:#059669;">${displayTotal.toLocaleString()}원</strong></td>
@@ -552,7 +552,7 @@ function renderOrders() {
         return `
           <tr>
             <td><strong>${escapeHTML(ord.order_code)}</strong></td>
-            <td><span class="badge ${ord.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
+            <td><span class="badge ${ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(ord.shop)}</span></td>
             <td>${escapeHTML(ord.type)}</td>
             <td><strong>${escapeHTML(ord.item_name)}</strong> (${Number(ord.qty)}개)</td>
             <td><strong style="color:#059669;">${displayTotal.toLocaleString()}원</strong></td>
@@ -590,7 +590,7 @@ function renderAdminPanel() {
   const itemTbody = document.getElementById('adminItemTableBody');
   itemTbody.innerHTML = state.items.map(item => `
     <tr>
-      <td><span class="badge ${item.shop === '백화점 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(item.shop)}</span></td>
+      <td><span class="badge ${item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop'}">${escapeHTML(item.shop)}</span></td>
       <td>${escapeHTML(item.floor)}</td>
       <td><strong>${escapeHTML(item.name)}</strong></td>
       <td>${escapeHTML(item.description)}</td>
@@ -793,7 +793,7 @@ async function updateOrderStatus(orderCode, status) {
 
   if (status === '거래승인') {
     const targetOrder = state.orders.find(o => o.order_code === orderCode);
-    if (targetOrder && targetOrder.shop === '백화점 직영') {
+    if (targetOrder && targetOrder.shop === '스토어 직영') {
       if (state.managers.length === 0) {
         alert('등록된 직영 담당자가 없습니다. 먼저 관리자 패널에서 담당자를 임명해 주세요.');
         return;

@@ -777,6 +777,17 @@ async function confirmOrderSubmit() {
 let pendingAssignOrderCode = null;
 
 async function updateOrderStatus(orderCode, status) {
+  if (status === '거절') {
+    if (!confirm(`[${orderCode}] 거래 신청을 거절하고 목록에서 삭제하시겠습니까?`)) return;
+    const { error } = await db.from('orders').delete().eq('order_code', orderCode);
+    if (error) {
+      alert('거절(삭제) 처리 실패: ' + error.message);
+      return;
+    }
+    await fetchSurfaceData();
+    return;
+  }
+
   if (status === '거래완료') {
     const { error } = await db.rpc('complete_order_with_stock', { p_order_code: orderCode });
     if (error) {

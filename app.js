@@ -777,7 +777,7 @@ function renderAdminPanel() {
 
         return '<tr>' +
           '<td style="font-size:13px; color:#64748b;">' + escapeHTML(regDate) + '</td>' +
-          '<td><span class="badge badge-direct">' + escapeHTML(mgr.role) + '</span></td>' +
+          '<td>' + buildManagerRoleDropdown(mgr) + '</td>' +
           '<td><strong>' + safeName + '</strong> ' + statusTag + '</td>' +
           '<td>' + escapeHTML(mgr.contact) + '</td>' +
           '<td>' + securityCol + '</td>' +
@@ -1364,4 +1364,83 @@ function renderAdminSettlementStats() {
 
   const payrollEl = document.getElementById('statTotalPayroll');
   if (payrollEl) payrollEl.textContent = `${totalPayroll.toLocaleString()}원`;
+}
+// 드롭다운에 표시될 직급 목록 (원하시는 직책명 순서대로 자유롭게 추가/수정 가능)
+const STAFF_ROLE_OPTIONS = [
+  '스토어 수습사원',
+  '원자재관 영업사원',
+  '가공관 영업사원',
+  '명품관 영업사원',
+  '스토어 직영 매니저',
+  '스토어 총괄 지배인'
+];
+
+// 각 직원의 직책 칸에 들어갈 드롭다운 HTML 생성 함수
+function buildManagerRoleDropdown(manager) {
+  const currentRole = manager.role || '';
+  const hasCurrent = STAFF_ROLE_OPTIONS.includes(currentRole);
+
+  // 기존 DB에 저장된 직책이 목록에 없으면 맨 위에 임시 옵션으로 함께 표시
+  const optionsList = hasCurrent ? STAFF_ROLE_OPTIONS : [currentRole, ...STAFF_ROLE_OPTIONS];
+
+  const optionsHtml = optionsList
+    .filter(r => r && r.trim() !== '')
+    .map(r => `<option value="${escapeHTML(r)}" ${r === currentRole ? 'selected' : ''}>${escapeHTML(r)}</option>`)
+    .join('');
+
+  return `
+    <select class="inline-input" style="min-width: 145px; font-weight: 600;"
+      data-prev-role="${escapeHTML(currentRole)}"
+      onchange="handleManagerRoleDropdownChange(${Number(manager.id)}, this)">
+      ${optionsHtml}
+      <option value="__CUSTOM__">✏️ 직접 입력...</option>
+    </select>
+  `;
+}
+
+// 드롭다운 선택 시 실행되는 인사 발령 처리 함수
+async function handleManagerRoleDropdownChange(managerId, selectEl) {
+  const prevRole = selectEl.getAttribute('data-prev-role') || '';
+  let nextRole = selectEl.value;
+
+  if (!state.adminCodeToken) {
+    alert('관리자 인증이 필요합니다.');
+    selectEl.value = prevRole;
+    return;
+  }
+
+  // '직접 입력...'을 선택한 경우
+  if (nextRole === '__CUSTOM__') {
+    const input = prompt('변경할 새 직책을 직접 입력해 주세요:', prevRole);
+    if (!input || input.trim() === '' || input.trim() === prevRole) {
+      selectEl.value = prevRole;
+      return;
+    }
+    nextRole = input.trim();
+  }
+
+  if (nextRole === prevRole) return;
+
+  if (!confirm(`직책을 [${prevRole}]에서 [${nextRole}](으)로 변경하시겠습니까?`)) {
+    selectEl.value = prevRole;
+    return;
+  }
+
+  const { error } = await db.rpc('admin_update_manager_role', {
+    p_admin_code: state.adminCodeToken,
+    p_manager_id: Number(managerId),
+    p_new_role: nextRole
+  });
+
+  if (error) {
+    alert('직책 변경 실패: ' + error.message);
+    selectEl.value = prevRole;
+    return;
+  }
+
+  await fetchSurfaceData();
+  showReceipt(
+    '인사 발령 (직책 변경 완료)',
+    `직책이 <strong>${escapeHTML(prevRole)}</strong>에서 <strong>${escapeHTML(nextRole)}</strong>(으)로 변경되었습니다.`
+  );
 }

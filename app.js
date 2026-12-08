@@ -18,7 +18,7 @@ let state = {
   secretAdminToken: null,
   currentMerchant: null,
   selectedOrderItem: null,
-  addItemTargetShop: '백화점 직영'
+  addItemTargetShop: '스토어 직영'
 };
 
 // =========================================================
@@ -674,7 +674,7 @@ function renderPublicManagers() {
 async function addManager() {
   const name = prompt('임명할 담당자 성함 (닉네임 / 고유번호):');
   if (!name || !name.trim()) return;
-  const role = prompt('직책 또는 담당 구역 (예: 총괄지배인, 1F 원자재 담당, 3F 명품관 매니저):', '백화점 직영 매니저');
+  const role = prompt('직책 또는 담당 구역 (예: 총괄지배인, 1F 원자재 담당, 3F 명품관 매니저):', '스토어 직영 매니저');
   if (!role || !role.trim()) return;
   const contact = prompt('연락처 (디스코드 ID 또는 인게임 번호):');
   if (!contact || !contact.trim()) return;

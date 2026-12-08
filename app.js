@@ -261,6 +261,19 @@ function bindEvents() {
   if (staffNavBtn) {
     staffNavBtn.addEventListener('click', handleStaffAuth);
   }
+  const staffToggleBtn = document.getElementById('staffToggleWorkBtn');
+  if (staffToggleBtn) {
+    staffToggleBtn.addEventListener('click', (e) => withLock(e.target, toggleOwnStaffStatus));
+  }
+
+  const staffLogoutBtn = document.getElementById('staffLogoutBtn');
+  if (staffLogoutBtn) {
+    staffLogoutBtn.addEventListener('click', () => {
+      state.currentStaff = null;
+      state.staffCodeToken = null;
+      renderAll();
+    });
+  }
 
   document.getElementById('orderSubmitForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -407,6 +420,7 @@ async function handleStaffAuth() {
     name: res.name,
     role: res.role
   };
+  state.staffCodeToken = code.trim();
   renderAll();
   showReceipt(
     '직원 보안 인증 완료 (1기기 등록됨)',
@@ -453,6 +467,7 @@ function renderAll() {
   renderPublicItems();
   renderOrders();
   renderPublicManagers();
+  renderStaffWorkPanel();
   renderAdminPanel();
 }
 
@@ -636,6 +651,62 @@ function revealStaffCodeTemporarily(mgrId, realCode) {
 function copyStaffCodeSilently(realCode, name) {
   navigator.clipboard.writeText(realCode);
   showToastAlert('보안 코드 복사 완료', '[' + escapeHTML(name) + '] 직원의 12자리 보안 코드가 클립보드에 안전하게 복사되었습니다. (화면 미노출)');
+}
+function renderStaffWorkPanel() {
+  const panel = document.getElementById('staffWorkPanel');
+  const navBtn = document.getElementById('staffNavBtn');
+  if (!panel) return;
+
+  if (!state.currentStaff) {
+    panel.classList.add('hidden');
+    if (navBtn) {
+      navBtn.classList.remove('admin-active');
+      navBtn.textContent = '직원 로그인';
+    }
+    return;
+  }
+
+  const latest = state.managers.find(m => Number(m.id) === Number(state.currentStaff.id)) || state.currentStaff;
+  state.currentStaff = latest;
+  const working = latest.is_working !== false;
+
+  panel.classList.remove('hidden');
+  if (navBtn) {
+    navBtn.classList.add('admin-active');
+    navBtn.textContent = `근무중: ${latest.name}`;
+  }
+
+  document.getElementById('staffPanelInfo').textContent = `[${latest.role}] ${latest.name} 님`;
+  document.getElementById('staffPanelStatusBadge').innerHTML = working
+    ? `<span class="badge badge-approved">현재 출근 (근무 가능)</span>`
+    : `<span class="badge badge-rejected">현재 퇴근 상태</span>`;
+
+  const toggleBtn = document.getElementById('staffToggleWorkBtn');
+  if (toggleBtn) {
+    toggleBtn.textContent = working ? '퇴근하기' : '출근하기';
+    toggleBtn.className = working ? 'btn btn-gray btn-sm' : 'btn btn-green btn-sm';
+  }
+}
+
+async function toggleOwnStaffStatus() {
+  if (!state.currentStaff || !state.staffCodeToken) return;
+  const deviceToken = getOrCreateDeviceToken();
+
+  const { data: newStatus, error } = await db.rpc('staff_toggle_own_status', {
+    p_staff_code: state.staffCodeToken,
+    p_device_token: deviceToken
+  });
+
+  if (error) {
+    alert('근무 상태 변경 실패: ' + error.message);
+    return;
+  }
+
+  await fetchSurfaceData();
+  showReceipt(
+    newStatus ? '출근 처리 완료' : '퇴근 처리 완료',
+    `<strong>${escapeHTML(state.currentStaff.name)}</strong>님의 상태가 <strong>${newStatus ? '출근(근무 가능)' : '퇴근'}</strong>으로 변경되었습니다.`
+  );
 }
 
 function renderAdminPanel() {

@@ -720,7 +720,7 @@ async function handleCompanyDepositRateChange(val) {
   renderStaffPersonalSettlement();
     const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
   if (adminDepositInput) adminDepositInput.value = num;
-
+  renderAdminDepositSummary();
 
   await db.from('store_settings').upsert({
     key: 'company_deposit_rate',
@@ -905,6 +905,83 @@ async function toggleOwnStaffStatus() {
     `<strong>${escapeHTML(state.currentStaff.name)}</strong>님의 상태가 <strong>${newStatus ? '출근(근무 가능)' : '퇴근'}</strong>으로 변경되었습니다.`
   );
 }
+function renderAdminDepositSummary() {
+  const filterSelect = document.getElementById('adminDepositStaffFilter');
+  const rate = getCompanyDepositRate();
+  const keepRate = Math.max(0, 100 - rate);
+
+  if (filterSelect) {
+    const prevVal = filterSelect.value || 'ALL';
+    const optionsHtml = ['<option value="ALL">전체 담당자 합산</option>']
+      .concat(state.managers.map(m => `<option value="${escapeHTML(m.name)}">[${escapeHTML(m.role)}] ${escapeHTML(m.name)}</option>`))
+      .join('');
+    filterSelect.innerHTML = optionsHtml;
+    filterSelect.value = [...filterSelect.options].some(o => o.value === prevVal) ? prevVal : 'ALL';
+  }
+
+  const selectedStaff = filterSelect ? filterSelect.value : 'ALL';
+  const getOrderTotal = (ord) => {
+    if (Number(ord.total_price) > 0) return Number(ord.total_price);
+    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
+    if (!matchedItem) return 0;
+    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
+    return unit * Number(ord.qty);
+  };
+
+  const targetOrders = state.orders.filter(ord => {
+    if (ord.status !== '거래완료' || ord.type !== '구매 신청') return false;
+    if (selectedStaff === 'ALL') return true;
+    return ord.handler_name && ord.handler_name.includes(selectedStaff);
+  });
+
+  let totalSales = 0;
+  let totalDeposit = 0;
+  targetOrders.forEach(ord => {
+    const amt = getOrderTotal(ord);
+    totalSales += amt;
+    totalDeposit += Math.floor(amt * (rate / 100));
+  });
+  const totalKeep = totalSales - totalDeposit;
+
+  const salesEl = document.getElementById('adminDepTotalSales');
+  const countEl = document.getElementById('adminDepSalesCount');
+  const depLabelEl = document.getElementById('adminDepCompanyLabel');
+  const depAmtEl = document.getElementById('adminDepCompanyAmount');
+  const keepLabelEl = document.getElementById('adminDepKeepLabel');
+  const keepAmtEl = document.getElementById('adminDepKeepAmount');
+
+  if (salesEl) salesEl.textContent = `${totalSales.toLocaleString()}원`;
+  if (countEl) countEl.textContent = `완료 ${targetOrders.length}건`;
+  if (depLabelEl) depLabelEl.textContent = `회사 계좌 입금액 (${rate}%)`;
+  if (depAmtEl) depAmtEl.textContent = `${totalDeposit.toLocaleString()}원`;
+  if (keepLabelEl) keepLabelEl.textContent = `직원 수수료 보유분 (${keepRate}%)`;
+  if (keepAmtEl) keepAmtEl.textContent = `${totalKeep.toLocaleString()}원`;
+}
+
+function copyAdminDepositReport() {
+  const filterSelect = document.getElementById('adminDepositStaffFilter');
+  const targetLabel = filterSelect && filterSelect.selectedIndex >= 0
+    ? filterSelect.options[filterSelect.selectedIndex].text
+    : '전체 담당자 합산';
+  const rate = getCompanyDepositRate();
+  const totalSales = document.getElementById('adminDepTotalSales')?.textContent || '0원';
+  const countText = document.getElementById('adminDepSalesCount')?.textContent || '완료 0건';
+  const depositAmt = document.getElementById('adminDepCompanyAmount')?.textContent || '0원';
+  const keepAmt = document.getElementById('adminDepKeepAmount')?.textContent || '0원';
+  const dateStr = new Date().toLocaleDateString('ko-KR');
+
+  const text = [
+    `🏦 **[반타블랙 스토어] 회사 계좌 입금 정산 보고 (${dateStr})**`,
+    `• 정산 대상: ${targetLabel}`,
+    `• 판매 완료 총액: ${totalSales} (${countText})`,
+    `• 회사 계좌 입금액 (${rate}%): **${depositAmt}**`,
+    `• 직원 수수료 보유분 (${100 - rate}%): ${keepAmt}`
+  ].join('\n');
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToastAlert('입금 정산 보고 복사 완료', '디스코드 채널에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.');
+  });
+}
 
 function renderAdminPanel() {
   const section = document.getElementById('adminSection');
@@ -923,6 +1000,7 @@ function renderAdminPanel() {
   renderAdminSettlementStats();
     const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
   if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
+    renderAdminDepositSummary();
   const itemTbody = document.getElementById('adminItemTableBody');
   itemTbody.innerHTML = state.items.map(item => {
     const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';

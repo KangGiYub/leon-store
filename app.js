@@ -701,6 +701,19 @@ function renderStaffWorkPanel() {
     toggleBtn.textContent = working ? '퇴근하기' : '출근하기';
     toggleBtn.className = working ? 'btn btn-gray btn-sm' : 'btn btn-green btn-sm';
   }
+    // 직원 단말기 내 재고 수량 수정 테이블 렌더링
+  const stockTbody = document.getElementById('staffItemStockTableBody');
+  if (stockTbody) {
+    stockTbody.innerHTML = state.items.map(item =>
+      '<tr>' +
+      '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
+      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+      '<td style="color:#64748b; font-size:13px;">' + escapeHTML(item.description) + '</td>' +
+      '<td><input type="number" class="inline-input" min="0" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /> 개</td>' +
+      '</tr>'
+    ).join('');
+  }
+
 }
 
 async function toggleOwnStaffStatus() {

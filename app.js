@@ -313,6 +313,21 @@ function bindEvents() {
     e.preventDefault();
     withLock(e.submitter, () => submitSecretOrder(e.target));
   });
+    // 정산 기준 및 인센티브 비율 변경 시 실시간 급여 재계산
+  const basisSelect = document.getElementById('incentiveBasisSelect');
+  const rateInput = document.getElementById('incentiveRateInput');
+  const bonusInput = document.getElementById('perOrderBonusInput');
+
+  if (basisSelect) {
+    basisSelect.addEventListener('change', renderAdminSettlementStats);
+  }
+  if (rateInput) {
+    rateInput.addEventListener('input', renderAdminSettlementStats);
+  }
+  if (bonusInput) {
+    bonusInput.addEventListener('input', renderAdminSettlementStats);
+  }
+
 }
 
 // =========================================================
@@ -1254,7 +1269,7 @@ async function clearSecretLogs() {
   if (!confirm('모든 암호화 조달 로그를 영구 파기하시겠습니까?')) return;
   const { error } = await db.rpc('admin_clear_secret_logs', { p_admin_code: state.secretAdminToken });
   if (error) throw error;
-  await fetchSurfaceData();
+  await fetchSecretData();
 }
 
 // =========================================================

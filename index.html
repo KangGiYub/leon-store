@@ -40,8 +40,13 @@
         <h1>품격 있는 거래의 시작, 반타블랙 스토어</h1>
         <p>엄선된 1차 산업 원자재부터 정밀 공업 부품까지, 투명한 시세와 신속한 정산을 약속합니다.</p>
       </div>
-      <div class="status-badge">
-        <span>●</span> 실시간 DB 연동중
+      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
+        <div id="storeOpenStatusBadge" class="status-badge" style="font-weight:700;">
+          <span></span> 영업 상태 확인 중...
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="scrollToOrderForm()">
+          📝 지금 바로 거래 신청하기
+        </button>
       </div>
     </section>
 
@@ -111,6 +116,16 @@
         </div>
       </div>
     </section>
+
+        <!-- 손님 안내 공지 바 & 빠른 품목 검색 -->
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 16px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div style="font-size:13px; color:#334155;">
+        📢 <strong>이용 안내:</strong> 거래 신청 후 좌측 <strong>근무 가능</strong> 담당자 연락처를 클릭해 인게임 문자를 보내주시면 빠르게 처리됩니다.
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <input type="text" id="publicItemSearchInput" placeholder="🔍 품목명 빠른 검색..." style="padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; width:190px;" oninput="renderPublicItems()" />
+      </div>
+    </div>
 
     <section class="card admin-panel hidden" id="adminSection">
       <div class="card-header">
@@ -230,7 +245,7 @@
       </div>
     </section>
 
-    <section class="card hidden" id="itemListCard">
+    <section class="card" id="itemListCard">
       <div class="card-header">
         <div class="card-title" id="itemSectionTitle">🏛 전체 층별 취급 품목 및 오늘의 시세</div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">

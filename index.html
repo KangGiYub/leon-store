@@ -62,26 +62,89 @@
           <button type="button" class="btn btn-gray btn-sm" id="staffLogoutBtn">로그아웃</button>
         </div>
       </div>
-          <!-- 직원 전용 재고 수량 수정 영역 -->
-    <div style="margin-top: 18px; padding-top: 16px; border-top: 1px dashed #cbd5e1;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
-        <strong style="font-size:14px; color:#0f172a;">📦 직접 수급 물자 재고 수량 관리</strong>
-        <span style="font-size:12px; color:#64748b;">* 숫자 입력 후 Enter 또는 바깥 클릭 시 즉시 반영</span>
+  <!-- 직원 단말기 탭 전환 버튼 -->
+  <div style="display:flex; gap:8px; margin-top:16px; padding-top:14px; border-top:1px dashed #cbd5e1;">
+    <button type="button" id="staffTabStockBtn" class="btn btn-dark btn-sm" onclick="switchStaffTerminalTab('stock')">
+      📦 직접 수급 물자 재고 관리
+    </button>
+    <button type="button" id="staffTabSettlementBtn" class="btn btn-gray btn-sm" onclick="switchStaffTerminalTab('settlement')">
+      💰 내 판매 정산 (회사 계좌 입금)
+    </button>
+  </div>
+
+  <!-- 탭 1: 직원 전용 재고 수량 수정 영역 -->
+  <div id="staffStockTabContent" style="margin-top: 14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
+      <strong style="font-size:14px; color:#0f172a;">📦 직접 수급 물자 재고 수량 관리</strong>
+      <span style="font-size:12px; color:#64748b;">* 숫자 입력 후 Enter 또는 바깥 클릭 시 즉시 반영</span>
+    </div>
+    <div class="table-wrap" style="max-height: 260px; overflow-y: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>층/구분</th>
+            <th>품목명</th>
+            <th>설명</th>
+            <th>현재 재고(개)</th>
+          </tr>
+        </thead>
+        <tbody id="staffItemStockTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 탭 2: 내 판매 정산 및 회사 계좌 입금액 계산 영역 -->
+  <div id="staffSettlementTabContent" class="hidden" style="margin-top: 14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+      <div>
+        <strong style="font-size:14px; color:#0f172a;">💰 내 판매 완료 정산 및 회사 계좌 입금액 계산</strong>
+        <div id="staffDepositRateHint" style="font-size:12px; color:#64748b; margin-top:2px;"></div>
       </div>
-      <div class="table-wrap" style="max-height: 280px; overflow-y: auto;">
-        <table>
-          <thead>
-            <tr>
-              <th>층/구분</th>
-              <th>품목명</th>
-              <th>설명</th>
-              <th>현재 재고(개)</th>
-            </tr>
-          </thead>
-          <tbody id="staffItemStockTableBody"></tbody>
-        </table>
+      <div style="display:flex; align-items:center; gap:6px; background:#f8fafc; padding:6px 10px; border:1px solid #e2e8f0; border-radius:8px;">
+        <label for="staffCompanyDepositRateInput" style="font-size:12px; font-weight:700; color:#334155;">회사 입금 비율:</label>
+        <input type="number" id="staffCompanyDepositRateInput" min="0" max="100" value="90" style="width:62px; padding:4px 6px; border:1px solid #cbd5e1; border-radius:6px; font-weight:700; text-align:right;" oninput="handleCompanyDepositRateChange(this.value)" />
+        <span style="font-size:12px; font-weight:700; color:#334155;">%</span>
+        <button type="button" class="btn btn-dark btn-sm" style="margin-left:4px;" onclick="copyStaffDepositReport()">📋 입금 내역 복사</button>
       </div>
     </div>
+
+    <!-- 요약 카드 3종 -->
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:12px;">
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px;">
+        <div style="font-size:12px; color:#64748b; font-weight:600;">내 총 판매 완료 금액</div>
+        <div id="staffMyTotalSales" style="font-size:18px; font-weight:800; color:#0f172a; margin-top:4px;">0원</div>
+        <div id="staffMySalesCount" style="font-size:11px; color:#64748b; margin-top:2px;">완료 0건</div>
+      </div>
+      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px;">
+        <div id="staffCompanyDepositLabel" style="font-size:12px; color:#1d4ed8; font-weight:700;">회사 계좌 입금액 (90%)</div>
+        <div id="staffCompanyDepositAmount" style="font-size:18px; font-weight:800; color:#1d4ed8; margin-top:4px;">0원</div>
+        <div style="font-size:11px; color:#3b82f6; margin-top:2px;">회사 계좌 이체 대상</div>
+      </div>
+      <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:12px;">
+        <div id="staffMyKeepLabel" style="font-size:12px; color:#047857; font-weight:700;">본인 수령분 (10%)</div>
+        <div id="staffMyKeepAmount" style="font-size:18px; font-weight:800; color:#047857; margin-top:4px;">0원</div>
+        <div style="font-size:11px; color:#059669; margin-top:2px;">본인 수수료 보유분</div>
+      </div>
+    </div>
+
+    <!-- 본인 판매 완료 거래 내역 표 -->
+    <div class="table-wrap" style="max-height: 210px; overflow-y: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>거래번호</th>
+            <th>품목 및 수량</th>
+            <th>신청자</th>
+            <th>총 판매금액</th>
+            <th>회사 입금액</th>
+            <th>상태</th>
+          </tr>
+        </thead>
+        <tbody id="staffMyCompletedSalesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
 
     </section>
 

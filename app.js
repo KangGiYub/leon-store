@@ -718,6 +718,9 @@ async function handleCompanyDepositRateChange(val) {
   const num = Math.min(100, Math.max(0, parseFloat(val) || 0));
   localStorage.setItem('vb_company_deposit_rate', String(num));
   renderStaffPersonalSettlement();
+    const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
+  if (adminDepositInput) adminDepositInput.value = num;
+
 
   await db.from('store_settings').upsert({
     key: 'company_deposit_rate',
@@ -918,6 +921,8 @@ function renderAdminPanel() {
   navBtn.classList.add('admin-active');
   navBtn.textContent = '관리자 인증됨';
   renderAdminSettlementStats();
+    const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
+  if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
   const itemTbody = document.getElementById('adminItemTableBody');
   itemTbody.innerHTML = state.items.map(item => {
     const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';

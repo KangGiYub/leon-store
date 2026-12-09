@@ -235,6 +235,11 @@
             <span>% + 건당 수당</span>
             <input type="number" id="perOrderBonusInput" value="0" min="0" step="1000" style="width:95px; padding:5px 8px; font-size:13px;" />
             <span>원</span>
+            <span style="margin-left:10px; padding-left:10px; border-left:1px solid #cbd5e1; font-weight:700; color:#1d4ed8;">
+            회사 계좌 입금 비율
+            <input type="number" id="adminCompanyDepositRateInput" min="0" max="100" value="90" style="width:65px; padding:5px 8px; font-size:13px; font-weight:700; text-align:right; border:1px solid #93c5fd; border-radius:6px;" oninput="handleCompanyDepositRateChange(this.value)" /> %
+          </span>
+
           </div>
           <div>
             총 지급 예정 급여 합계: <strong id="statTotalPayroll" style="color:#b45309; font-size:15px;">0원</strong>

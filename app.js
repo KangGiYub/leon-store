@@ -851,10 +851,28 @@ async function resetStaffDevice(mgrId, name, regenerateCode) {
 
 function renderPublicManagers() {
   const container = document.getElementById('publicManagerWidgetList');
+  const statusBadge = document.getElementById('storeOpenStatusBadge');
+
+  // 상단 배너 실시간 영업 상태 뱃지 갱신
+  const workingManagers = state.managers.filter((mgr) => mgr.is_working !== false);
+  if (statusBadge) {
+    if (workingManagers.length > 0) {
+      statusBadge.innerHTML = `<span style="background:#10b981;"></span> 🟢 현재 영업중 (근무 ${workingManagers.length}명)`;
+      statusBadge.style.background = '#ecfdf5';
+      statusBadge.style.color = '#065f46';
+      statusBadge.style.borderColor = '#a7f3d0';
+    } else {
+      statusBadge.innerHTML = `<span style="background:#ef4444;"></span> 🔴 현재 부재중 (예약 신청 가능)`;
+      statusBadge.style.background = '#fef2f2';
+      statusBadge.style.color = '#991b1b';
+      statusBadge.style.borderColor = '#fecaca';
+    }
+  }
+
   if (!container) return;
 
   if (state.managers.length === 0) {
-    container.innerHTML = '<div style="text-align:center; color:#64748b; font-size:12px; padding:16px 0;">등록된 직영 담당자가 없습니다.</div>';
+    container.innerHTML = '<div style="text-align:center; color:#64748b; font-size:12px; padding:10px 0;">등록된 직영 담당자가 없습니다.</div>';
     return;
   }
 
@@ -864,22 +882,42 @@ function renderPublicManagers() {
     return bWork - aWork;
   });
 
-  container.innerHTML = sortedManagers.map(mgr => {
+  container.innerHTML = sortedManagers.map((mgr) => {
     const working = mgr.is_working !== false;
-    const statusBadge = working
+    const statusBadgeHtml = working
       ? '<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>'
       : '<span class="badge badge-rejected" style="font-size:11px; padding:2px 6px;">퇴근</span>';
+    const safeName = escapeHTML(mgr.name);
+    const safeContact = escapeHTML(mgr.contact || '연락처 미등록');
 
-    return '<div class="manager-widget-item" style="' + (working ? 'border-left: 3px solid #16a34a;' : 'opacity: 0.7;') + '">' +
+    return '<div class="manager-widget-item" onclick="copyManagerPhone(\'' + safeContact + '\', \'' + safeName + '\')" title="클릭 시 연락처 복사" style="cursor:pointer; ' + (working ? 'border-left: 3px solid #16a34a;' : 'opacity: 0.75;') + '">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
-      '<strong style="font-size:13px; color:#0f172a;">' + escapeHTML(mgr.name) + '</strong>' +
-      statusBadge +
+      '<strong style="font-size:13px; color:#0f172a;">' + safeName + '</strong>' +
+      statusBadgeHtml +
       '</div>' +
-      '<div style="font-size:11px; color:#b48a3e; font-weight:700; margin-bottom:2px;">' + escapeHTML(mgr.role) + '</div>' +
-      '<div style="font-size:12px; color:#475569; font-family:monospace;">📞 ' + escapeHTML(mgr.contact) + '</div>' +
+      '<div style="font-size:11px; color:#64748b; font-weight:700; margin-bottom:2px;">' + escapeHTML(mgr.role) + '</div>' +
+      '<div style="font-size:12px; color:#475569; font-family:monospace; display:flex; justify-content:space-between; align-items:center;">' +
+      '<span>📞 ' + safeContact + '</span>' +
+      '<span style="font-size:10px; color:#6366f1; font-family:sans-serif; font-weight:600;">클릭 복사</span>' +
+      '</div>' +
       '</div>';
   }).join('');
 }
+
+function copyManagerPhone(contact, name) {
+  if (!contact || contact === '연락처 미등록') return;
+  navigator.clipboard.writeText(contact).then(() => {
+    showToastAlert(`📞 ${name} 님의 연락처(${contact})가 복사되었습니다!`);
+  });
+}
+
+function scrollToOrderForm() {
+  const targetEl = document.getElementById('publicOrderForm') || document.getElementById('itemListCard');
+  if (targetEl) {
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
 
 async function addManager() {
   const name = prompt('임명할 담당자 성함 (닉네임 / 고유번호):');

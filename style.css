@@ -211,6 +211,7 @@ body.secret-mode header { background-color: #000000; border-bottom: 1px solid #3
 .secret-card tr:hover td { background: #18181b; }
 .secret-card input, .secret-card select { background: #18181b; border-color: #3f3f46; color: #fff; }
 .secret-card label { color: #a1a1aa; }
+
 /* =========================================================
    왼쪽 고정 직영 담당자 안내 위젯
    ========================================================= */
@@ -355,5 +356,19 @@ body.secret-mode header { background-color: #000000; border-bottom: 1px solid #3
 @media (max-width: 900px) {
   .floor-guide-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   토스트 알림 등장 애니메이션
+   ========================================================= */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

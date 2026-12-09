@@ -667,6 +667,157 @@ function copyStaffCodeSilently(realCode, name) {
   navigator.clipboard.writeText(realCode);
   showToastAlert('보안 코드 복사 완료', '[' + escapeHTML(name) + '] 직원의 12자리 보안 코드가 클립보드에 안전하게 복사되었습니다. (화면 미노출)');
 }
+let activeStaffTab = 'stock';
+
+function switchStaffTerminalTab(tabName) {
+  activeStaffTab = tabName;
+  const stockContent = document.getElementById('staffStockTabContent');
+  const settlementContent = document.getElementById('staffSettlementTabContent');
+  const stockBtn = document.getElementById('staffTabStockBtn');
+  const settlementBtn = document.getElementById('staffTabSettlementBtn');
+
+  if (!stockContent || !settlementContent) return;
+
+  if (tabName === 'settlement') {
+    stockContent.classList.add('hidden');
+    settlementContent.classList.remove('hidden');
+    if (stockBtn) stockBtn.className = 'btn btn-gray btn-sm';
+    if (settlementBtn) settlementBtn.className = 'btn btn-dark btn-sm';
+    renderStaffPersonalSettlement();
+  } else {
+    settlementContent.classList.add('hidden');
+    stockContent.classList.remove('hidden');
+    if (stockBtn) stockBtn.className = 'btn btn-dark btn-sm';
+    if (settlementBtn) settlementBtn.className = 'btn btn-gray btn-sm';
+  }
+}
+
+function getCompanyDepositRate() {
+  const saved = localStorage.getItem('vb_company_deposit_rate');
+  const parsed = saved !== null ? parseFloat(saved) : 90;
+  return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 90;
+}
+
+function canEditCompanyDepositRate() {
+  if (state.adminCodeToken) return true;
+  const role = state.currentStaff?.role || '';
+  return role.includes('지배인') || role.includes('매니저');
+}
+
+function handleCompanyDepositRateChange(val) {
+  if (!canEditCompanyDepositRate()) {
+    alert('회사 입금 비율은 총괄관리자, 총괄지배인, 매니저 직책만 변경할 수 있습니다.');
+    renderStaffPersonalSettlement();
+    return;
+  }
+  const num = Math.min(100, Math.max(0, parseFloat(val) || 0));
+  localStorage.setItem('vb_company_deposit_rate', String(num));
+  renderStaffPersonalSettlement();
+}
+
+function renderStaffPersonalSettlement() {
+  if (!state.currentStaff) return;
+
+  const rate = getCompanyDepositRate();
+  const keepRate = Math.max(0, 100 - rate);
+  const canEdit = canEditCompanyDepositRate();
+
+  const rateInput = document.getElementById('staffCompanyDepositRateInput');
+  const hintEl = document.getElementById('staffDepositRateHint');
+  if (rateInput) {
+    rateInput.value = rate;
+    rateInput.disabled = !canEdit;
+    rateInput.style.background = canEdit ? '#ffffff' : '#f1f5f9';
+    rateInput.style.cursor = canEdit ? 'text' : 'not-allowed';
+  }
+  if (hintEl) {
+    hintEl.textContent = canEdit
+      ? '※ 총괄관리자/지배인/매니저 권한으로 회사 입금 비율을 직접 조정할 수 있습니다.'
+      : `※ 현재 설정된 회사 입금 비율(${rate}%)이 자동 적용됩니다. (비율 수정: 관리자/지배인/매니저 전용)`;
+  }
+
+  const getOrderTotal = (ord) => {
+    if (Number(ord.total_price) > 0) return Number(ord.total_price);
+    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
+    if (!matchedItem) return 0;
+    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
+    return unit * Number(ord.qty);
+  };
+
+  // 로그인한 담당자 본인이 '거래완료' 처리한 '구매 신청(매장 판매)' 건만 필터링
+  const staffName = state.currentStaff.name.trim();
+  const myCompletedSales = state.orders.filter(ord =>
+    ord.status === '거래완료' &&
+    ord.type === '구매 신청' &&
+    ord.handler_name &&
+    ord.handler_name.includes(staffName)
+  );
+
+  let totalSales = 0;
+  let totalDeposit = 0;
+
+  const rowsHtml = myCompletedSales.map(ord => {
+    const amount = getOrderTotal(ord);
+    const deposit = Math.floor(amount * (rate / 100));
+    totalSales += amount;
+    totalDeposit += deposit;
+
+    return '<tr>' +
+      '<td><strong>' + escapeHTML(ord.order_code) + '</strong></td>' +
+      '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
+      '<td>' + escapeHTML(ord.buyer) + '</td>' +
+      '<td><strong>' + amount.toLocaleString() + '원</strong></td>' +
+      '<td style="color:#1d4ed8; font-weight:700;">' + deposit.toLocaleString() + '원</td>' +
+      '<td><span class="badge badge-done">거래완료</span></td>' +
+      '</tr>';
+  }).join('');
+
+  const totalKeep = totalSales - totalDeposit;
+
+  const totalSalesEl = document.getElementById('staffMyTotalSales');
+  const countEl = document.getElementById('staffMySalesCount');
+  const depLabelEl = document.getElementById('staffCompanyDepositLabel');
+  const depAmtEl = document.getElementById('staffCompanyDepositAmount');
+  const keepLabelEl = document.getElementById('staffMyKeepLabel');
+  const keepAmtEl = document.getElementById('staffMyKeepAmount');
+  const tbody = document.getElementById('staffMyCompletedSalesBody');
+
+  if (totalSalesEl) totalSalesEl.textContent = `${totalSales.toLocaleString()}원`;
+  if (countEl) countEl.textContent = `완료 ${myCompletedSales.length}건`;
+  if (depLabelEl) depLabelEl.textContent = `회사 계좌 입금액 (${rate}%)`;
+  if (depAmtEl) depAmtEl.textContent = `${totalDeposit.toLocaleString()}원`;
+  if (keepLabelEl) keepLabelEl.textContent = `본인 수령분 (${keepRate}%)`;
+  if (keepAmtEl) keepAmtEl.textContent = `${totalKeep.toLocaleString()}원`;
+
+  if (tbody) {
+    tbody.innerHTML = myCompletedSales.length > 0
+      ? rowsHtml
+      : '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:18px;">본인이 완료 처리한 판매 거래 내역이 아직 없습니다.</td></tr>';
+  }
+}
+
+function copyStaffDepositReport() {
+  if (!state.currentStaff) return;
+  const rate = getCompanyDepositRate();
+  const totalSales = document.getElementById('staffMyTotalSales')?.textContent || '0원';
+  const countText = document.getElementById('staffMySalesCount')?.textContent || '완료 0건';
+  const depositAmt = document.getElementById('staffCompanyDepositAmount')?.textContent || '0원';
+  const keepAmt = document.getElementById('staffMyKeepAmount')?.textContent || '0원';
+  const dateStr = new Date().toLocaleDateString('ko-KR');
+
+  const text = [
+    `💼 **[반타블랙 스토어] 개인 판매 정산 및 회사 입금 보고 (${dateStr})**`,
+    `• 담당자: [${state.currentStaff.role}] ${state.currentStaff.name}`,
+    `• 내 판매 완료 총액: ${totalSales} (${countText})`,
+    `• 회사 계좌 입금액 (${rate}%): **${depositAmt}**`,
+    `• 본인 수수료 보유분 (${100 - rate}%): ${keepAmt}`
+  ].join('\n');
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToastAlert('입금 정산 내역 복사 완료', '디스코드 정산 채널에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.');
+  });
+}
+
 function renderStaffWorkPanel() {
   const panel = document.getElementById('staffWorkPanel');
   const navBtn = document.getElementById('staffNavBtn');
@@ -701,7 +852,8 @@ function renderStaffWorkPanel() {
     toggleBtn.textContent = working ? '퇴근하기' : '출근하기';
     toggleBtn.className = working ? 'btn btn-gray btn-sm' : 'btn btn-green btn-sm';
   }
-    // 직원 단말기 내 재고 수량 수정 테이블 렌더링
+
+  // 직원 단말기 내 재고 수량 수정 테이블 렌더링
   const stockTbody = document.getElementById('staffItemStockTableBody');
   if (stockTbody) {
     stockTbody.innerHTML = state.items.map(item =>
@@ -714,7 +866,10 @@ function renderStaffWorkPanel() {
     ).join('');
   }
 
+  // 현재 선택된 탭 유지 및 개인 정산 데이터 갱신
+  switchStaffTerminalTab(activeStaffTab);
 }
+
 
 async function toggleOwnStaffStatus() {
   if (!state.currentStaff || !state.staffCodeToken) return;

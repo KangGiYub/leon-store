@@ -334,15 +334,20 @@ function bindEvents() {
 // 4. 데이터 조회 (SUPABASE SELECT / RPC)
 // =========================================================
 async function fetchSurfaceData() {
-  const [itemsRes, ordersRes, managersRes] = await Promise.all([
+  const [itemsRes, ordersRes, managersRes, settingsRes] = await Promise.all([
     db.from('items').select('*').order('id', { ascending: true }),
     db.from('orders').select('*').order('created_at', { ascending: false }),
-    db.from('managers').select('id, created_at, name, role, contact, is_working').order('id', { ascending: true })
+    db.from('managers').select('id, created_at, name, role, contact, is_working').order('id', { ascending: true }),
+    db.from('store_settings').select('value').eq('key', 'company_deposit_rate').maybeSingle()
   ]);
 
   if (itemsRes.data) state.items = itemsRes.data;
   if (ordersRes.data) state.orders = ordersRes.data;
   if (managersRes.data) state.managers = managersRes.data;
+  if (settingsRes?.data?.value !== undefined) {
+    localStorage.setItem('vb_company_deposit_rate', String(settingsRes.data.value));
+  }
+
 
   // 해임(삭제)된 직원이 현재 로그인 상태라면 즉시 강제 로그아웃
   if (state.currentStaff) {
@@ -704,7 +709,7 @@ function canEditCompanyDepositRate() {
   return role.includes('지배인') || role.includes('매니저');
 }
 
-function handleCompanyDepositRateChange(val) {
+async function handleCompanyDepositRateChange(val) {
   if (!canEditCompanyDepositRate()) {
     alert('회사 입금 비율은 총괄관리자, 총괄지배인, 매니저 직책만 변경할 수 있습니다.');
     renderStaffPersonalSettlement();
@@ -713,7 +718,13 @@ function handleCompanyDepositRateChange(val) {
   const num = Math.min(100, Math.max(0, parseFloat(val) || 0));
   localStorage.setItem('vb_company_deposit_rate', String(num));
   renderStaffPersonalSettlement();
+
+  await db.from('store_settings').upsert({
+    key: 'company_deposit_rate',
+    value: String(num)
+  });
 }
+
 
 function renderStaffPersonalSettlement() {
   if (!state.currentStaff) return;

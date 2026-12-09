@@ -448,10 +448,17 @@
           <label for="orderQty">수량 (개)</label>
           <input type="number" id="orderQty" value="1" min="1" required />
         </div>
-        <div class="form-group" style="margin-bottom:14px;">
-          <label for="orderBuyer">신청자 닉네임 및 연락처</label>
-          <input type="text" id="orderBuyer" required placeholder="예: 홍길동 / 010-0000-0000" />
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:14px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="orderBuyerName">신청자 (닉네임)</label>
+            <input type="text" id="orderBuyerName" required placeholder="예: 강레온" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="orderBuyerContact">연락처 (인게임 번호)</label>
+            <input type="text" id="orderBuyerContact" required placeholder="예: 304-9638" />
+          </div>
         </div>
+
         <div class="receipt-box" style="margin:12px 0; text-align:right;">
           예상 총 정산 금액 <strong id="orderTotalAmount" style="color:#059669; font-size:16px;">0원</strong>
         </div>

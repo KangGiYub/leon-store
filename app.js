@@ -982,7 +982,8 @@ function openOrderModal(itemId) {
   document.getElementById('orderModalItemInfo').textContent =
     '[' + state.selectedOrderItem.shop + '] ' + state.selectedOrderItem.name + ' — 매입가 ' + Number(state.selectedOrderItem.buy_price).toLocaleString() + '원 / 판매가 ' + Number(state.selectedOrderItem.sell_price).toLocaleString() + '원';
   document.getElementById('orderQty').value = 1;
-  document.getElementById('orderBuyer').value = '';
+  document.getElementById('orderBuyerName').value = '';
+  document.getElementById('orderBuyerContact').value = '';
   updateOrderTotal();
   document.getElementById('orderModal').classList.add('show');
 }
@@ -991,7 +992,9 @@ async function confirmOrderSubmit() {
   if (!state.selectedOrderItem) return;
   const type = document.getElementById('orderType').value;
   const qty = parseInt(document.getElementById('orderQty').value, 10);
-  const buyer = document.getElementById('orderBuyer').value.trim();
+  const buyerName = document.getElementById('orderBuyerName').value.trim();
+  const buyerContact = document.getElementById('orderBuyerContact').value.trim();
+  const buyer = buyerName + ' / ' + buyerContact;
   const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
 
   const unitPrice = type === '구매 신청'

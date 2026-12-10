@@ -563,6 +563,20 @@ function renderOrders() {
     if (clearCompBtn) clearCompBtn.classList.add('hidden');
   }
 
+  // 직원 또는 관리자 로그인 여부 확인
+  const isStaffOrAdmin = Boolean(state.adminCodeToken || state.currentStaff);
+
+  // 권한별 신청자 정보 표시 (외부인은 닉네임만, 직원은 닉네임 + 연락처 전체 표시)
+  const formatBuyerDisplay = (rawBuyer) => {
+    const str = String(rawBuyer || '').trim();
+    if (isStaffOrAdmin) {
+      return escapeHTML(str);
+    }
+    const parts = str.split('/');
+    const nicknameOnly = parts[0].trim();
+    return escapeHTML(nicknameOnly) + ' <span style="color:#94a3b8; font-size:11px;">(연락처 비공개)</span>';
+  };
+
   const getOrderTotal = (ord) => {
     if (Number(ord.total_price) > 0) return Number(ord.total_price);
     const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
@@ -582,7 +596,7 @@ function renderOrders() {
       if (ord.status === '거래승인') statusBadge = '<span class="badge badge-approved">거래승인</span>';
       if (ord.status === '거절') statusBadge = '<span class="badge badge-rejected">거절</span>';
 
-      const canManage = state.adminCodeToken || state.currentStaff || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
+      const canManage = isStaffOrAdmin || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
       let actionBtns = '<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>';
 
       if (canManage) {
@@ -607,7 +621,7 @@ function renderOrders() {
         '<td>' + escapeHTML(ord.type) + '</td>' +
         '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
         '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
-        '<td>' + escapeHTML(ord.buyer) + '</td>' +
+        '<td>' + formatBuyerDisplay(ord.buyer) + '</td>' +
         '<td>' + handlerDisplay + '</td>' +
         '<td>' + statusBadge + '</td>' +
         '<td>' + actionBtns + '</td>' +
@@ -639,7 +653,7 @@ function renderOrders() {
           '<td>' + escapeHTML(ord.type) + '</td>' +
           '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
           '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
-          '<td>' + escapeHTML(ord.buyer) + '</td>' +
+          '<td>' + formatBuyerDisplay(ord.buyer) + '</td>' +
           '<td>' + handlerDisplay + '</td>' +
           '<td><span class="badge badge-done">거래완료</span></td>' +
           '</tr>';
@@ -647,6 +661,7 @@ function renderOrders() {
     }
   }
 }
+
 
 // 관리자 패널에서 가려진 직원 코드 5초간 임시 표시 후 자동 마스킹 복귀
 const revealTimers = {};

@@ -5,7 +5,7 @@ const SUPABASE_URL = 'https://edwzkpsqsajpeorinvnw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_h7gw1s5lqfCUJnbX_b_dig_3XG14v5j';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// 상태 관리 변수 (비밀번호는 절대 코드에 저장하지 않음)
+// 상태 관리 변수
 let state = {
   items: [],
   applies: [],
@@ -18,12 +18,15 @@ let state = {
   adminCodeToken: null,
   secretAdminToken: null,
   currentStaff: null,
+  staffCodeToken: null,
   currentMerchant: null,
   selectedOrderItem: null,
-  addItemTargetShop: '스토어 직영'
+  addItemTargetShop: '스토어 직영',
+  activeWorkspace: 'lobby',
+  cart: []
 };
 
-// 현재 브라우저 전용 고유 기기 토큰 생성 및 유지 (1기기 고정 바인딩용)
+// 현재 브라우저 전용 고유 기기 토큰 생성 및 유지
 function getOrCreateDeviceToken() {
   const storageKey = 'vb_store_device_token_v1';
   let token = localStorage.getItem(storageKey);
@@ -37,7 +40,7 @@ function getOrCreateDeviceToken() {
 }
 
 // =========================================================
-// 2. 보안 및 알림 유틸리티 (XSS 방어, 중복 클릭 방지, 실시간 알림음/토스트)
+// 2. 보안 및 알림 유틸리티
 // =========================================================
 function escapeHTML(str) {
   if (str === null || str === undefined) return '';
@@ -61,7 +64,6 @@ async function withLock(btn, asyncFn) {
   }
 }
 
-// Web Audio API 기반 알림음 ("띵동!" / 경고음)
 function playAlertSound(isSecret = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -95,13 +97,12 @@ function playAlertSound(isSecret = false) {
   }
 }
 
-// 우측 상단 실시간 토스트 알림 배너
 function showToastAlert(title, message, isSecret = false) {
   let container = document.getElementById('toastAlertContainer');
   if (!container) {
     container = document.createElement('div');
     container.id = 'toastAlertContainer';
-    container.style.cssText = 'position:fixed; top:82px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:10px; max-width:340px;';
+    container.style.cssText = 'position:fixed; top:115px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:10px; max-width:340px;';
     document.body.appendChild(container);
   }
 
@@ -112,7 +113,7 @@ function showToastAlert(title, message, isSecret = false) {
 
   toast.innerHTML =
     '<div style="font-weight:800; font-size:14px; margin-bottom:4px; color:' + (isSecret ? '#f87171' : '#fbbf24') + ';">🔔 ' + escapeHTML(title) + '</div>' +
-    '<div style="color:#e2e8f0;">' + message + '</div>';
+    (message ? '<div style="color:#e2e8f0;">' + message + '</div>' : '');
 
   container.appendChild(toast);
   setTimeout(() => {
@@ -123,7 +124,7 @@ function showToastAlert(title, message, isSecret = false) {
 }
 
 // =========================================================
-// 3. 초기화 및 이벤트 바인딩 + SUPABASE REALTIME 구독
+// 3. 초기화, 업무 탭 전환 및 SUPABASE REALTIME 구독
 // =========================================================
 document.addEventListener('DOMContentLoaded', () => {
   const savedStaff = sessionStorage.getItem('vb_staff_session');
@@ -135,11 +136,50 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
   }
 
+  try {
+    const savedCart = JSON.parse(localStorage.getItem('vb_store_cart_v1') || '[]');
+    if (Array.isArray(savedCart)) state.cart = savedCart;
+  } catch (e) {}
+
+  updateCartBadge();
   bindEvents();
   fetchSurfaceData();
   setupRealtimeSubscriptions();
 });
 
+function switchWorkspaceTab(tab) {
+  state.activeWorkspace = tab;
+  const lobbySec = document.getElementById('lobbyWorkspaceSection');
+  const staffSec = document.getElementById('staffWorkPanel');
+  const adminSec = document.getElementById('adminSection');
+
+  const btnLobby = document.getElementById('wsTabLobbyBtn');
+  const btnStaff = document.getElementById('wsTabStaffBtn');
+  const btnAdmin = document.getElementById('wsTabAdminBtn');
+
+  if (lobbySec) lobbySec.classList.toggle('hidden', tab !== 'lobby');
+  if (staffSec) staffSec.classList.toggle('hidden', tab !== 'staff');
+  if (adminSec) adminSec.classList.toggle('hidden', tab !== 'admin');
+
+  if (btnLobby) btnLobby.classList.toggle('active', tab === 'lobby');
+  if (btnStaff) btnStaff.classList.toggle('active', tab === 'staff');
+  if (btnAdmin) btnAdmin.classList.toggle('active', tab === 'admin');
+}
+
+function triggerGlobalSearch() {
+  switchWorkspaceTab('lobby');
+  const searchInput = document.getElementById('itemSearchInput');
+  const keyword = (searchInput?.value || '').trim();
+  if (keyword) {
+    state.currentFloor = 'SEARCH';
+    document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
+  }
+  renderPublicItems();
+  const targetEl = document.getElementById('itemListCard');
+  if (targetEl && !targetEl.classList.contains('hidden')) {
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
 
 function setupRealtimeSubscriptions() {
   db.channel('public:items')
@@ -165,23 +205,6 @@ function setupRealtimeSubscriptions() {
     })
     .subscribe();
 
-  db.channel('public:applies')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'applies' }, async (payload) => {
-      if (state.adminCodeToken) {
-        await fetchSurfaceData();
-        if (payload.eventType === 'INSERT') {
-          const shopName = payload.new?.shop_name || '신규 매장';
-          const owner = payload.new?.owner || '신청자';
-          playAlertSound(false);
-          showToastAlert(
-            '신규 입점 심사 신청 접수',
-            '상호명: <strong>' + escapeHTML(shopName) + '</strong><br>대표자: ' + escapeHTML(owner)
-          );
-        }
-      }
-    })
-    .subscribe();
-  
   db.channel('public:store_notices')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'store_notices' }, () => {
       loadStoreNotices();
@@ -215,6 +238,7 @@ function setupRealtimeSubscriptions() {
 function bindEvents() {
   document.querySelectorAll('#surfaceNav .nav-btn[data-floor]').forEach(btn => {
     btn.addEventListener('click', () => {
+      switchWorkspaceTab('lobby');
       state.currentFloor = btn.dataset.floor;
       document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
@@ -224,6 +248,7 @@ function bindEvents() {
 
   document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
     card.addEventListener('click', () => {
+      switchWorkspaceTab('lobby');
       const targetFloor = card.dataset.floor;
       state.currentFloor = (state.currentFloor === targetFloor) ? 'ALL' : targetFloor;
       document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
@@ -235,12 +260,34 @@ function bindEvents() {
 
   const searchInput = document.getElementById('itemSearchInput');
   if (searchInput) {
-    searchInput.addEventListener('input', renderPublicItems);
+    searchInput.addEventListener('input', () => {
+      switchWorkspaceTab('lobby');
+      const kw = searchInput.value.trim();
+      if (kw) {
+        state.currentFloor = 'SEARCH';
+        document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
+      } else if (state.currentFloor === 'SEARCH') {
+        state.currentFloor = 'ALL';
+        document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.floor === 'ALL');
+        });
+      }
+      renderPublicItems();
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        triggerGlobalSearch();
+      }
+    });
   }
+
   const backBtn = document.getElementById('backToAllFloorsBtn');
   if (backBtn) {
     backBtn.addEventListener('click', () => {
       state.currentFloor = 'ALL';
+      const sInput = document.getElementById('itemSearchInput');
+      if (sInput) sInput.value = '';
       document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.floor === 'ALL');
       });
@@ -270,6 +317,9 @@ function bindEvents() {
     state.adminCodeToken = null;
     state.applies = [];
     state.adminManagers = [];
+    if (state.activeWorkspace === 'admin' && !(state.currentStaff && state.currentStaff.role?.includes('지배인'))) {
+      state.activeWorkspace = state.currentStaff ? 'staff' : 'lobby';
+    }
     renderAll();
   });
 
@@ -288,17 +338,24 @@ function bindEvents() {
       state.currentStaff = null;
       state.staffCodeToken = null;
       sessionStorage.removeItem('vb_staff_session');
+      state.activeWorkspace = state.adminCodeToken ? 'admin' : 'lobby';
       renderAll();
     });
   }
-
 
   document.getElementById('orderSubmitForm').addEventListener('submit', (e) => {
     e.preventDefault();
     withLock(e.submitter, confirmOrderSubmit);
   });
-  document.getElementById('orderType').addEventListener('change', updateOrderTotal);
   document.getElementById('orderQty').addEventListener('input', updateOrderTotal);
+
+  const cartSubmitForm = document.getElementById('cartSubmitForm');
+  if (cartSubmitForm) {
+    cartSubmitForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      withLock(e.submitter, confirmCartSubmit);
+    });
+  }
 
   document.getElementById('newItemForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -306,9 +363,9 @@ function bindEvents() {
   });
 
   document.getElementById('adminAddItemBtn').addEventListener('click', () => openAddItemModal('스토어 직영'));
-
   document.getElementById('clearOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearAllOrders));
   document.getElementById('clearCompletedOrdersBtn').addEventListener('click', (e) => withLock(e.target, clearCompletedOrders));
+
   const addMgrBtn = document.getElementById('adminAddManagerBtn');
   if (addMgrBtn) {
     addMgrBtn.addEventListener('click', (e) => withLock(e.target, addManager));
@@ -331,110 +388,81 @@ function bindEvents() {
     e.preventDefault();
     withLock(e.submitter, () => submitSecretOrder(e.target));
   });
-    // 정산 기준 및 인센티브 비율 변경 시 실시간 급여 재계산
+
   const basisSelect = document.getElementById('incentiveBasisSelect');
   const rateInput = document.getElementById('incentiveRateInput');
   const bonusInput = document.getElementById('perOrderBonusInput');
 
-  if (basisSelect) {
-    basisSelect.addEventListener('change', renderAdminSettlementStats);
-  }
-  if (rateInput) {
-    rateInput.addEventListener('input', renderAdminSettlementStats);
-  }
-  if (bonusInput) {
-    bonusInput.addEventListener('input', renderAdminSettlementStats);
-  }
-
+  if (basisSelect) basisSelect.addEventListener('change', renderAdminSettlementStats);
+  if (rateInput) rateInput.addEventListener('input', renderAdminSettlementStats);
+  if (bonusInput) bonusInput.addEventListener('input', renderAdminSettlementStats);
 }
-
 // =========================================================
-// 4. 데이터 조회 (SUPABASE SELECT / RPC)
+// 4. 데이터 불러오기 (READ)
 // =========================================================
 async function fetchSurfaceData() {
-  const [itemsRes, ordersRes, managersRes, settingsRes] = await Promise.all([
+  const [itemsRes, ordersRes, managersRes] = await Promise.all([
     db.from('items').select('*').order('id', { ascending: true }),
-    db.from('orders').select('*').order('created_at', { ascending: false }),
-    db.from('managers').select('id, created_at, name, role, contact, is_working').order('id', { ascending: true }),
-    db.from('store_settings').select('value').eq('key', 'company_deposit_rate').maybeSingle()
+    db.from('orders').select('*').order('id', { ascending: false }),
+    db.from('public_managers').select('*').order('id', { ascending: true })
   ]);
 
-  if (itemsRes.data) state.items = itemsRes.data;
-  if (ordersRes.data) state.orders = ordersRes.data;
-  if (managersRes.data) state.managers = managersRes.data;
-  if (settingsRes?.data?.value !== undefined) {
-    localStorage.setItem('vb_company_deposit_rate', String(settingsRes.data.value));
-  
-  }
-  await loadStoreNotices();
-
-
-  // 해임(삭제)된 직원이 현재 로그인 상태라면 즉시 강제 로그아웃
-  if (state.currentStaff) {
-    const stillExists = state.managers.some(m => Number(m.id) === Number(state.currentStaff.id));
-    if (!stillExists) {
-      state.currentStaff = null;
-      alert('담당자 권한이 해제되어 자동 로그아웃되었습니다.');
-    }
-  }
+  if (!itemsRes.error && itemsRes.data) state.items = itemsRes.data;
+  if (!ordersRes.error && ordersRes.data) state.orders = ordersRes.data;
+  if (!managersRes.error && managersRes.data) state.managers = managersRes.data;
 
   if (state.adminCodeToken) {
-    const [appliesRes, adminMgrRes] = await Promise.all([
-      db.rpc('get_admin_applies', { p_admin_code: state.adminCodeToken }),
-      db.rpc('admin_get_managers_secure', { p_admin_code: state.adminCodeToken })
-    ]);
-    if (appliesRes.data) state.applies = appliesRes.data;
-    if (adminMgrRes.data) state.adminManagers = adminMgrRes.data;
+    await fetchAdminSensitiveData();
+  } else if (state.currentStaff && state.staffCodeToken) {
+    await fetchStaffAdminManagers();
   }
 
   renderAll();
 }
 
-async function fetchSecretData() {
-  const { data: itemsData } = await db.from('secret_items').select('*').order('id', { ascending: true });
-  if (itemsData) state.secretItems = itemsData;
-
-  if (state.secretAdminToken) {
-    const { data: logsData } = await db.rpc('get_secret_logs', { p_admin_code: state.secretAdminToken });
-    if (logsData) state.secretLogs = logsData;
+async function fetchStaffAdminManagers() {
+  if (!state.staffCodeToken) return;
+  const { data, error } = await db.rpc('get_admin_managers_by_staff', { p_staff_code: state.staffCodeToken });
+  if (!error && Array.isArray(data)) {
+    state.adminManagers = data;
   }
+}
 
-  renderSecretAll();
+async function fetchAdminSensitiveData() {
+  if (!state.adminCodeToken) return;
+  const [appRes, mgrRes] = await Promise.all([
+    db.rpc('get_admin_applies', { p_code: state.adminCodeToken }),
+    db.rpc('get_admin_managers', { p_code: state.adminCodeToken })
+  ]);
+  if (!appRes.error && Array.isArray(appRes.data)) state.applies = appRes.data;
+  if (!mgrRes.error && Array.isArray(mgrRes.data)) state.adminManagers = mgrRes.data;
 }
 
 // =========================================================
-// 5. 인증 로직 (서버 RPC 검증 + 1기기 바인딩 + 5회 실패 잠금)
+// 5. 서버 측 관리자 / 직원 인증 (RPC)
 // =========================================================
 async function handleAdminAuth() {
   if (state.adminCodeToken) {
-    state.adminCodeToken = null;
-    state.applies = [];
-    state.adminManagers = [];
-    renderAll();
+    switchWorkspaceTab('admin');
     return;
   }
-  const pw = prompt('총괄 관리자 비밀번호를 입력하세요:');
-  if (!pw) return;
+  const code = prompt('총괄 관리자 보안 코드를 입력하세요:');
+  if (!code || !code.trim()) return;
 
-  const { data: isValid, error } = await db.rpc('verify_admin_code', { p_code: pw });
+  const { data: isValid, error } = await db.rpc('verify_admin_code', { p_code: code.trim() });
   if (error || !isValid) {
-    alert('관리자 비밀번호가 일치하지 않습니다.');
+    alert('관리자 인증에 실패했습니다. 보안 코드를 다시 확인하세요.');
     return;
   }
-
-  state.adminCodeToken = pw;
-  await fetchSurfaceData();
-  showReceipt('총괄 관리자 인증 완료', '서버 보안 인증에 성공했습니다.<br>직원별 고유 보안 코드 관리, 전체 시세 관리 및 <strong>실시간 거래 알림</strong>이 활성화되었습니다.');
+  state.adminCodeToken = code.trim();
+  state.activeWorkspace = 'admin';
+  await fetchAdminSensitiveData();
+  renderAll();
 }
 
 async function handleStaffAuth() {
   if (state.currentStaff) {
-    if (confirm('[' + state.currentStaff.name + '] 직원 로그아웃 하시겠습니까?')) {
-      state.currentStaff = null;
-      state.staffCodeToken = null;
-      sessionStorage.removeItem('vb_staff_session');
-      renderAll();
-    }
+    switchWorkspaceTab('staff');
     return;
   }
 
@@ -467,888 +495,952 @@ async function handleStaffAuth() {
     staff: state.currentStaff,
     token: state.staffCodeToken
   }));
+  state.activeWorkspace = 'staff';
+  await fetchStaffAdminManagers();
   renderAll();
   showReceipt(
     '직원 보안 인증 완료 (1기기 등록됨)',
-    '담당자: <strong>' + escapeHTML(res.name) + '</strong> (' + escapeHTML(res.role) + ')<br>현재 기기가 전용 근무 단말기로 등록되었습니다. 타 기기에서의 중복 접속은 자동 차단됩니다.'
+    '담당자: <strong>' + escapeHTML(res.name) + '</strong> (' + escapeHTML(res.role) + ')<br>현재 기기가 전용 근무 단말기로 등록되었습니다.'
   );
 }
-
 
 async function handleSecretAdminAuth() {
-  if (state.secretAdminToken) {
-    state.secretAdminToken = null;
-    state.secretLogs = [];
-    renderSecretAll();
-    return;
-  }
-  const pw = prompt('지하 물자 조달소 관리자 비밀번호를 입력하세요:');
-  if (!pw) return;
+  if (state.secretAdminToken) return;
+  const code = prompt('지하 물자 조달소 총괄 관리자 코드를 입력하세요:');
+  if (!code || !code.trim()) return;
 
-  const { data: isValid, error } = await db.rpc('verify_admin_code', { p_code: pw });
+  const { data: isValid, error } = await db.rpc('verify_secret_admin_code', { p_code: code.trim() });
   if (error || !isValid) {
-    alert('지하 관리자 비밀번호가 일치하지 않습니다.');
+    alert('지하 관리자 인증에 실패했습니다.');
     return;
   }
-
-  state.secretAdminToken = pw;
+  state.secretAdminToken = code.trim();
   await fetchSecretData();
-  showReceipt('지하 관리자 인증 완료', '서버 보안 인증 완료.<br>지하 물자 통제, 암호화 조달 요청 로그 및 <strong>실시간 수신 알림</strong>이 활성화되었습니다.');
+  renderSecretAll();
 }
-
 // =========================================================
-// 6. 화면 렌더링 (XSS 안전 적용 + 보안 코드 마스킹)
+// 6. 표면 세계 렌더링 및 업무 탭 전환 제어
 // =========================================================
 function renderAll() {
-  const staffNavBtn = document.getElementById('staffNavBtn');
-  if (staffNavBtn) {
-    if (state.currentStaff) {
-      staffNavBtn.classList.add('merchant-active');
-      staffNavBtn.textContent = '직원: ' + state.currentStaff.name + ' (로그아웃)';
+  const isMasterAdmin = Boolean(state.adminCodeToken);
+  const isStaff = Boolean(state.currentStaff);
+  const isGeneralManager = isStaff && state.currentStaff.role && state.currentStaff.role.includes('지배인');
+  const canAccessAdminPanel = isMasterAdmin || isGeneralManager;
+
+  const adminBtn = document.getElementById('adminNavBtn');
+  if (adminBtn) {
+    adminBtn.textContent = isMasterAdmin ? '총괄 관리자 인증됨' : '관리자 설정';
+    adminBtn.classList.toggle('admin-active', isMasterAdmin);
+  }
+
+  const staffBtn = document.getElementById('staffNavBtn');
+  if (staffBtn) {
+    if (isStaff) {
+      staffBtn.textContent = '근무중: ' + state.currentStaff.name;
+      staffBtn.classList.add('merchant-active');
     } else {
-      staffNavBtn.classList.remove('merchant-active');
-      staffNavBtn.textContent = '직원 로그인';
+      staffBtn.textContent = '직원 로그인';
+      staffBtn.classList.remove('merchant-active');
     }
   }
 
-  renderPublicItems();
-  renderOrders();
+  const wsSwitcher = document.getElementById('workspaceSwitcher');
+  const wsTabStaffBtn = document.getElementById('wsTabStaffBtn');
+  const wsTabAdminBtn = document.getElementById('wsTabAdminBtn');
+  const wsUserLabel = document.getElementById('workspaceUserLabel');
+
+  if (wsSwitcher) {
+    const showWorkspaceBar = isStaff || isMasterAdmin;
+    wsSwitcher.classList.toggle('hidden', !showWorkspaceBar);
+    if (wsTabStaffBtn) wsTabStaffBtn.classList.toggle('hidden', !isStaff);
+    if (wsTabAdminBtn) {
+      wsTabAdminBtn.classList.toggle('hidden', !canAccessAdminPanel);
+      wsTabAdminBtn.textContent = isMasterAdmin ? '🔒 총괄 관리자 패널' : '📊 지배인 정산 패널';
+    }
+    if (wsUserLabel) {
+      if (isMasterAdmin) wsUserLabel.textContent = '접속 권한: 총괄 관리자';
+      else if (isStaff) wsUserLabel.textContent = '접속 계정: ' + state.currentStaff.name + ' (' + state.currentStaff.role + ')';
+    }
+  }
+
+  if (state.activeWorkspace === 'staff' && !isStaff) state.activeWorkspace = 'lobby';
+  if (state.activeWorkspace === 'admin' && !canAccessAdminPanel) state.activeWorkspace = isStaff ? 'staff' : 'lobby';
+  switchWorkspaceTab(state.activeWorkspace);
+
+  const mainTitle = document.getElementById('adminPanelMainTitle');
+  const subTitle = document.getElementById('adminPanelSubTitle');
+  const logoutBtn = document.getElementById('logoutAdminBtn');
+  const masterItemsCard = document.getElementById('adminMasterItemsCard');
+  const masterManagersCard = document.getElementById('adminMasterManagersCard');
+
+  if (mainTitle) {
+    mainTitle.textContent = isMasterAdmin
+      ? '🔒 [총괄 관리자 전용] 반타블랙 스토어 총괄 관리 패널'
+      : '📊 [총괄 지배인 전용] 반타블랙 스토어 실시간 정산 및 급여 조회';
+  }
+  if (subTitle) {
+    subTitle.textContent = isMasterAdmin
+      ? '서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.'
+      : '지배인 권한 인증됨 (' + escapeHTML(state.currentStaff.name) + ') — 전체 매출, 매입, 순수익 및 담당자별 실적 정산만 조회 가능합니다.';
+  }
+  if (logoutBtn) logoutBtn.classList.toggle('hidden', !isMasterAdmin);
+  if (masterItemsCard) masterItemsCard.classList.toggle('hidden', !isMasterAdmin);
+  if (masterManagersCard) masterManagersCard.classList.toggle('hidden', !isMasterAdmin);
+
+  const clearOrdersBtn = document.getElementById('clearOrdersBtn');
+  const clearCompletedBtn = document.getElementById('clearCompletedOrdersBtn');
+  if (clearOrdersBtn) clearOrdersBtn.classList.toggle('hidden', !isMasterAdmin);
+  if (clearCompletedBtn) clearCompletedBtn.classList.toggle('hidden', !isMasterAdmin);
+
   renderPublicManagers();
   renderStaffWorkPanel();
-  renderAdminPanel();
-  renderStoreNotices();
-}
-
-function renderPublicItems() {
-  const tbody = document.getElementById('publicItemTableBody');
-  const itemCard = document.getElementById('itemListCard');
-
-  document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
-    card.classList.toggle('active', card.dataset.floor === state.currentFloor);
-  });
-  const c1 = document.getElementById('count-1F');
-  const c2 = document.getElementById('count-2F');
-  const c3 = document.getElementById('count-3F');
-  if (c1) c1.textContent = '취급 품목 ' + state.items.filter(i => i.floor === '1F 원자재관').length + '종';
-  if (c2) c2.textContent = '취급 품목 ' + state.items.filter(i => i.floor === '2F 정밀부품관').length + '종';
-  if (c3) c3.textContent = '취급 품목 ' + state.items.filter(i => i.floor === '3F 명품관').length + '종';
-
-  const noticeSection = document.getElementById('noticeBoardSection');
-  if (state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT') {
-    if (itemCard) itemCard.classList.add('hidden');
-    if (noticeSection) noticeSection.classList.remove('hidden');
-    renderStoreNotices();
-    return;
-  } else {
-    if (noticeSection) noticeSection.classList.add('hidden');
-  }
-
-  if (itemCard) {
-    if (state.currentFloor === 'ALL') {
-      itemCard.classList.add('hidden');
-      return;
-    } else {
-      itemCard.classList.remove('hidden');
-    }
-  }
-
-
-  const titleEl = document.getElementById('itemSectionTitle');
-  if (titleEl) {
-    titleEl.textContent = '🏛️ ' + state.currentFloor + ' — 취급 품목 및 오늘의 시세';
-  }
-
-  const keyword = (document.getElementById('itemSearchInput')?.value || '').trim().toLowerCase();
-  let filtered = state.items.filter(i => i.floor === state.currentFloor);
-
-  if (keyword) {
-    filtered = filtered.filter(i =>
-      (i.name && i.name.toLowerCase().includes(keyword)) ||
-      (i.description && i.description.toLowerCase().includes(keyword))
-    );
-  }
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">조건에 맞는 취급 품목이 없습니다.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = filtered.map(item => {
-    const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
-    return '<tr>' +
-      '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
-      '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
-      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
-      '<td style="color:#475569;">' + escapeHTML(item.description) + '</td>' +
-      '<td>' + Number(item.buy_price).toLocaleString() + '원</td>' +
-      '<td><strong>' + Number(item.sell_price).toLocaleString() + '원</strong></td>' +
-      '<td>' + Number(item.stock) + '개</td>' +
-      '<td><button class="btn btn-dark btn-sm" onclick="openOrderModal(' + Number(item.id) + ')">거래 예약</button></td>' +
-      '</tr>';
-  }).join('');
-}
-
-function getMyOrderCodes() {
-  try {
-    return JSON.parse(localStorage.getItem('vb_my_order_codes') || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveMyOrderCode(orderCode) {
-  const list = getMyOrderCodes();
-  if (!list.includes(orderCode)) {
-    list.push(orderCode);
-    localStorage.setItem('vb_my_order_codes', JSON.stringify(list));
-  }
-}
-
-function verifyAndRevealHandler(orderCode) {
-  const ord = state.orders.find(o => o.order_code === orderCode);
-  if (!ord) return;
-
-  const parts = String(ord.buyer || '').split('/');
-  const savedContact = (parts[1] || '').replace(/[^0-9]/g, '');
-
-  const input = prompt('거래 신청 시 입력한 본인 연락처(인게임 번호)를 입력하세요:');
-  if (!input) return;
-
-  const cleanInput = input.replace(/[^0-9]/g, '');
-  if (!savedContact || cleanInput !== savedContact) {
-    alert('신청 시 입력한 연락처와 일치하지 않습니다.');
-    return;
-  }
-
-  saveMyOrderCode(orderCode);
+  renderPublicItems();
   renderOrders();
-  showToastAlert('본인 확인 완료', '신청하신 거래의 담당자 연락처가 표시됩니다.');
+  renderCompletedOrders();
+
+  if (isMasterAdmin) {
+    renderAdminItems();
+    renderAdminManagers();
+  }
+  if (canAccessAdminPanel) {
+    renderAdminSettlementStats();
+  }
 }
 
-function renderOrders() {
-  const activeTbody = document.getElementById('orderTableBody');
-  const completedTbody = document.getElementById('completedOrderTableBody');
-  const clearBtn = document.getElementById('clearOrdersBtn');
-  const clearCompBtn = document.getElementById('clearCompletedOrdersBtn');
+function renderPublicManagers() {
+  const widgetList = document.getElementById('publicManagerWidgetList');
+  if (!widgetList) return;
 
-  if (state.adminCodeToken) {
-    clearBtn.classList.remove('hidden');
-    if (clearCompBtn) clearCompBtn.classList.remove('hidden');
-  } else {
-    clearBtn.classList.add('hidden');
-    if (clearCompBtn) clearCompBtn.classList.add('hidden');
-  }
+  const sortedManagers = [...state.managers].sort((a, b) => {
+    const aWorking = a.status === '근무중' ? 1 : 0;
+    const bWorking = b.status === '근무중' ? 1 : 0;
+    return bWorking - aWorking;
+  });
 
-  const isStaffOrAdmin = Boolean(state.adminCodeToken || state.currentStaff);
-  const myOrderCodes = getMyOrderCodes();
-
-  const formatBuyerDisplay = (rawBuyer, isMyOrder) => {
-    const str = String(rawBuyer || '').trim();
-    if (isStaffOrAdmin || isMyOrder) {
-      return escapeHTML(str);
-    }
-    const parts = str.split('/');
-    const nicknameOnly = parts[0].trim();
-    return escapeHTML(nicknameOnly) + ' <span style="color:#94a3b8; font-size:11px;">(연락처 비공개)</span>';
-  };
-
-  const formatHandlerDisplay = (ord, isMyOrder, includeMgrLookup = false) => {
-    let handlerText = ord.handler_name || '';
-    if (!handlerText) {
-      return '<span style="color:#94a3b8; font-size:12px;">미배정</span>';
-    }
-
-    if (includeMgrLookup && state.managers.length > 0) {
-      const matchedMgr = state.managers.find(m => handlerText.includes(m.name));
-      if (matchedMgr && !handlerText.includes(matchedMgr.contact)) {
-        handlerText = matchedMgr.name + ' (' + matchedMgr.contact + ')';
-      }
-    }
-
-    if (isStaffOrAdmin || isMyOrder) {
-      return '<span class="badge badge-direct">' + escapeHTML(handlerText) + '</span>';
-    }
-
-    const nameOnly = handlerText.split('(')[0].trim();
-    const safeCode = escapeHTML(ord.order_code);
-    return (
-      '<span class="badge badge-direct">' + escapeHTML(nameOnly) + '</span> ' +
-      '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler(\'' + safeCode + '\')">📞 번호확인</button>'
-    );
-  };
-
-  const getOrderTotal = (ord) => {
-    if (Number(ord.total_price) > 0) return Number(ord.total_price);
-    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
-    if (!matchedItem) return 0;
-    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
-    return unit * Number(ord.qty);
-  };
-
-  const activeOrders = state.orders.filter(ord => ord.status !== '거래완료');
-  const completedOrders = state.orders.filter(ord => ord.status === '거래완료');
-
-  if (activeOrders.length === 0) {
-    activeTbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>';
-  } else {
-    activeTbody.innerHTML = activeOrders.map(ord => {
-      const isMyOrder = myOrderCodes.includes(ord.order_code);
-
-      let statusBadge = '<span class="badge badge-wait">심사대기</span>';
-      if (ord.status === '거래승인') statusBadge = '<span class="badge badge-approved">거래승인</span>';
-      if (ord.status === '거절') statusBadge = '<span class="badge badge-rejected">거절</span>';
-
-      const canManage = isStaffOrAdmin || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
-      let actionBtns = '<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>';
-
-      if (canManage) {
-        const safeId = escapeHTML(ord.order_code);
-        actionBtns =
-          '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
-          '<button class="btn btn-green btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거래승인\')">거래승인</button>' +
-          '<button class="btn btn-blue btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거래완료\')">거래완료</button>' +
-          '<button class="btn btn-red btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거절\')">거절</button>' +
-          '</div>';
-      }
-
-      const displayTotal = getOrderTotal(ord);
-      const shopBadgeClass = ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
-
-      return '<tr>' +
-        '<td><strong>' + escapeHTML(ord.order_code) + '</strong>' + (isMyOrder ? ' <span class="badge badge-approved" style="font-size:10px;">내 신청</span>' : '') + '</td>' +
-        '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
-        '<td>' + escapeHTML(ord.type) + '</td>' +
-        '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
-        '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
-        '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
-        '<td>' + formatHandlerDisplay(ord, isMyOrder, false) + '</td>' +
-        '<td>' + statusBadge + '</td>' +
-        '<td>' + actionBtns + '</td>' +
-        '</tr>';
-    }).join('');
-  }
-
-  if (completedTbody) {
-    if (completedOrders.length === 0) {
-      completedTbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>';
+  const workingCount = sortedManagers.filter(m => m.status === '근무중').length;
+  const openBadge = document.getElementById('storeOpenStatusBadge');
+  if (openBadge) {
+    if (workingCount > 0) {
+      openBadge.innerHTML = '🟢 현재 영업중 · 근무 직원 <strong>' + workingCount + '명</strong>';
+      openBadge.style.background = '#ecfdf5';
+      openBadge.style.color = '#059669';
+      openBadge.style.borderColor = '#a7f3d0';
     } else {
-      completedTbody.innerHTML = completedOrders.map(ord => {
-        const isMyOrder = myOrderCodes.includes(ord.order_code);
-        const displayTotal = getOrderTotal(ord);
-        const shopBadgeClass = ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
-
-        return '<tr>' +
-          '<td><strong>' + escapeHTML(ord.order_code) + '</strong>' + (isMyOrder ? ' <span class="badge badge-approved" style="font-size:10px;">내 신청</span>' : '') + '</td>' +
-          '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
-          '<td>' + escapeHTML(ord.type) + '</td>' +
-          '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
-          '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
-          '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
-          '<td>' + formatHandlerDisplay(ord, isMyOrder, true) + '</td>' +
-          '<td><span class="badge badge-done">거래완료</span></td>' +
-          '</tr>';
-      }).join('');
+      openBadge.innerHTML = '🟡 예약 접수중 · 담당자 부재 (신청 시 순차 연락)';
+      openBadge.style.background = '#fffbeb';
+      openBadge.style.color = '#b45309';
+      openBadge.style.borderColor = '#fde68a';
     }
   }
-}
 
-
-
-// 관리자 패널에서 가려진 직원 코드 5초간 임시 표시 후 자동 마스킹 복귀
-const revealTimers = {};
-function revealStaffCodeTemporarily(mgrId, realCode) {
-  const el = document.getElementById('staff-code-mask-' + mgrId);
-  if (!el) return;
-  el.textContent = realCode;
-  el.style.color = '#dc2626';
-  el.style.fontWeight = '800';
-
-  if (revealTimers[mgrId]) clearTimeout(revealTimers[mgrId]);
-  revealTimers[mgrId] = setTimeout(() => {
-    const target = document.getElementById('staff-code-mask-' + mgrId);
-    if (target) {
-      target.textContent = 'STF-●●●●-●●●●';
-      target.style.color = '#334155';
-      target.style.fontWeight = '600';
-    }
-  }, 5000);
-}
-
-function copyStaffCodeSilently(realCode, name) {
-  navigator.clipboard.writeText(realCode);
-  showToastAlert('보안 코드 복사 완료', '[' + escapeHTML(name) + '] 직원의 12자리 보안 코드가 클립보드에 안전하게 복사되었습니다. (화면 미노출)');
-}
-let activeStaffTab = 'stock';
-
-function switchStaffTerminalTab(tabName) {
-  activeStaffTab = tabName;
-  const stockContent = document.getElementById('staffStockTabContent');
-  const settlementContent = document.getElementById('staffSettlementTabContent');
-  const stockBtn = document.getElementById('staffTabStockBtn');
-  const settlementBtn = document.getElementById('staffTabSettlementBtn');
-
-  if (!stockContent || !settlementContent) return;
-
-  if (tabName === 'settlement') {
-    stockContent.classList.add('hidden');
-    settlementContent.classList.remove('hidden');
-    if (stockBtn) stockBtn.className = 'btn btn-gray btn-sm';
-    if (settlementBtn) settlementBtn.className = 'btn btn-dark btn-sm';
-    renderStaffPersonalSettlement();
-  } else {
-    settlementContent.classList.add('hidden');
-    stockContent.classList.remove('hidden');
-    if (stockBtn) stockBtn.className = 'btn btn-dark btn-sm';
-    if (settlementBtn) settlementBtn.className = 'btn btn-gray btn-sm';
-  }
-}
-
-function getCompanyDepositRate() {
-  const saved = localStorage.getItem('vb_company_deposit_rate');
-  const parsed = saved !== null ? parseFloat(saved) : 90;
-  return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 90;
-}
-
-function canEditCompanyDepositRate() {
-  if (state.adminCodeToken) return true;
-  const role = state.currentStaff?.role || '';
-  return role.includes('지배인') || role.includes('매니저');
-}
-
-async function handleCompanyDepositRateChange(val) {
-  if (!canEditCompanyDepositRate()) {
-    alert('회사 입금 비율은 총괄관리자, 총괄지배인, 매니저 직책만 변경할 수 있습니다.');
-    renderStaffPersonalSettlement();
+  if (sortedManagers.length === 0) {
+    widgetList.innerHTML = '<div style="text-align:center; color:#64748b; font-size:12px; padding:12px 0;">현재 등록된 공식 담당자가 없습니다.</div>';
     return;
   }
-  const num = Math.min(100, Math.max(0, parseFloat(val) || 0));
-  localStorage.setItem('vb_company_deposit_rate', String(num));
-  renderStaffPersonalSettlement();
-    const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
-  if (adminDepositInput) adminDepositInput.value = num;
-  renderAdminDepositSummary();
 
-  await db.from('store_settings').upsert({
-    key: 'company_deposit_rate',
-    value: String(num)
-  });
-}
-
-
-function renderStaffPersonalSettlement() {
-  if (!state.currentStaff) return;
-
-  const rate = getCompanyDepositRate();
-  const keepRate = Math.max(0, 100 - rate);
-  const canEdit = canEditCompanyDepositRate();
-
-  const rateInput = document.getElementById('staffCompanyDepositRateInput');
-  const hintEl = document.getElementById('staffDepositRateHint');
-  if (rateInput) {
-    rateInput.value = rate;
-    rateInput.disabled = !canEdit;
-    rateInput.style.background = canEdit ? '#ffffff' : '#f1f5f9';
-    rateInput.style.cursor = canEdit ? 'text' : 'not-allowed';
-  }
-  if (hintEl) {
-    hintEl.textContent = canEdit
-      ? '※ 총괄관리자/지배인/매니저 권한으로 회사 입금 비율을 직접 조정할 수 있습니다.'
-      : `※ 현재 설정된 회사 입금 비율(${rate}%)이 자동 적용됩니다. (비율 수정: 관리자/지배인/매니저 전용)`;
-  }
-
-  const getOrderTotal = (ord) => {
-    if (Number(ord.total_price) > 0) return Number(ord.total_price);
-    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
-    if (!matchedItem) return 0;
-    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
-    return unit * Number(ord.qty);
-  };
-
-  // 로그인한 담당자 본인이 '거래완료' 처리한 '구매 신청(매장 판매)' 건만 필터링
-  const staffName = state.currentStaff.name.trim();
-  const myCompletedSales = state.orders.filter(ord =>
-    ord.status === '거래완료' &&
-    ord.type === '구매 신청' &&
-    ord.handler_name &&
-    ord.handler_name.includes(staffName)
-  );
-
-  let totalSales = 0;
-  let totalDeposit = 0;
-
-  const rowsHtml = myCompletedSales.map(ord => {
-    const amount = getOrderTotal(ord);
-    const deposit = Math.floor(amount * (rate / 100));
-    totalSales += amount;
-    totalDeposit += deposit;
-
-    return '<tr>' +
-      '<td><strong>' + escapeHTML(ord.order_code) + '</strong></td>' +
-      '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
-      '<td>' + escapeHTML(ord.buyer) + '</td>' +
-      '<td><strong>' + amount.toLocaleString() + '원</strong></td>' +
-      '<td style="color:#1d4ed8; font-weight:700;">' + deposit.toLocaleString() + '원</td>' +
-      '<td><span class="badge badge-done">거래완료</span></td>' +
-      '</tr>';
+  widgetList.innerHTML = sortedManagers.map(m => {
+    const isWorking = m.status === '근무중';
+    const badgeColor = isWorking
+      ? 'background:#dcfce7; color:#166534;'
+      : 'background:#f1f5f9; color:#64748b;';
+    const dot = isWorking ? '🟢' : '⚪';
+    const cleanPhone = String(m.phone || '').replace(/'/g, '');
+    const cleanName = String(m.name || '').replace(/'/g, '');
+    return '<div class="manager-widget-item" style="' + (isWorking ? 'border-color:#86efac; background:#f0fdf4;' : '') + '">' +
+      '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
+        '<strong style="font-size:13px; color:#0f172a;">' + escapeHTML(m.name) + '</strong>' +
+        '<span class="badge" style="font-size:11px; padding:2px 7px; ' + badgeColor + '">' + dot + ' ' + escapeHTML(m.status) + '</span>' +
+      '</div>' +
+      '<div style="font-size:11px; color:#b48a3e; font-weight:700; margin-bottom:3px;">' + escapeHTML(m.role) + '</div>' +
+      '<div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">' +
+        '<span style="font-size:12px; color:#334155; font-weight:600;">📞 ' + escapeHTML(m.phone) + '</span>' +
+        '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 7px; font-size:11px;" onclick="copyManagerPhone(\'' + cleanPhone + '\', \'' + cleanName + '\')">복사</button>' +
+      '</div>' +
+    '</div>';
   }).join('');
-
-  const totalKeep = totalSales - totalDeposit;
-
-  const totalSalesEl = document.getElementById('staffMyTotalSales');
-  const countEl = document.getElementById('staffMySalesCount');
-  const depLabelEl = document.getElementById('staffCompanyDepositLabel');
-  const depAmtEl = document.getElementById('staffCompanyDepositAmount');
-  const keepLabelEl = document.getElementById('staffMyKeepLabel');
-  const keepAmtEl = document.getElementById('staffMyKeepAmount');
-  const tbody = document.getElementById('staffMyCompletedSalesBody');
-
-  if (totalSalesEl) totalSalesEl.textContent = `${totalSales.toLocaleString()}원`;
-  if (countEl) countEl.textContent = `완료 ${myCompletedSales.length}건`;
-  if (depLabelEl) depLabelEl.textContent = `회사 계좌 입금액 (${rate}%)`;
-  if (depAmtEl) depAmtEl.textContent = `${totalDeposit.toLocaleString()}원`;
-  if (keepLabelEl) keepLabelEl.textContent = `본인 수령분 (${keepRate}%)`;
-  if (keepAmtEl) keepAmtEl.textContent = `${totalKeep.toLocaleString()}원`;
-
-  if (tbody) {
-    tbody.innerHTML = myCompletedSales.length > 0
-      ? rowsHtml
-      : '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:18px;">본인이 완료 처리한 판매 거래 내역이 아직 없습니다.</td></tr>';
-  }
 }
-
-function copyStaffDepositReport() {
-  if (!state.currentStaff) return;
-  const rate = getCompanyDepositRate();
-  const totalSales = document.getElementById('staffMyTotalSales')?.textContent || '0원';
-  const countText = document.getElementById('staffMySalesCount')?.textContent || '완료 0건';
-  const depositAmt = document.getElementById('staffCompanyDepositAmount')?.textContent || '0원';
-  const keepAmt = document.getElementById('staffMyKeepAmount')?.textContent || '0원';
-  const dateStr = new Date().toLocaleDateString('ko-KR');
-
-  const text = [
-    `💼 **[반타블랙 스토어] 개인 판매 정산 및 회사 입금 보고 (${dateStr})**`,
-    `• 담당자: [${state.currentStaff.role}] ${state.currentStaff.name}`,
-    `• 내 판매 완료 총액: ${totalSales} (${countText})`,
-    `• 회사 계좌 입금액 (${rate}%): **${depositAmt}**`,
-    `• 본인 수수료 보유분 (${100 - rate}%): ${keepAmt}`
-  ].join('\n');
-
-  navigator.clipboard.writeText(text).then(() => {
-    showToastAlert('입금 정산 내역 복사 완료', '디스코드 정산 채널에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.');
+function copyManagerPhone(phone, name) {
+  if (!phone) return;
+  navigator.clipboard.writeText(phone).then(() => {
+    showToastAlert('연락처 복사 완료', '<strong>' + escapeHTML(name) + '</strong> 담당자 연락처 (' + escapeHTML(phone) + ')가 복사되었습니다.');
+  }).catch(() => {
+    alert(name + ' 담당자 연락처: ' + phone);
   });
 }
 
 function renderStaffWorkPanel() {
   const panel = document.getElementById('staffWorkPanel');
-  const navBtn = document.getElementById('staffNavBtn');
   if (!panel) return;
-
   if (!state.currentStaff) {
     panel.classList.add('hidden');
-    if (navBtn) {
-      navBtn.classList.remove('admin-active');
-      navBtn.textContent = '직원 로그인';
-    }
     return;
   }
 
-  const latest = state.managers.find(m => Number(m.id) === Number(state.currentStaff.id)) || state.currentStaff;
-  state.currentStaff = latest;
-  const working = latest.is_working !== false;
+  const me = state.managers.find(m => m.id === state.currentStaff.id) || state.currentStaff;
+  const currentStatus = me.status || '근무중';
+  const isWorking = currentStatus === '근무중';
 
-  panel.classList.remove('hidden');
-  if (navBtn) {
-    navBtn.classList.add('admin-active');
-    navBtn.textContent = `근무중: ${latest.name}`;
-  }
+  document.getElementById('staffPanelInfo').innerHTML =
+    '담당자: <strong>' + escapeHTML(me.name) + '</strong> (' + escapeHTML(me.role) + ') · 연락처: ' + escapeHTML(me.phone || '-');
 
-  document.getElementById('staffPanelInfo').textContent = `[${latest.role}] ${latest.name} 님`;
-  document.getElementById('staffPanelStatusBadge').innerHTML = working
-    ? `<span class="badge badge-approved">현재 출근 (근무 가능)</span>`
-    : `<span class="badge badge-rejected">현재 퇴근 상태</span>`;
+  const statusBadge = document.getElementById('staffPanelStatusBadge');
+  statusBadge.className = 'badge ' + (isWorking ? 'badge-approved' : 'badge-rejected');
+  statusBadge.textContent = isWorking ? '🟢 근무중 (거래 대응 가능)' : '🔴 퇴근 / 부재중';
 
   const toggleBtn = document.getElementById('staffToggleWorkBtn');
-  if (toggleBtn) {
-    toggleBtn.textContent = working ? '퇴근하기' : '출근하기';
-    toggleBtn.className = working ? 'btn btn-gray btn-sm' : 'btn btn-green btn-sm';
-  }
+  toggleBtn.textContent = isWorking ? '퇴근(부재중)으로 전환' : '출근(근무중)으로 전환';
+  toggleBtn.className = 'btn btn-sm ' + (isWorking ? 'btn-red' : 'btn-green');
 
-  // 직원 단말기 내 재고 수량 수정 테이블 렌더링
-  const stockTbody = document.getElementById('staffItemStockTableBody');
-  if (stockTbody) {
-    stockTbody.innerHTML = state.items.map(item =>
-      '<tr>' +
-      '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
-      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
-      '<td style="color:#64748b; font-size:13px;">' + escapeHTML(item.description) + '</td>' +
-      '<td><input type="number" class="inline-input" min="0" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /> 개</td>' +
-      '</tr>'
-    ).join('');
-  }
-
-  // 현재 선택된 탭 유지 및 개인 정산 데이터 갱신
-  switchStaffTerminalTab(activeStaffTab);
-}
-
-
-async function toggleOwnStaffStatus() {
-  if (!state.currentStaff || !state.staffCodeToken) return;
-  const deviceToken = getOrCreateDeviceToken();
-
-  const { data: newStatus, error } = await db.rpc('staff_toggle_own_status', {
-    p_staff_code: state.staffCodeToken,
-    p_device_token: deviceToken
-  });
-
-  if (error) {
-    alert('근무 상태 변경 실패: ' + error.message);
-    return;
-  }
-
-  await fetchSurfaceData();
-  showReceipt(
-    newStatus ? '출근 처리 완료' : '퇴근 처리 완료',
-    `<strong>${escapeHTML(state.currentStaff.name)}</strong>님의 상태가 <strong>${newStatus ? '출근(근무 가능)' : '퇴근'}</strong>으로 변경되었습니다.`
-  );
-}
-function renderAdminDepositSummary() {
-  const filterSelect = document.getElementById('adminDepositStaffFilter');
-  const rate = getCompanyDepositRate();
-  const keepRate = Math.max(0, 100 - rate);
-
-  if (filterSelect) {
-    const prevVal = filterSelect.value || 'ALL';
-    const optionsHtml = ['<option value="ALL">전체 담당자 합산</option>']
-      .concat(state.managers.map(m => `<option value="${escapeHTML(m.name)}">[${escapeHTML(m.role)}] ${escapeHTML(m.name)}</option>`))
-      .join('');
-    filterSelect.innerHTML = optionsHtml;
-    filterSelect.value = [...filterSelect.options].some(o => o.value === prevVal) ? prevVal : 'ALL';
-  }
-
-  const selectedStaff = filterSelect ? filterSelect.value : 'ALL';
-  const getOrderTotal = (ord) => {
-    if (Number(ord.total_price) > 0) return Number(ord.total_price);
-    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
-    if (!matchedItem) return 0;
-    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
-    return unit * Number(ord.qty);
-  };
-
-  const targetOrders = state.orders.filter(ord => {
-    if (ord.status !== '거래완료' || ord.type !== '구매 신청') return false;
-    if (selectedStaff === 'ALL') return true;
-    return ord.handler_name && ord.handler_name.includes(selectedStaff);
-  });
-
-  let totalSales = 0;
-  let totalDeposit = 0;
-  targetOrders.forEach(ord => {
-    const amt = getOrderTotal(ord);
-    totalSales += amt;
-    totalDeposit += Math.floor(amt * (rate / 100));
-  });
-  const totalKeep = totalSales - totalDeposit;
-
-  const salesEl = document.getElementById('adminDepTotalSales');
-  const countEl = document.getElementById('adminDepSalesCount');
-  const depLabelEl = document.getElementById('adminDepCompanyLabel');
-  const depAmtEl = document.getElementById('adminDepCompanyAmount');
-  const keepLabelEl = document.getElementById('adminDepKeepLabel');
-  const keepAmtEl = document.getElementById('adminDepKeepAmount');
-
-  if (salesEl) salesEl.textContent = `${totalSales.toLocaleString()}원`;
-  if (countEl) countEl.textContent = `완료 ${targetOrders.length}건`;
-  if (depLabelEl) depLabelEl.textContent = `회사 계좌 입금액 (${rate}%)`;
-  if (depAmtEl) depAmtEl.textContent = `${totalDeposit.toLocaleString()}원`;
-  if (keepLabelEl) keepLabelEl.textContent = `직원 수수료 보유분 (${keepRate}%)`;
-  if (keepAmtEl) keepAmtEl.textContent = `${totalKeep.toLocaleString()}원`;
-}
-
-function copyAdminDepositReport() {
-  const filterSelect = document.getElementById('adminDepositStaffFilter');
-  const targetLabel = filterSelect && filterSelect.selectedIndex >= 0
-    ? filterSelect.options[filterSelect.selectedIndex].text
-    : '전체 담당자 합산';
-  const rate = getCompanyDepositRate();
-  const totalSales = document.getElementById('adminDepTotalSales')?.textContent || '0원';
-  const countText = document.getElementById('adminDepSalesCount')?.textContent || '완료 0건';
-  const depositAmt = document.getElementById('adminDepCompanyAmount')?.textContent || '0원';
-  const keepAmt = document.getElementById('adminDepKeepAmount')?.textContent || '0원';
-  const dateStr = new Date().toLocaleDateString('ko-KR');
-
-  const text = [
-    `🏦 **[반타블랙 스토어] 회사 계좌 입금 정산 보고 (${dateStr})**`,
-    `• 정산 대상: ${targetLabel}`,
-    `• 판매 완료 총액: ${totalSales} (${countText})`,
-    `• 회사 계좌 입금액 (${rate}%): **${depositAmt}**`,
-    `• 직원 수수료 보유분 (${100 - rate}%): ${keepAmt}`
-  ].join('\n');
-
-  navigator.clipboard.writeText(text).then(() => {
-    showToastAlert('입금 정산 보고 복사 완료', '디스코드 채널에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.');
-  });
-}
-
-function renderAdminPanel() {
-  const section = document.getElementById('adminSection');
-  const navBtn = document.getElementById('adminNavBtn');
-
-  const isMasterAdmin = Boolean(state.adminCodeToken);
-  const isGeneralManager = Boolean(
-    state.currentStaff && state.currentStaff.role && state.currentStaff.role.includes('지배인')
-  );
-
-  if (!isMasterAdmin && !isGeneralManager) {
-    section.classList.add('hidden');
-    navBtn.classList.remove('admin-active');
-    navBtn.textContent = '관리자 설정';
-    return;
-  }
-
-  section.classList.remove('hidden');
-
-  if (isMasterAdmin) {
-    navBtn.classList.add('admin-active');
-    navBtn.textContent = '관리자 인증됨';
-  } else {
-    navBtn.classList.remove('admin-active');
-    navBtn.textContent = '관리자 설정';
-  }
-
-  const itemTbody = document.getElementById('adminItemTableBody');
-  const mgrTbody = document.getElementById('adminManagerTableBody');
-  const itemCard = itemTbody ? itemTbody.closest('.card') || itemTbody.parentElement?.parentElement : null;
-  const mgrCard = mgrTbody ? mgrTbody.closest('.card') || mgrTbody.parentElement?.parentElement : null;
-
-  if (itemCard && itemCard !== section) {
-    itemCard.classList.toggle('hidden', !isMasterAdmin);
-  }
-  if (mgrCard && mgrCard !== section) {
-    mgrCard.classList.toggle('hidden', !isMasterAdmin);
-  }
-
-  renderAdminSettlementStats();
-  const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
-  if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
-  renderAdminDepositSummary();
-
-  if (!isMasterAdmin) return;
-
-  itemTbody.innerHTML = state.items.map(item => {
-    const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
-    return '<tr>' +
-      '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
-      '<td>' + escapeHTML(item.floor) + '</td>' +
-      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
-      '<td>' + escapeHTML(item.description) + '</td>' +
-      '<td><input type="number" class="inline-input" value="' + Number(item.buy_price) + '" onchange="editItemField(' + Number(item.id) + ', \'buy_price\', this.value)" /></td>' +
-      '<td><input type="number" class="inline-input" value="' + Number(item.sell_price) + '" onchange="editItemField(' + Number(item.id) + ', \'sell_price\', this.value)" /></td>' +
-      '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /></td>' +
-      '<td><button class="btn btn-red btn-sm" onclick="deleteItem(' + Number(item.id) + ')">삭제</button></td>' +
+  const tbody = document.getElementById('staffItemStockTableBody');
+  if (tbody) {
+    tbody.innerHTML = state.items.map(item => {
+      return '<tr>' +
+        '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
+        '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+        '<td style="color:#64748b; font-size:13px;">' + escapeHTML(item.description || '') + '</td>' +
+        '<td><input type="number" class="inline-input" min="0" value="' + Number(item.stock) + '" onchange="updateStaffItemStock(' + item.id + ', this.value)" /> 개</td>' +
       '</tr>';
-  }).join('');
-
-  if (mgrTbody) {
-    const list = state.adminManagers.length > 0 ? state.adminManagers : state.managers;
-    if (list.length === 0) {
-      mgrTbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:20px;">임명된 직영 담당자가 없습니다. 우측 상단 \'+ 신규 담당자 임명\' 버튼을 눌러 등록하세요.</td></tr>';
-    } else {
-      mgrTbody.innerHTML = list.map(mgr => {
-        const regDate = mgr.created_at
-          ? new Date(mgr.created_at).toLocaleDateString('ko-KR')
-          : '-';
-        const working = mgr.is_working !== false;
-        const toggleBtn = working
-          ? '<button class="btn btn-gray btn-sm" onclick="toggleManagerStatus(' + Number(mgr.id) + ')">퇴근 처리</button>'
-          : '<button class="btn btn-green btn-sm" onclick="toggleManagerStatus(' + Number(mgr.id) + ')">출근 처리</button>';
-
-        const safeCode = escapeHTML(mgr.staff_code || '');
-        const safeName = escapeHTML(mgr.name);
-        const deviceBadge = mgr.is_device_bound
-          ? '<span class="badge badge-approved" style="font-size:11px;">🔒 기기 등록됨</span>'
-          : '<span class="badge badge-wait" style="font-size:11px;">미등록(대기)</span>';
-
-        const securityCol = safeCode
-          ? '<div style="display:flex; flex-direction:column; gap:5px;">' +
-            '<div style="display:flex; align-items:center; gap:5px;">' +
-            '<span id="staff-code-mask-' + Number(mgr.id) + '" style="font-family:monospace; font-size:13px; font-weight:600; color:#334155;">STF-●●●●-●●●●</span>' +
-            '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px;" onclick="revealStaffCodeTemporarily(' + Number(mgr.id) + ', \'' + safeCode + '\')">👁️ 보기</button>' +
-            '<button type="button" class="btn btn-dark btn-sm" style="padding:2px 6px; font-size:11px;" onclick="copyStaffCodeSilently(\'' + safeCode + '\', \'' + safeName + '\')">복사</button>' +
-            '</div>' +
-            '<div>' + deviceBadge + '</div>' +
-            '</div>'
-          : '<span style="color:#94a3b8; font-size:12px;">코드 미발급</span>';
-
-        const statusTag = working
-          ? '<span class="badge badge-approved">근무중</span>'
-          : '<span class="badge badge-rejected">퇴근</span>';
-
-        return '<tr>' +
-          '<td style="font-size:13px; color:#64748b;">' + escapeHTML(regDate) + '</td>' +
-          '<td>' + buildManagerRoleDropdown(mgr) + '</td>' +
-          '<td><strong>' + safeName + '</strong> ' + statusTag + '</td>' +
-          '<td>' + escapeHTML(mgr.contact) + '</td>' +
-          '<td>' + securityCol + '</td>' +
-          '<td>' +
-          '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
-          toggleBtn +
-          '<button class="btn btn-blue btn-sm" onclick="resetStaffDevice(' + Number(mgr.id) + ', \'' + safeName + '\', false)">기기초기화</button>' +
-          '<button class="btn btn-gold btn-sm" onclick="resetStaffDevice(' + Number(mgr.id) + ', \'' + safeName + '\', true)">코드재발급</button>' +
-          '<button class="btn btn-red btn-sm" onclick="removeManager(' + Number(mgr.id) + ', \'' + safeName + '\')">해임</button>' +
-          '</div>' +
-          '</td>' +
-          '</tr>';
-      }).join('');
-    }
+    }).join('');
   }
+
+  renderStaffDepositSettlement();
 }
 
+function renderPublicItems() {
+  const floorGuideSection = document.getElementById('floorGuideSection');
+  const itemListCard = document.getElementById('itemListCard');
+  const noticeBoardSection = document.getElementById('noticeBoardSection');
+  const titleEl = document.getElementById('itemSectionTitle');
 
-async function resetStaffDevice(mgrId, name, regenerateCode) {
-  const msg = regenerateCode
-    ? '[' + name + '] 직원의 보안 코드를 새로 재발급하고 기존 기기 등록을 해제하시겠습니까?\n(기존 코드는 즉시 폐기됩니다.)'
-    : '[' + name + '] 직원의 등록된 기기 잠금을 초기화하시겠습니까?\n(새 PC에서 다시 로그인할 수 있게 됩니다.)';
+  const count1F = state.items.filter(i => i.floor === '1F 원자재관').length;
+  const count2F = state.items.filter(i => i.floor === '2F 정밀부품관').length;
+  const count3F = state.items.filter(i => i.floor === '3F 명품관').length;
+  const el1 = document.getElementById('count-1F');
+  const el2 = document.getElementById('count-2F');
+  const el3 = document.getElementById('count-3F');
+  if (el1) el1.textContent = '취급 품목 ' + count1F + '종';
+  if (el2) el2.textContent = '취급 품목 ' + count2F + '종';
+  if (el3) el3.textContent = '취급 품목 ' + count3F + '종';
 
-  if (!confirm(msg)) return;
-
-  const { error } = await db.rpc('admin_reset_staff_security', {
-    p_admin_code: state.adminCodeToken,
-    p_manager_id: mgrId,
-    p_regenerate_code: regenerateCode
+  document.querySelectorAll('.floor-guide-card').forEach(card => {
+    card.classList.toggle('active', card.dataset.floor === state.currentFloor);
   });
 
-  if (error) {
-    alert('처리 실패: ' + error.message);
+  if (state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT') {
+    if (floorGuideSection) floorGuideSection.classList.add('hidden');
+    if (itemListCard) itemListCard.classList.add('hidden');
+    if (noticeBoardSection) {
+      noticeBoardSection.classList.remove('hidden');
+      const isRecruit = state.currentFloor === 'RECRUIT';
+      document.getElementById('noticeBoardTitle').textContent = isRecruit ? '🤝 반타블랙 스토어 모집공고' : '📢 반타블랙 공지사항';
+      document.getElementById('noticeBoardSub').textContent = isRecruit
+        ? '반타블랙 백화점과 함께할 직영 담당자 및 파트너 모집 안내입니다.'
+        : '스토어 주요 안내 및 시세·운영 공지를 확인하세요.';
+      const writeBtn = document.getElementById('openWriteNoticeBtn');
+      if (writeBtn) {
+        writeBtn.classList.toggle('hidden', !canWriteStoreNotice());
+      }
+      loadStoreNotices();
+    }
     return;
   }
 
-  await fetchSurfaceData();
-  if (regenerateCode) {
-    showReceipt('보안 코드 재발급 완료', '대상: <strong>' + escapeHTML(name) + '</strong><br>새 고정 코드가 발급되었으며 기존 기기 인증이 초기화되었습니다.');
-  } else {
-    showReceipt('기기 등록 초기화 완료', '대상: <strong>' + escapeHTML(name) + '</strong><br>이제 직원이 새 기기에서 기존 고정 코드로 로그인할 수 있습니다.');
-  }
-}
+  if (noticeBoardSection) noticeBoardSection.classList.add('hidden');
+  if (floorGuideSection) floorGuideSection.classList.remove('hidden');
 
-function renderPublicManagers() {
-  const container = document.getElementById('publicManagerWidgetList');
-  const statusBadge = document.getElementById('storeOpenStatusBadge');
-
-  // 근무 가능(출근) 상태인 담당자만 필터링
-  const workingManagers = state.managers.filter((mgr) => mgr.is_working !== false);
-
-  // 상단 배너 실시간 영업 상태 뱃지 갱신
-  if (statusBadge) {
-    if (workingManagers.length > 0) {
-      statusBadge.innerHTML = `<span style="background:#10b981;"></span> 🟢 현재 영업중 (근무 ${workingManagers.length}명)`;
-      statusBadge.style.background = '#ecfdf5';
-      statusBadge.style.color = '#065f46';
-      statusBadge.style.borderColor = '#a7f3d0';
-    } else {
-      statusBadge.innerHTML = `<span style="background:#ef4444;"></span> 🔴 현재 부재중 (예약 신청 가능)`;
-      statusBadge.style.background = '#fef2f2';
-      statusBadge.style.color = '#991b1b';
-      statusBadge.style.borderColor = '#fecaca';
-    }
-  }
-
-  if (!container) return;
-
-  // 근무 중인 직원이 없으면 퇴근 직원 목록/연락처를 숨기고 안내 문구만 표시
-  if (workingManagers.length === 0) {
-    container.innerHTML =
-      '<div style="text-align:center; color:#64748b; font-size:12px; padding:14px 8px; line-height:1.5; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1;">' +
-      '현재 근무 중인 담당자가 없습니다.<br>거래 예약을 남겨주시면<br>출근 후 순차 연락드립니다.' +
-      '</div>';
-    return;
-  }
-
-  // 근무 가능 직원의 이름과 연락처만 표시
-  container.innerHTML = workingManagers.map((mgr) => {
-    const safeName = escapeHTML(mgr.name);
-    const safeContact = escapeHTML(mgr.contact || '연락처 미등록');
-
-    return '<div class="manager-widget-item" onclick="copyManagerPhone(\'' + safeContact + '\', \'' + safeName + '\')" title="클릭 시 연락처 복사" style="cursor:pointer; border-left: 3px solid #16a34a;">' +
-      '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
-      '<strong style="font-size:13px; color:#0f172a;">' + safeName + '</strong>' +
-      '<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>' +
-      '</div>' +
-      '<div style="font-size:11px; color:#64748b; font-weight:700; margin-bottom:2px;">' + escapeHTML(mgr.role) + '</div>' +
-      '<div style="font-size:12px; color:#475569; font-family:monospace; display:flex; justify-content:space-between; align-items:center;">' +
-      '<span>📞 ' + safeContact + '</span>' +
-      '<span style="font-size:10px; color:#6366f1; font-family:sans-serif; font-weight:600;">클릭 복사</span>' +
-      '</div>' +
-      '</div>';
-  }).join('');
-}
-
-
-function copyManagerPhone(contact, name) {
-  if (!contact || contact === '연락처 미등록') return;
-  navigator.clipboard.writeText(contact).then(() => {
-    showToastAlert(`📞 ${name} 님의 연락처(${contact})가 복사되었습니다!`);
-  });
-}
-
-function scrollToOrderForm() {
   if (state.currentFloor === 'ALL') {
-    state.currentFloor = '1F 원자재관';
-    document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.floor === '1F 원자재관');
-    });
-    renderPublicItems();
-  }
-  const targetEl = document.getElementById('itemListCard');
-  if (targetEl) {
-    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-}
-
-
-
-async function addManager() {
-  const name = prompt('임명할 담당자 성함 (닉네임 / 고유번호):');
-  if (!name || !name.trim()) return;
-  const role = prompt('직책 또는 담당 구역 (예: 총괄지배인, 1F 원자재 담당, 3F 명품관 매니저):', '스토어 직영 매니저');
-  if (!role || !role.trim()) return;
-  const contact = prompt('연락처 (디스코드 ID 또는 인게임 번호):');
-  if (!contact || !contact.trim()) return;
-
-  const { error } = await db.rpc('admin_add_manager', {
-    p_admin_code: state.adminCodeToken,
-    p_name: name.trim(),
-    p_role: role.trim(),
-    p_contact: contact.trim()
-  });
-  if (error) throw error;
-  await fetchSurfaceData();
-  showReceipt('신규 담당자 임명 및 보안 코드 발급 완료', '직책: <strong>' + escapeHTML(role) + '</strong><br>성함: <strong>' + escapeHTML(name) + '</strong><br>안내: 담당자 목록의 <strong>[복사]</strong> 버튼을 눌러 개인 전용 코드를 전달해 주세요.');
-}
-
-async function removeManager(id, name) {
-  if (!confirm('[' + name + '] 담당자를 정말 해임하시겠습니까?\n(해임 즉시 해당 직원의 로그인 권한이 영구 폐기됩니다.)')) return;
-  const { error } = await db.rpc('admin_delete_manager', {
-    p_admin_code: state.adminCodeToken,
-    p_id: id
-  });
-  if (error) throw error;
-  await fetchSurfaceData();
-}
-
-async function toggleManagerStatus(id) {
-  const { error } = await db.rpc('admin_toggle_manager_status', {
-    p_admin_code: state.adminCodeToken,
-    p_id: id
-  });
-  if (error) {
-    alert('상태 변경 실패: ' + error.message);
+    if (itemListCard) itemListCard.classList.add('hidden');
     return;
   }
-  await fetchSurfaceData();
+
+  if (itemListCard) itemListCard.classList.remove('hidden');
+
+  const searchKeyword = (document.getElementById('itemSearchInput')?.value || '').trim().toLowerCase();
+  let filtered = [];
+
+  if (state.currentFloor === 'SEARCH') {
+    if (titleEl) titleEl.textContent = '🔍 전체 층 통합 검색 결과: "' + (document.getElementById('itemSearchInput')?.value || '').trim() + '"';
+    filtered = state.items.filter(i => {
+      const nameMatch = (i.name || '').toLowerCase().includes(searchKeyword);
+      const descMatch = (i.description || '').toLowerCase().includes(searchKeyword);
+      const shopMatch = (i.shop || '').toLowerCase().includes(searchKeyword);
+      return nameMatch || descMatch || shopMatch;
+    });
+  } else {
+    if (titleEl) titleEl.textContent = '🏛️ ' + state.currentFloor + ' 취급 품목 및 오늘의 시세';
+    filtered = state.items.filter(i => {
+      const floorMatch = i.floor === state.currentFloor;
+      if (!searchKeyword) return floorMatch;
+      const nameMatch = (i.name || '').toLowerCase().includes(searchKeyword);
+      const descMatch = (i.description || '').toLowerCase().includes(searchKeyword);
+      return floorMatch && (nameMatch || descMatch);
+    });
+  }
+
+  const tbody = document.getElementById('publicItemTableBody');
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:32px;">해당 조건에 맞는 취급 품목이 없습니다.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(item => {
+    const shopBadge = item.shop === '스토어 직영'
+      ? '<span class="badge badge-direct">스토어 직영</span>'
+      : '<span class="badge badge-shop">' + escapeHTML(item.shop) + '</span>';
+    const isSoldOut = Number(item.stock) <= 0;
+    const stockText = isSoldOut
+      ? '<span style="color:#dc2626; font-weight:700;">매진 (매입만 가능)</span>'
+      : '<span style="color:#16a34a; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>';
+
+    return '<tr>' +
+      '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
+      '<td>' + shopBadge + '</td>' +
+      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+      '<td style="color:#64748b; font-size:13px;">' + escapeHTML(item.description || '') + '</td>' +
+      '<td style="color:#2563eb; font-weight:700;">' + Number(item.buy_price).toLocaleString() + '원</td>' +
+      '<td style="color:#059669; font-weight:700;">' + Number(item.sell_price).toLocaleString() + '원</td>' +
+      '<td>' + stockText + '</td>' +
+      '<td>' +
+        '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-gold btn-sm" onclick="addToCart(' + item.id + ')">🛒 담기</button>' +
+          '<button type="button" class="btn btn-dark btn-sm" onclick="openOrderModal(' + item.id + ')">예약</button>' +
+        '</div>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
 }
 
 // =========================================================
-// 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE / RPC)
+// 6-1. 장바구니 일괄 예약 기능
+// =========================================================
+function saveCartStorage() {
+  try {
+    localStorage.setItem('vb_store_cart_v1', JSON.stringify(state.cart));
+  } catch (e) {}
+  updateCartBadge();
+}
+
+function updateCartBadge() {
+  const badge = document.getElementById('cartBadgeCount');
+  if (badge) {
+    badge.textContent = String(state.cart.length);
+  }
+}
+
+function addToCart(itemId) {
+  const item = state.items.find(i => i.id === itemId);
+  if (!item) return;
+
+  const defaultType = Number(item.stock) > 0 ? '구매 신청' : '판매 신청';
+  const existing = state.cart.find(c => c.itemId === itemId && c.type === defaultType);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    state.cart.push({
+      itemId: item.id,
+      type: defaultType,
+      qty: 1
+    });
+  }
+  saveCartStorage();
+  showToastAlert(
+    '장바구니 담기 완료',
+    '<strong>' + escapeHTML(item.name) + '</strong> 품목이 장바구니에 추가되었습니다. (현재 ' + state.cart.length + '종)'
+  );
+}
+
+function openCartModal() {
+  renderCartModal();
+  document.getElementById('cartModal').classList.add('show');
+}
+
+function clearCartItems() {
+  if (state.cart.length === 0) return;
+  if (!confirm('장바구니에 담긴 품목을 모두 비우시겠습니까?')) return;
+  state.cart = [];
+  saveCartStorage();
+  renderCartModal();
+}
+
+function removeCartItem(index) {
+  state.cart.splice(index, 1);
+  saveCartStorage();
+  renderCartModal();
+}
+
+function changeCartItemType(index, newType) {
+  if (!state.cart[index]) return;
+  state.cart[index].type = newType;
+  saveCartStorage();
+  renderCartModal();
+}
+
+function changeCartItemQty(index, newQty) {
+  if (!state.cart[index]) return;
+  const parsed = Math.max(1, parseInt(newQty, 10) || 1);
+  state.cart[index].qty = parsed;
+  saveCartStorage();
+  renderCartModal();
+}
+
+function renderCartModal() {
+  const listEl = document.getElementById('cartItemsList');
+  const buyTotalEl = document.getElementById('cartBuyTotal');
+  const sellTotalEl = document.getElementById('cartSellTotal');
+  const countTextEl = document.getElementById('cartTotalCountText');
+  if (!listEl) return;
+
+  if (state.cart.length === 0) {
+    listEl.innerHTML = '<div style="text-align:center; color:#64748b; padding:24px 0;">장바구니에 담긴 품목이 없습니다.<br><span style="font-size:12px;">시세표에서 [🛒 담기] 버튼을 눌러 여러 품목을 추가해 보세요.</span></div>';
+    if (buyTotalEl) buyTotalEl.textContent = '0원';
+    if (sellTotalEl) sellTotalEl.textContent = '0원';
+    if (countTextEl) countTextEl.textContent = '0종 (총 0개)';
+    return;
+  }
+
+  let buySum = 0;
+  let sellSum = 0;
+  let totalQty = 0;
+
+  listEl.innerHTML = state.cart.map((entry, idx) => {
+    const item = state.items.find(i => i.id === entry.itemId);
+    if (!item) return '';
+    const isBuy = entry.type === '구매 신청';
+    const unitPrice = isBuy ? Number(item.sell_price) : Number(item.buy_price);
+    const subTotal = unitPrice * entry.qty;
+
+    if (isBuy) buySum += subTotal;
+    else sellSum += subTotal;
+    totalQty += entry.qty;
+    return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:8px;">' +
+      '<div style="flex:1; min-width:140px;">' +
+        '<div style="font-weight:800; font-size:13.5px; color:#0f172a;">' + escapeHTML(item.name) + '</div>' +
+        '<div style="font-size:11.5px; color:#64748b;">[' + escapeHTML(item.shop) + '] 단가 ' + unitPrice.toLocaleString() + '원</div>' +
+      '</div>' +
+      '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+        '<select style="padding:4px 6px; font-size:12px;" onchange="changeCartItemType(' + idx + ', this.value)">' +
+          '<option value="구매 신청"' + (isBuy ? ' selected' : '') + '>🛒 구매</option>' +
+          '<option value="판매 신청"' + (!isBuy ? ' selected' : '') + '>📦 판매</option>' +
+        '</select>' +
+        '<input type="number" min="1" value="' + entry.qty + '" style="width:62px; padding:4px 6px; font-size:12px; text-align:right;" onchange="changeCartItemQty(' + idx + ', this.value)" />개' +
+        '<strong style="font-size:13px; color:#0f172a; min-width:75px; text-align:right;">' + subTotal.toLocaleString() + '원</strong>' +
+        '<button type="button" class="btn btn-red btn-sm" style="padding:4px 8px;" onclick="removeCartItem(' + idx + ')">✕</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  if (buyTotalEl) buyTotalEl.textContent = buySum.toLocaleString() + '원';
+  if (sellTotalEl) sellTotalEl.textContent = sellSum.toLocaleString() + '원';
+  if (countTextEl) countTextEl.textContent = state.cart.length + '종 (총 ' + totalQty.toLocaleString() + '개)';
+}
+
+async function confirmCartSubmit() {
+  if (state.cart.length === 0) {
+    alert('장바구니에 담긴 품목이 없습니다.');
+    return;
+  }
+  const name = document.getElementById('cartBuyerName').value.trim();
+  const contact = document.getElementById('cartBuyerContact').value.trim();
+  if (!name || !contact) {
+    alert('신청자 닉네임과 연락처를 모두 입력해 주세요.');
+    return;
+  }
+
+  const rowsToInsert = [];
+  const summaryLines = [];
+
+  for (const entry of state.cart) {
+    const item = state.items.find(i => i.id === entry.itemId);
+    if (!item) continue;
+    if (entry.type === '구매 신청' && entry.qty > Number(item.stock)) {
+      alert('[' + item.name + '] 품목의 현재 재고(' + item.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
+      return;
+    }
+    const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+    rowsToInsert.push({
+      order_code: orderCode,
+      shop: item.shop,
+      type: entry.type,
+      item_id: item.id,
+      item_name: item.name,
+      qty: entry.qty,
+      buyer: name + ' (' + contact + ')',
+      status: '승인 대기',
+      assigned_manager: '미배정'
+    });
+    summaryLines.push('• [' + entry.type + '] ' + escapeHTML(item.name) + ' ' + entry.qty + '개 (' + orderCode + ')');
+  }
+
+  if (rowsToInsert.length === 0) return;
+
+  const { error } = await db.from('orders').insert(rowsToInsert);
+  if (error) {
+    alert('일괄 거래 예약 접수 실패: ' + error.message);
+    return;
+  }
+
+  state.cart = [];
+  saveCartStorage();
+  closeModal('cartModal');
+  await fetchSurfaceData();
+
+  showReceipt(
+    '장바구니 일괄 거래 예약 접수 완료 (' + rowsToInsert.length + '건)',
+    '신청자: <strong>' + escapeHTML(name) + '</strong> (' + escapeHTML(contact) + ')<br>' +
+    '<div style="margin:8px 0; line-height:1.6;">' + summaryLines.join('<br>') + '</div>' +
+    '* 조직 디스코드 및 근무 담당자에게 실시간 알림이 전송되었습니다.'
+  );
+}
+// =========================================================
+// 7. 실시간 거래 현황 & 거래완료 현황 렌더링
+// =========================================================
+function getOrderTotalText(ord) {
+  const matchedItem = state.items.find(i => i.id === ord.item_id || i.name === ord.item_name);
+  if (!matchedItem) return '-';
+  const unitPrice = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
+  const total = unitPrice * Number(ord.qty || 0);
+  const color = ord.type === '구매 신청' ? '#059669' : '#2563eb';
+  return '<strong style="color:' + color + ';">' + total.toLocaleString() + '원</strong>';
+}
+
+function renderOrders() {
+  const tbody = document.getElementById('orderTableBody');
+  const activeOrders = state.orders.filter(o => o.status !== '거래완료');
+
+  if (activeOrders.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#64748b; padding:24px;">현재 진행 중인 거래 신청 내역이 없습니다.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = activeOrders.map(ord => {
+    let statusBadge = '<span class="badge badge-wait">승인 대기</span>';
+    if (ord.status === '거래승인') statusBadge = '<span class="badge badge-approved">거래승인</span>';
+    if (ord.status === '반려됨') statusBadge = '<span class="badge badge-rejected">반려됨</span>';
+
+    const typeColor = ord.type === '구매 신청' ? '#059669' : '#2563eb';
+    const isDirectShop = ord.shop === '스토어 직영';
+    const isMyShop = state.currentMerchant && state.currentMerchant.shop_name === ord.shop;
+    const isStaff = Boolean(state.currentStaff);
+    const canManage = Boolean(state.adminCodeToken) || (isDirectShop && isStaff) || (!isDirectShop && isMyShop);
+
+    let actionHTML = '<span style="color:#94a3b8; font-size:12px;">권한 필요</span>';
+    if (canManage) {
+      if (ord.status === '승인 대기') {
+        const approveAction = isDirectShop
+          ? 'openAssignManagerModal(' + ord.id + ')'
+          : 'withLock(this, () => updateOrderStatus(' + ord.id + ', \'거래승인\'))';
+        actionHTML = '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-green btn-sm" onclick="' + approveAction + '">승인</button>' +
+          '<button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => updateOrderStatus(' + ord.id + ', \'반려됨\'))">반려</button>' +
+        '</div>';
+      } else if (ord.status === '거래승인') {
+        actionHTML = '<button type="button" class="btn btn-blue btn-sm" onclick="withLock(this, () => completeOrderAndStock(' + ord.id + '))">정산/완료</button>';
+      } else {
+        actionHTML = '<span style="color:#94a3b8; font-size:12px;">처리종료</span>';
+      }
+    }
+
+    const mgrDisplay = (!ord.assigned_manager || ord.assigned_manager === '미배정')
+      ? '<span style="color:#94a3b8; font-size:12px;">미배정</span>'
+      : '<strong style="color:#0f172a; font-size:13px;">👔 ' + escapeHTML(ord.assigned_manager) + '</strong>';
+
+    return '<tr>' +
+      '<td><strong>' + escapeHTML(ord.order_code) + '</strong></td>' +
+      '<td>' + escapeHTML(ord.shop) + '</td>' +
+      '<td><strong style="color:' + typeColor + ';">' + escapeHTML(ord.type) + '</strong></td>' +
+      '<td>' + escapeHTML(ord.item_name) + ' (' + Number(ord.qty) + '개)</td>' +
+      '<td>' + getOrderTotalText(ord) + '</td>' +
+      '<td>' + escapeHTML(ord.buyer) + '</td>' +
+      '<td>' + mgrDisplay + '</td>' +
+      '<td>' + statusBadge + '</td>' +
+      '<td>' + actionHTML + '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function renderCompletedOrders() {
+  const tbody = document.getElementById('completedOrderTableBody');
+  if (!tbody) return;
+  const completedOrders = state.orders.filter(o => o.status === '거래완료');
+
+  if (completedOrders.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">아직 거래완료된 내역이 없습니다.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = completedOrders.map(ord => {
+    const typeColor = ord.type === '구매 신청' ? '#059669' : '#2563eb';
+    const mgrDisplay = (!ord.assigned_manager || ord.assigned_manager === '미배정')
+      ? '<span style="color:#94a3b8; font-size:12px;">미배정</span>'
+      : '<strong style="color:#0f172a; font-size:13px;">👔 ' + escapeHTML(ord.assigned_manager) + '</strong>';
+
+    return '<tr>' +
+      '<td><strong>' + escapeHTML(ord.order_code) + '</strong></td>' +
+      '<td>' + escapeHTML(ord.shop) + '</td>' +
+      '<td><strong style="color:' + typeColor + ';">' + escapeHTML(ord.type) + '</strong></td>' +
+      '<td>' + escapeHTML(ord.item_name) + ' (' + Number(ord.qty) + '개)</td>' +
+      '<td>' + getOrderTotalText(ord) + '</td>' +
+      '<td>' + escapeHTML(ord.buyer) + '</td>' +
+      '<td>' + mgrDisplay + '</td>' +
+      '<td><span class="badge badge-done">거래완료</span></td>' +
+    '</tr>';
+  }).join('');
+}
+// =========================================================
+// 8. 회사 계좌 입금 정산 & 관리자 실적/급여 자동 계산
+// =========================================================
+function getCompanyDepositRate() {
+  const saved = localStorage.getItem('vb_company_deposit_rate');
+  const rate = saved !== null ? parseFloat(saved) : 90;
+  return isNaN(rate) ? 90 : Math.min(100, Math.max(0, rate));
+}
+
+function handleCompanyDepositRateChange(val) {
+  const rate = Math.min(100, Math.max(0, parseFloat(val) || 0));
+  localStorage.setItem('vb_company_deposit_rate', String(rate));
+  const staffInput = document.getElementById('staffCompanyDepositRateInput');
+  const adminInput = document.getElementById('adminCompanyDepositRateInput');
+  if (staffInput) staffInput.value = rate;
+  if (adminInput) adminInput.value = rate;
+  renderStaffDepositSettlement();
+  renderAdminDepositSummary();
+}
+
+function switchStaffTerminalTab(tab) {
+  const stockContent = document.getElementById('staffStockTabContent');
+  const settleContent = document.getElementById('staffSettlementTabContent');
+  const stockBtn = document.getElementById('staffTabStockBtn');
+  const settleBtn = document.getElementById('staffTabSettlementBtn');
+  if (!stockContent || !settleContent) return;
+
+  if (tab === 'settlement') {
+    stockContent.classList.add('hidden');
+    settleContent.classList.remove('hidden');
+    if (stockBtn) stockBtn.className = 'btn btn-gray btn-sm';
+    if (settleBtn) settleBtn.className = 'btn btn-dark btn-sm';
+    renderStaffDepositSettlement();
+  } else {
+    settleContent.classList.add('hidden');
+    stockContent.classList.remove('hidden');
+    if (stockBtn) stockBtn.className = 'btn btn-dark btn-sm';
+    if (settleBtn) settleBtn.className = 'btn btn-gray btn-sm';
+  }
+}
+
+function getCompletedSalesWithDeposit(staffNameFilter = 'ALL') {
+  const rate = getCompanyDepositRate();
+  const completedSales = state.orders.filter(o => o.status === '거래완료' && o.type === '구매 신청');
+
+  return completedSales
+    .filter(o => {
+      if (staffNameFilter === 'ALL') return true;
+      const mgr = (o.assigned_manager && o.assigned_manager !== '미배정') ? o.assigned_manager : '미지정/관리자';
+      return mgr === staffNameFilter;
+    })
+    .map(ord => {
+      const matchedItem = state.items.find(i => i.id === ord.item_id || i.name === ord.item_name);
+      const unitPrice = matchedItem ? Number(matchedItem.sell_price) : 0;
+      const total = unitPrice * Number(ord.qty || 0);
+      const depositAmt = Math.round(total * (rate / 100));
+      const keepAmt = total - depositAmt;
+      return { ord, total, depositAmt, keepAmt };
+    });
+}
+
+function renderStaffDepositSettlement() {
+  if (!state.currentStaff) return;
+  const rate = getCompanyDepositRate();
+  const keepRate = Math.max(0, 100 - rate);
+
+  const rateInput = document.getElementById('staffCompanyDepositRateInput');
+  if (rateInput) rateInput.value = rate;
+
+  const hintEl = document.getElementById('staffDepositRateHint');
+  if (hintEl) {
+    hintEl.textContent = '현재 적용 기준: 판매 완료 금액의 ' + rate + '% 회사 계좌 입금 / ' + keepRate + '% 본인 수수료 보유';
+  }
+
+  const rows = getCompletedSalesWithDeposit(state.currentStaff.name);
+  const totalSales = rows.reduce((acc, r) => acc + r.total, 0);
+  const totalDeposit = rows.reduce((acc, r) => acc + r.depositAmt, 0);
+  const totalKeep = rows.reduce((acc, r) => acc + r.keepAmt, 0);
+
+  const elSales = document.getElementById('staffMyTotalSales');
+  const elCount = document.getElementById('staffMySalesCount');
+  const elDepLabel = document.getElementById('staffCompanyDepositLabel');
+  const elDepAmt = document.getElementById('staffCompanyDepositAmount');
+  const elKeepLabel = document.getElementById('staffMyKeepLabel');
+  const elKeepAmt = document.getElementById('staffMyKeepAmount');
+
+  if (elSales) elSales.textContent = totalSales.toLocaleString() + '원';
+  if (elCount) elCount.textContent = '완료 ' + rows.length + '건';
+  if (elDepLabel) elDepLabel.textContent = '회사 계좌 입금액 (' + rate + '%)';
+  if (elDepAmt) elDepAmt.textContent = totalDeposit.toLocaleString() + '원';
+  if (elKeepLabel) elKeepLabel.textContent = '본인 수령분 (' + keepRate + '%)';
+  if (elKeepAmt) elKeepAmt.textContent = totalKeep.toLocaleString() + '원';
+  const tbody = document.getElementById('staffMyCompletedSalesBody');
+  if (!tbody) return;
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:24px;">본인 담당으로 거래완료된 판매 내역이 없습니다.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    return '<tr>' +
+      '<td><strong>' + escapeHTML(r.ord.order_code) + '</strong></td>' +
+      '<td>' + escapeHTML(r.ord.item_name) + ' (' + Number(r.ord.qty) + '개)</td>' +
+      '<td>' + escapeHTML(r.ord.buyer) + '</td>' +
+      '<td>' + r.total.toLocaleString() + '원</td>' +
+      '<td><strong style="color:#1d4ed8;">' + r.depositAmt.toLocaleString() + '원</strong></td>' +
+      '<td><span class="badge badge-done">거래완료</span></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function copyStaffDepositReport() {
+  if (!state.currentStaff) return;
+  const rate = getCompanyDepositRate();
+  const rows = getCompletedSalesWithDeposit(state.currentStaff.name);
+  const totalSales = rows.reduce((acc, r) => acc + r.total, 0);
+  const totalDeposit = rows.reduce((acc, r) => acc + r.depositAmt, 0);
+  const totalKeep = rows.reduce((acc, r) => acc + r.keepAmt, 0);
+
+  const text = '[반타블랙 스토어 회사 계좌 입금 정산]\n' +
+    '• 담당자: ' + state.currentStaff.name + ' (' + state.currentStaff.role + ')\n' +
+    '• 판매 완료 건수: ' + rows.length + '건\n' +
+    '• 총 판매 금액: ' + totalSales.toLocaleString() + '원\n' +
+    '• 회사 계좌 입금액 (' + rate + '%): ' + totalDeposit.toLocaleString() + '원\n' +
+    '• 본인 수수료 보유분 (' + (100 - rate) + '%): ' + totalKeep.toLocaleString() + '원';
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToastAlert('입금 정산 복사 완료', '디스코드나 보고 채널에 바로 붙여넣기(`Ctrl+V`) 하실 수 있습니다.');
+  }).catch(() => {
+    alert(text);
+  });
+}
+
+function renderAdminDepositSummary() {
+  const rate = getCompanyDepositRate();
+  const keepRate = Math.max(0, 100 - rate);
+
+  const rateInput = document.getElementById('adminCompanyDepositRateInput');
+  if (rateInput) rateInput.value = rate;
+
+  const filterSelect = document.getElementById('adminDepositStaffFilter');
+  const selectedStaff = filterSelect ? filterSelect.value : 'ALL';
+
+  if (filterSelect) {
+    const currentVal = filterSelect.value;
+    const names = new Set();
+    state.managers.forEach(m => { if (m.name) names.add(m.name); });
+    state.orders.filter(o => o.status === '거래완료' && o.type === '구매 신청').forEach(o => {
+      names.add((o.assigned_manager && o.assigned_manager !== '미배정') ? o.assigned_manager : '미지정/관리자');
+    });
+
+    let optionsHTML = '<option value="ALL">전체 담당자 합산</option>';
+    names.forEach(name => {
+      optionsHTML += '<option value="' + escapeHTML(name) + '"' + (currentVal === name ? ' selected' : '') + '>' + escapeHTML(name) + '</option>';
+    });
+    filterSelect.innerHTML = optionsHTML;
+  }
+
+  const rows = getCompletedSalesWithDeposit(selectedStaff);
+  const totalSales = rows.reduce((acc, r) => acc + r.total, 0);
+  const totalDeposit = rows.reduce((acc, r) => acc + r.depositAmt, 0);
+  const totalKeep = rows.reduce((acc, r) => acc + r.keepAmt, 0);
+
+  const elSales = document.getElementById('adminDepTotalSales');
+  const elCount = document.getElementById('adminDepSalesCount');
+  const elCompLabel = document.getElementById('adminDepCompanyLabel');
+  const elCompAmt = document.getElementById('adminDepCompanyAmount');
+  const elKeepLabel = document.getElementById('adminDepKeepLabel');
+  const elKeepAmt = document.getElementById('adminDepKeepAmount');
+
+  if (elSales) elSales.textContent = totalSales.toLocaleString() + '원';
+  if (elCount) elCount.textContent = '완료 ' + rows.length + '건';
+  if (elCompLabel) elCompLabel.textContent = '회사 계좌 입금액 (' + rate + '%)';
+  if (elCompAmt) elCompAmt.textContent = totalDeposit.toLocaleString() + '원';
+  if (elKeepLabel) elKeepLabel.textContent = '직원 수수료 보유분 (' + keepRate + '%)';
+  if (elKeepAmt) elKeepAmt.textContent = totalKeep.toLocaleString() + '원';
+}
+function copyAdminDepositReport() {
+  const rate = getCompanyDepositRate();
+  const filterSelect = document.getElementById('adminDepositStaffFilter');
+  const selectedStaff = filterSelect ? filterSelect.value : 'ALL';
+  const targetLabel = selectedStaff === 'ALL' ? '전체 담당자 합산' : selectedStaff;
+
+  const rows = getCompletedSalesWithDeposit(selectedStaff);
+  const totalSales = rows.reduce((acc, r) => acc + r.total, 0);
+  const totalDeposit = rows.reduce((acc, r) => acc + r.depositAmt, 0);
+  const totalKeep = rows.reduce((acc, r) => acc + r.keepAmt, 0);
+
+  const text = '[반타블랙 스토어 관리자 입금 정산 보고]\n' +
+    '• 정산 대상: ' + targetLabel + '\n' +
+    '• 판매 완료 건수: ' + rows.length + '건\n' +
+    '• 총 판매 완료액: ' + totalSales.toLocaleString() + '원\n' +
+    '• 회사 계좌 입금액 (' + rate + '%): ' + totalDeposit.toLocaleString() + '원\n' +
+    '• 직원 수수료 보유분 (' + (100 - rate) + '%): ' + totalKeep.toLocaleString() + '원';
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToastAlert('관리자 정산 복사 완료', '정산 요약 내역이 클립보드에 복사되었습니다.');
+  }).catch(() => {
+    alert(text);
+  });
+}
+
+function renderAdminSettlementStats() {
+  const tbody = document.getElementById('adminStaffStatsBody');
+  if (!tbody) return;
+
+  const completedOrders = state.orders.filter(o => o.status === '거래완료');
+
+  let totalSales = 0;
+  let salesCount = 0;
+  let totalPurchases = 0;
+  let purchaseCount = 0;
+
+  const staffMap = {};
+
+  completedOrders.forEach(ord => {
+    const matchedItem = state.items.find(i => i.id === ord.item_id || i.name === ord.item_name);
+    const unitPrice = matchedItem
+      ? (ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price))
+      : 0;
+    const amount = unitPrice * Number(ord.qty || 0);
+
+    if (ord.type === '구매 신청') {
+      totalSales += amount;
+      salesCount++;
+    } else {
+      totalPurchases += amount;
+      purchaseCount++;
+    }
+
+    const mgrName = (ord.assigned_manager && ord.assigned_manager !== '미배정')
+      ? ord.assigned_manager
+      : '미지정/관리자';
+
+    if (!staffMap[mgrName]) {
+      staffMap[mgrName] = { name: mgrName, count: 0, sales: 0, purchases: 0, total: 0 };
+    }
+    staffMap[mgrName].count++;
+    if (ord.type === '구매 신청') {
+      staffMap[mgrName].sales += amount;
+    } else {
+      staffMap[mgrName].purchases += amount;
+    }
+    staffMap[mgrName].total += amount;
+  });
+
+  const netProfit = totalSales - totalPurchases;
+
+  const elSales = document.getElementById('statTotalSales');
+  const elSalesCnt = document.getElementById('statSalesCount');
+  const elPurch = document.getElementById('statTotalPurchases');
+  const elPurchCnt = document.getElementById('statPurchaseCount');
+  const elProfit = document.getElementById('statNetProfit');
+  const elTotCnt = document.getElementById('statTotalCount');
+
+  if (elSales) elSales.textContent = totalSales.toLocaleString() + '원';
+  if (elSalesCnt) elSalesCnt.textContent = '완료 ' + salesCount + '건';
+  if (elPurch) elPurch.textContent = totalPurchases.toLocaleString() + '원';
+  if (elPurchCnt) elPurchCnt.textContent = '완료 ' + purchaseCount + '건';
+  if (elProfit) {
+    elProfit.textContent = (netProfit >= 0 ? '+' : '') + netProfit.toLocaleString() + '원';
+    elProfit.style.color = netProfit >= 0 ? '#1d4ed8' : '#dc2626';
+  }
+  if (elTotCnt) elTotCnt.textContent = '총 완료 거래 ' + completedOrders.length + '건';
+
+  const basis = document.getElementById('incentiveBasisSelect')?.value || 'total';
+  const rate = Math.max(0, parseFloat(document.getElementById('incentiveRateInput')?.value) || 0);
+  const bonusPerOrder = Math.max(0, parseInt(document.getElementById('perOrderBonusInput')?.value, 10) || 0);
+
+  const staffList = Object.values(staffMap).sort((a, b) => b.total - a.total);
+  let totalPayroll = 0;
+
+  if (staffList.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:20px;">아직 거래완료된 실적이 없습니다.</td></tr>';
+  } else {
+    tbody.innerHTML = staffList.map(st => {
+      const targetAmount = basis === 'sales' ? st.sales : st.total;
+      const pay = Math.round(targetAmount * (rate / 100)) + (st.count * bonusPerOrder);
+      totalPayroll += pay;
+
+      return '<tr>' +
+        '<td><strong>👔 ' + escapeHTML(st.name) + '</strong></td>' +
+        '<td>' + st.count + '건</td>' +
+        '<td style="color:#15803d; font-weight:700;">' + st.sales.toLocaleString() + '원</td>' +
+        '<td style="color:#dc2626; font-weight:700;">' + st.purchases.toLocaleString() + '원</td>' +
+        '<td><strong>' + st.total.toLocaleString() + '원</strong></td>' +
+        '<td><strong style="color:#b45309; font-size:14px;">' + pay.toLocaleString() + '원</strong></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  const elPayroll = document.getElementById('statTotalPayroll');
+  if (elPayroll) elPayroll.textContent = totalPayroll.toLocaleString() + '원';
+
+  renderAdminDepositSummary();
+}
+function renderAdminItems() {
+  const tbody = document.getElementById('adminItemTableBody');
+  tbody.innerHTML = state.items.map(item => {
+    const shopBadge = item.shop === '스토어 직영'
+      ? '<span class="badge badge-direct">스토어 직영</span>'
+      : '<span class="badge badge-shop">' + escapeHTML(item.shop) + '</span>';
+
+    return '<tr>' +
+      '<td>' + shopBadge + '</td>' +
+      '<td>' + escapeHTML(item.floor) + '</td>' +
+      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+      '<td style="font-size:12px; color:#64748b;">' + escapeHTML(item.description || '') + '</td>' +
+      '<td><input type="number" class="inline-input" value="' + Number(item.buy_price) + '" onchange="updateItemField(' + item.id + ', \'buy_price\', this.value)" /></td>' +
+      '<td><input type="number" class="inline-input" value="' + Number(item.sell_price) + '" onchange="updateItemField(' + item.id + ', \'sell_price\', this.value)" /></td>' +
+      '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="updateItemField(' + item.id + ', \'stock\', this.value)" /></td>' +
+      '<td><button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => deleteItem(' + item.id + '))">삭제</button></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function renderAdminManagers() {
+  const tbody = document.getElementById('adminManagerTableBody');
+  if (!tbody) return;
+  const list = state.adminManagers || [];
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:20px;">임명된 직영 담당자가 없습니다. 우측 상단 [+ 신규 담당자 임명]을 눌러 등록하세요.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(m => {
+    const isWorking = m.status === '근무중';
+    const nextStatus = isWorking ? '부재중' : '근무중';
+    const statusBtnClass = isWorking ? 'btn-green' : 'btn-gray';
+    const deviceBoundText = m.bound_device_token
+      ? '<span style="color:#059669; font-size:11px; font-weight:700;">🔒 1기기 등록됨</span>'
+      : '<span style="color:#94a3b8; font-size:11px;">미등록 (최초 로그인 시 자동 등록)</span>';
+
+    return '<tr>' +
+      '<td style="color:#64748b; font-size:13px;">' + escapeHTML(m.appointed_date || '-') + '</td>' +
+      '<td><strong style="color:#b48a3e;">' + escapeHTML(m.role) + '</strong></td>' +
+      '<td><strong>' + escapeHTML(m.name) + '</strong></td>' +
+      '<td>' + escapeHTML(m.phone) + '</td>' +
+      '<td>' +
+        '<code style="background:#f1f5f9; padding:3px 7px; border-radius:4px; font-weight:700; color:#0f172a; font-size:12px;">' + escapeHTML(m.staff_code || '-') + '</code><br>' +
+        deviceBoundText +
+      '</td>' +
+      '<td>' +
+        '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
+          '<button type="button" class="btn ' + statusBtnClass + ' btn-sm" onclick="withLock(this, () => toggleManagerStatus(' + m.id + ', \'' + nextStatus + '\'))">' + escapeHTML(m.status) + '</button>' +
+          '<button type="button" class="btn btn-dark btn-sm" onclick="withLock(this, () => resetManagerDevice(' + m.id + ', \'' + escapeHTML(m.name).replace(/'/g, '') + '\'))">기기 초기화</button>' +
+          '<button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => removeManager(' + m.id + '))">해임</button>' +
+        '</div>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+// =========================================================
+// 9. 표면 세계 거래 및 관리자 액션 (CREATE / UPDATE / DELETE)
 // =========================================================
 function selectOrderType(type) {
   const hiddenInput = document.getElementById('orderType');
@@ -1403,152 +1495,168 @@ function openOrderModal(itemId) {
   selectOrderType('구매 신청');
   document.getElementById('orderModal').classList.add('show');
 }
-
-
 async function confirmOrderSubmit() {
   if (!state.selectedOrderItem) return;
   const type = document.getElementById('orderType').value;
-  const qty = parseInt(document.getElementById('orderQty').value, 10);
-  const buyerName = document.getElementById('orderBuyerName').value.trim();
-  const buyerContact = document.getElementById('orderBuyerContact').value.trim();
-  const buyer = buyerName + ' / ' + buyerContact;
-  const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+  const qty = parseInt(document.getElementById('orderQty').value, 10) || 0;
+  const name = document.getElementById('orderBuyerName').value.trim();
+  const contact = document.getElementById('orderBuyerContact').value.trim();
 
-  const unitPrice = type === '구매 신청'
-    ? Number(state.selectedOrderItem.sell_price)
-    : Number(state.selectedOrderItem.buy_price);
+  if (qty <= 0) {
+    alert('수량은 1개 이상 입력해야 합니다.');
+    return;
+  }
+  if (!name || !contact) {
+    alert('신청자 닉네임과 연락처를 모두 입력해 주세요.');
+    return;
+  }
+  if (type === '구매 신청' && qty > Number(state.selectedOrderItem.stock)) {
+    alert('현재 매장 재고(' + state.selectedOrderItem.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
+    return;
+  }
+
+  const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+  const unitPrice = type === '구매 신청' ? Number(state.selectedOrderItem.sell_price) : Number(state.selectedOrderItem.buy_price);
   const totalAmount = unitPrice * qty;
 
   const { error } = await db.from('orders').insert([{
     order_code: orderCode,
     shop: state.selectedOrderItem.shop,
-    type,
+    type: type,
+    item_id: state.selectedOrderItem.id,
     item_name: state.selectedOrderItem.name,
-    qty,
-    total_price: totalAmount,
-    buyer,
-    status: '심사대기'
+    qty: qty,
+    buyer: name + ' (' + contact + ')',
+    status: '승인 대기',
+    assigned_manager: '미배정'
   }]);
 
-  if (error) throw error;
-  saveMyOrderCode(orderCode);
+  if (error) {
+    alert('거래 예약 접수 실패: ' + error.message);
+    return;
+  }
+
   closeModal('orderModal');
   await fetchSurfaceData();
-
   showReceipt(
-    '일반 품목 거래 예약 완료',
-    '거래번호: <strong>' + escapeHTML(orderCode) + '</strong><br>대상 매장: <strong>' + escapeHTML(state.selectedOrderItem.shop) + '</strong><br>품목/수량: <strong>' + escapeHTML(state.selectedOrderItem.name) + ' (' + qty + '개)</strong><br>총 정산 금액: <strong style="color:#16a34a;">' + totalAmount.toLocaleString() + '원</strong>'
+    '일반 품목 거래 예약 접수 완료 (' + orderCode + ')',
+    '대상 매장: <strong>' + escapeHTML(state.selectedOrderItem.shop) + '</strong><br>' +
+    '거래 품목: <strong>[' + escapeHTML(type) + '] ' + escapeHTML(state.selectedOrderItem.name) + ' ' + qty + '개</strong><br>' +
+    '예상 정산액: <strong>' + totalAmount.toLocaleString() + '원</strong><br>' +
+    '신청자: ' + escapeHTML(name) + ' (' + escapeHTML(contact) + ')'
   );
 }
 
-let pendingAssignOrderCode = null;
+let pendingAssignOrderId = null;
 
-async function updateOrderStatus(orderCode, status) {
-  if (status === '거절') {
-    if (!confirm('[' + orderCode + '] 거래 신청을 거절하고 목록에서 삭제하시겠습니까?')) return;
-    const { error } = await db.from('orders').delete().eq('order_code', orderCode);
-    if (error) {
-      alert('거절(삭제) 처리 실패: ' + error.message);
-      return;
-    }
-    await fetchSurfaceData();
-    return;
+function openAssignManagerModal(orderId) {
+  const ord = state.orders.find(o => o.id === orderId);
+  if (!ord) return;
+  pendingAssignOrderId = orderId;
+
+  document.getElementById('assignOrderInfo').innerHTML =
+    '거래번호: <strong>' + escapeHTML(ord.order_code) + '</strong> | [' + escapeHTML(ord.type) + '] ' + escapeHTML(ord.item_name) + ' (' + Number(ord.qty) + '개)<br>' +
+    '신청자: ' + escapeHTML(ord.buyer);
+
+  const select = document.getElementById('assignManagerSelect');
+  let optionsHTML = '';
+
+  if (state.currentStaff) {
+    optionsHTML += '<option value="' + escapeHTML(state.currentStaff.name) + '" selected>👔 ' + escapeHTML(state.currentStaff.name) + ' (' + escapeHTML(state.currentStaff.role) + ' · 본인 처리)</option>';
   }
 
-  if (status === '거래완료') {
-    const { error } = await db.rpc('complete_order_with_stock', { p_order_code: orderCode });
-    if (error) {
-      alert('거래완료 처리 실패: ' + error.message);
-      return;
-    }
-    await fetchSurfaceData();
-    showReceipt(
-      '거래 완료 및 재고 자동 반영',
-      '거래번호: <strong>' + escapeHTML(orderCode) + '</strong><br>안내: 거래 구분(구매/납품)에 따라 현재 재고가 자동으로 반영되었습니다.'
-    );
-    return;
-  }
+  const workingManagers = state.managers.filter(m => m.status === '근무중');
+  const otherManagers = state.managers.filter(m => m.status !== '근무중');
 
-  if (status === '거래승인') {
-    const targetOrder = state.orders.find(o => o.order_code === orderCode);
-    if (targetOrder && targetOrder.shop === '스토어 직영') {
-      if (state.managers.length === 0) {
-        alert('등록된 직영 담당자가 없습니다. 먼저 관리자 패널에서 담당자를 임명해 주세요.');
-        return;
-      }
-      pendingAssignOrderCode = orderCode;
-      document.getElementById('assignOrderInfo').textContent =
-        '거래번호: ' + targetOrder.order_code + ' | ' + targetOrder.item_name + ' (' + targetOrder.qty + '개) — 신청자: ' + targetOrder.buyer;
+  workingManagers.forEach(m => {
+    if (state.currentStaff && m.name === state.currentStaff.name) return;
+    optionsHTML += '<option value="' + escapeHTML(m.name) + '">🟢 ' + escapeHTML(m.name) + ' (' + escapeHTML(m.role) + ' · 근무중)</option>';
+  });
+  otherManagers.forEach(m => {
+    if (state.currentStaff && m.name === state.currentStaff.name) return;
+    optionsHTML += '<option value="' + escapeHTML(m.name) + '">⚪ ' + escapeHTML(m.name) + ' (' + escapeHTML(m.role) + ' · ' + escapeHTML(m.status) + ')</option>';
+  });
+  optionsHTML += '<option value="총괄 관리자 직접 처리">🔒 총괄 관리자 직접 처리</option>';
 
-      const selectEl = document.getElementById('assignManagerSelect');
-      selectEl.innerHTML = state.managers.map(m => {
-        const selectedAttr = (state.currentStaff && Number(m.id) === Number(state.currentStaff.id)) ? 'selected' : '';
-        return '<option value="' + Number(m.id) + '" ' + selectedAttr + '>[' + escapeHTML(m.role) + '] ' + escapeHTML(m.name) + ' (' + escapeHTML(m.contact) + ')</option>';
-      }).join('');
-
-      document.getElementById('assignManagerModal').classList.add('show');
-      return;
-    }
-  }
-
-  let updatePayload = { status };
-  if (status === '거래승인' && state.currentMerchant) {
-    updatePayload.handler_name = state.currentMerchant.shop_name;
-  }
-
-  const { error } = await db.from('orders').update(updatePayload).eq('order_code', orderCode);
-  if (error) {
-    alert('상태 변경 실패: ' + error.message);
-    return;
-  }
-  await fetchSurfaceData();
+  select.innerHTML = optionsHTML;
+  document.getElementById('assignManagerModal').classList.add('show');
 }
 
 async function confirmAssignManager() {
-  if (!pendingAssignOrderCode) return;
-  const selectEl = document.getElementById('assignManagerSelect');
-  const selectedId = Number(selectEl.value);
-  const picked = state.managers.find(m => Number(m.id) === selectedId);
-  const selectedHandler = picked
-    ? picked.name + ' (' + picked.contact + ')'
-    : selectEl.options[selectEl.selectedIndex]?.text || '';
+  if (!pendingAssignOrderId) return;
+  const selectedManager = document.getElementById('assignManagerSelect').value;
 
-  if (!selectedHandler) return;
+  const { data: ok, error } = await db.rpc('staff_or_admin_update_order', {
+    p_order_id: pendingAssignOrderId,
+    p_status: '거래승인',
+    p_assigned_manager: selectedManager,
+    p_admin_code: state.adminCodeToken || null,
+    p_staff_code: state.staffCodeToken || null
+  });
 
-  const { error } = await db
-    .from('orders')
-    .update({ status: '거래승인', handler_name: selectedHandler })
-    .eq('order_code', pendingAssignOrderCode);
-
-  if (error) {
-    alert('담당자 배정 실패: ' + error.message);
+  if (error || !ok) {
+    alert('담당자 배정 및 승인 실패: 권한이 없거나 서버 오류가 발생했습니다.');
     return;
   }
 
-  pendingAssignOrderCode = null;
+  pendingAssignOrderId = null;
   closeModal('assignManagerModal');
   await fetchSurfaceData();
 }
-
-async function clearAllOrders() {
-  if (!confirm('진행 중인 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
-  const { error } = await db.from('orders').delete().neq('status', '거래완료');
-  if (error) throw error;
+async function updateOrderStatus(orderId, newStatus) {
+  const { data: ok, error } = await db.rpc('staff_or_admin_update_order', {
+    p_order_id: orderId,
+    p_status: newStatus,
+    p_assigned_manager: null,
+    p_admin_code: state.adminCodeToken || null,
+    p_staff_code: state.staffCodeToken || null
+  });
+  if (error || !ok) {
+    alert('상태 변경 실패: 권한이 없거나 서버 오류가 발생했습니다.');
+    return;
+  }
   await fetchSurfaceData();
 }
 
-async function clearCompletedOrders() {
-  if (!confirm('거래완료 현황 내역을 모두 삭제하시겠습니까?')) return;
-  const { error } = await db.from('orders').delete().eq('status', '거래완료');
-  if (error) throw error;
+async function completeOrderAndStock(orderId) {
+  const { data: res, error } = await db.rpc('staff_or_admin_complete_order', {
+    p_order_id: orderId,
+    p_admin_code: state.adminCodeToken || null,
+    p_staff_code: state.staffCodeToken || null
+  });
+
+  if (error || !res || !res.success) {
+    alert(res?.reason || '정산 및 재고 반영 처리에 실패했습니다.');
+    return;
+  }
+
   await fetchSurfaceData();
+  showReceipt(
+    '거래 정산 및 재고 반영 완료',
+    '품목: <strong>' + escapeHTML(res.item_name) + '</strong> (' + Number(res.qty) + '개)<br>' +
+    '재고 변동: ' + Number(res.old_stock) + '개 → <strong>' + Number(res.new_stock) + '개</strong>'
+  );
+}
+
+async function clearAllOrders() {
+  if (!state.adminCodeToken) return;
+  if (!confirm('진행 중인 거래 신청 내역을 모두 비우시겠습니까? (거래완료 내역은 유지됩니다)')) return;
+  const { data: ok, error } = await db.rpc('admin_clear_active_orders', { p_code: state.adminCodeToken });
+  if (error || !ok) alert('내역 삭제 실패');
+  else await fetchSurfaceData();
+}
+
+async function clearCompletedOrders() {
+  if (!state.adminCodeToken) return;
+  if (!confirm('거래완료 현황 내역을 모두 비우시겠습니까?')) return;
+  const { data: ok, error } = await db.rpc('admin_clear_completed_orders', { p_code: state.adminCodeToken });
+  if (error || !ok) alert('완료 내역 삭제 실패');
+  else await fetchSurfaceData();
 }
 
 function openAddItemModal(targetShop) {
   state.addItemTargetShop = targetShop;
-  document.getElementById('addItemOwnerLabel').textContent = '등록 소속: ' + targetShop;
-  document.getElementById('newItemName').value = '';
-  document.getElementById('newItemDesc').value = '';
+  document.getElementById('addItemOwnerLabel').textContent = '등록 대상: ' + targetShop;
   document.getElementById('addItemModal').classList.add('show');
 }
 
@@ -1556,533 +1664,141 @@ async function submitNewItem() {
   const floor = document.getElementById('newItemFloor').value;
   const name = document.getElementById('newItemName').value.trim();
   const description = document.getElementById('newItemDesc').value.trim();
-  const buy_price = parseInt(document.getElementById('newItemBuy').value, 10);
-  const sell_price = parseInt(document.getElementById('newItemSell').value, 10);
-  const stock = parseInt(document.getElementById('newItemStock').value, 10);
+  const buy_price = Math.max(0, parseInt(document.getElementById('newItemBuy').value, 10) || 0);
+  const sell_price = Math.max(0, parseInt(document.getElementById('newItemSell').value, 10) || 0);
+  const stock = Math.max(0, parseInt(document.getElementById('newItemStock').value, 10) || 0);
 
-  const { error } = await db.from('items').insert([{
-    shop: state.addItemTargetShop,
-    floor,
-    name,
-    description,
-    buy_price,
-    sell_price,
-    stock
-  }]);
-
-  if (error) throw error;
+  if (state.adminCodeToken) {
+    const { data: ok, error } = await db.rpc('admin_add_item', {
+      p_code: state.adminCodeToken,
+      p_floor: floor,
+      p_shop: '스토어 직영',
+      p_name: name,
+      p_desc: description,
+      p_buy: buy_price,
+      p_sell: sell_price,
+      p_stock: stock
+    });
+    if (error || !ok) { alert('품목 등록 실패'); return; }
+  }
   closeModal('addItemModal');
   await fetchSurfaceData();
 }
 
-async function editItemField(id, field, val) {
-  const numVal = parseInt(val, 10) || 0;
-  const { error } = await db.from('items').update({ [field]: numVal }).eq('id', id);
-  if (error) {
-    alert('수정 실패: ' + error.message);
-    return;
-  }
-  await fetchSurfaceData();
-}
-
-async function deleteItem(id) {
-  if (!confirm('해당 품목을 삭제하시겠습니까?')) return;
-  const { error } = await db.from('items').delete().eq('id', id);
-  if (error) {
-    alert('삭제 실패: ' + error.message);
-    return;
-  }
-  await fetchSurfaceData();
-}
-
-// =========================================================
-// 8. 지하 물자 조달소 (MURDERHELP) 로직
-// =========================================================
-function enterSecretMode() {
-  document.body.classList.add('secret-mode');
-  document.getElementById('surfaceView').classList.add('hidden');
-  document.getElementById('surfaceNav').classList.add('hidden');
-  document.getElementById('secretView').classList.remove('hidden');
-  document.getElementById('secretNav').classList.remove('hidden');
-  fetchSecretData();
-}
-
-function exitSecretMode() {
-  state.secretAdminToken = null;
-  state.secretLogs = [];
-  document.body.classList.remove('secret-mode');
-  document.getElementById('secretView').classList.add('hidden');
-  document.getElementById('secretNav').classList.add('hidden');
-  document.getElementById('surfaceView').classList.remove('hidden');
-  document.getElementById('surfaceNav').classList.remove('hidden');
-}
-
-function renderSecretAll() {
-  const adminSection = document.getElementById('secretAdminSection');
-  const navBtn = document.getElementById('secretAdminNavBtn');
-  const statusBadge = document.getElementById('secretStatusBadge');
-
-  if (state.secretAdminToken) {
-    adminSection.classList.remove('hidden');
-    navBtn.classList.add('admin-active');
-    navBtn.textContent = '지하 관리자 인증됨';
-    statusBadge.textContent = 'ACCESS: ADMIN';
-  } else {
-    adminSection.classList.add('hidden');
-    navBtn.classList.remove('admin-active');
-    navBtn.textContent = '지하 관리자 인증';
-    statusBadge.textContent = 'ACCESS: OPERATIVE';
-  }
-
-  const pubTbody = document.getElementById('secretPublicItemTableBody');
-  if (state.secretItems.length === 0) {
-    pubTbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">현재 조달 가능한 특수 물자가 없습니다.</td></tr>';
-  } else {
-    pubTbody.innerHTML = state.secretItems.map(it =>
-      '<tr>' +
-      '<td><span class="badge badge-rejected">' + escapeHTML(it.grade) + '</span></td>' +
-      '<td><strong>' + escapeHTML(it.name) + '</strong></td>' +
-      '<td style="color:#a1a1aa;">' + escapeHTML(it.description) + '</td>' +
-      '<td><strong>' + Number(it.price).toLocaleString() + '원</strong></td>' +
-      '<td>' + Number(it.stock) + '개</td>' +
-      '</tr>'
-    ).join('');
-  }
-
-  if (state.secretAdminToken) {
-    const adminItemTbody = document.getElementById('secretAdminItemTableBody');
-    adminItemTbody.innerHTML = state.secretItems.map(it =>
-      '<tr>' +
-      '<td><span class="badge badge-rejected">' + escapeHTML(it.grade) + '</span></td>' +
-      '<td><strong>' + escapeHTML(it.name) + '</strong></td>' +
-      '<td style="color:#a1a1aa;">' + escapeHTML(it.description) + '</td>' +
-      '<td><input type="number" class="inline-input" value="' + Number(it.price) + '" onchange="editSecretField(' + Number(it.id) + ', \'price\', this.value)" /></td>' +
-      '<td><input type="number" class="inline-input" value="' + Number(it.stock) + '" onchange="editSecretField(' + Number(it.id) + ', \'stock\', this.value)" /></td>' +
-      '<td><button class="btn btn-red btn-sm" onclick="deleteSecretItem(' + Number(it.id) + ')">파기</button></td>' +
-      '</tr>'
-    ).join('');
-
-    const logTbody = document.getElementById('secretLogTableBody');
-    if (state.secretLogs.length === 0) {
-      logTbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">기록된 암호화 조달 로그가 없습니다.</td></tr>';
-    } else {
-      logTbody.innerHTML = state.secretLogs.map(lg =>
-        '<tr>' +
-        '<td style="font-family:monospace; color:#f87171;">' + escapeHTML(lg.log_code) + '</td>' +
-        '<td><strong>' + escapeHTML(lg.caller) + '</strong></td>' +
-        '<td>' + escapeHTML(lg.item) + '</td>' +
-        '<td>' + escapeHTML(lg.drop_location) + '</td>' +
-        '<td><span class="badge badge-approved">전송완료</span></td>' +
-        '</tr>'
-      ).join('');
-    }
-  }
-}
-
-async function editSecretField(id, field, val) {
-  const numVal = parseInt(val, 10) || 0;
-  const { error } = await db.rpc('admin_update_secret_item', {
-    p_admin_code: state.secretAdminToken,
-    p_id: id,
+async function updateItemField(itemId, field, value) {
+  if (!state.adminCodeToken) return;
+  const numVal = Math.max(0, parseInt(value, 10) || 0);
+  const { data: ok, error } = await db.rpc('admin_update_item', {
+    p_code: state.adminCodeToken,
+    p_id: itemId,
     p_field: field,
     p_value: numVal
   });
-  if (error) alert('수정 실패: ' + error.message);
-  await fetchSecretData();
+  if (error || !ok) alert('수정 실패');
+  else await fetchSurfaceData();
 }
 
-async function deleteSecretItem(id) {
-  const { error } = await db.rpc('admin_delete_secret_item', {
-    p_admin_code: state.secretAdminToken,
-    p_id: id
-  });
-  if (error) alert('파기 실패: ' + error.message);
-  await fetchSecretData();
+async function deleteItem(itemId) {
+  if (!state.adminCodeToken) return;
+  if (!confirm('이 품목을 시세표에서 삭제하시겠습니까?')) return;
+  const { data: ok, error } = await db.rpc('admin_delete_item', { p_code: state.adminCodeToken, p_id: itemId });
+  if (error || !ok) alert('삭제 실패');
+  else await fetchSurfaceData();
 }
+async function addManager() {
+  if (!state.adminCodeToken) return;
+  const role = prompt('직책 및 담당 구역을 입력하세요 (예: 총괄 지배인, 1F 원자재관 담당):');
+  if (!role || !role.trim()) return;
+  const name = prompt('담당자 성함(닉네임)을 입력하세요:');
+  if (!name || !name.trim()) return;
+  const phone = prompt('인게임 연락처를 입력하세요 (예: 010-1234-5678):');
+  if (!phone || !phone.trim()) return;
 
-async function addSecretItem() {
-  const name = prompt('신규 특수물자 품목명:');
-  if (!name) return;
-  const description = prompt('설명:') || '암호화 특수 조달 품목';
-  const price = parseInt(prompt('공급 단가(원):', '100000'), 10) || 100000;
-  const stock = parseInt(prompt('잔여 재고(개):', '10'), 10) || 10;
-
-  const { error } = await db.rpc('admin_add_secret_item', {
-    p_admin_code: state.secretAdminToken,
-    p_name: name,
-    p_desc: description,
-    p_price: price,
-    p_stock: stock
-  });
-  if (error) throw error;
-  await fetchSecretData();
-}
-
-async function submitSecretOrder(form) {
-  const caller = document.getElementById('secCaller').value.trim();
-  const item = document.getElementById('secItem').value.trim();
-  const drop_location = document.getElementById('secDrop').value.trim();
-  const log_code = 'MH-' + Math.floor(1000 + Math.random() * 9000);
-
-  const { error } = await db.from('secret_logs').insert([{
-    log_code,
-    caller,
-    item,
-    drop_location
-  }]);
-
-  if (error) throw error;
-  form.reset();
-  if (state.secretAdminToken) await fetchSecretData();
-  showReceipt('암호화 전문 전송 완료', '로그 ID: <strong>' + escapeHTML(log_code) + '</strong><br>호출부호: ' + escapeHTML(caller));
-}
-
-async function clearSecretLogs() {
-  if (!confirm('모든 암호화 조달 로그를 영구 파기하시겠습니까?')) return;
-  const { error } = await db.rpc('admin_clear_secret_logs', { p_admin_code: state.secretAdminToken });
-  if (error) throw error;
-  await fetchSecretData();
-}
-
-// =========================================================
-// 9. 모달 공통 함수
-// =========================================================
-function showReceipt(title, htmlContent) {
-  document.getElementById('receiptTitle').textContent = title;
-  document.getElementById('receiptContent').innerHTML = htmlContent;
-  document.getElementById('receiptModal').classList.add('show');
-}
-
-function closeModal(id) {
-  document.getElementById(id).classList.remove('show');
-}
-// 직급별 차등 인센티브 비율(%) 설정 (필요 시 숫자만 수정하세요)
-const RANK_INCENTIVE_RATES = {
-  '스토어 수습사원': 2,     // 2%
-  '원자재관 영업사원': 3,   // 3%
-  '가공관 영업사원': 3,     // 3%
-  '명품관 영업사원': 3,     // 3%
-  '스토어 직영 매니저': 5,  // 5%
-  '스토어 총괄 지배인': 8   // 8%
-};
-
-// 직책명을 바탕으로 인센티브 비율(%)을 찾아주는 함수
-function getStaffIncentiveRate(role, fallbackRate) {
-  if (!role) return fallbackRate;
-  if (RANK_INCENTIVE_RATES[role] !== undefined) {
-    return RANK_INCENTIVE_RATES[role];
-  }
-  if (role.includes('지배인')) return 8;
-  if (role.includes('매니저')) return 5;
-  if (role.includes('영업사원')) return 3;
-  if (role.includes('수습')) return 2;
-  return fallbackRate;
-}
-
-function renderAdminSettlementStats() {
-  const salesEl = document.getElementById('statTotalSales');
-  const purchasesEl = document.getElementById('statTotalPurchases');
-  const netEl = document.getElementById('statNetProfit');
-  const statsBody = document.getElementById('adminStaffStatsBody');
-  if (!salesEl || !statsBody) return;
-
-  const basis = document.getElementById('incentiveBasisSelect')?.value || 'total';
-  const defaultRate = Math.max(0, parseFloat(document.getElementById('incentiveRateInput')?.value) || 3);
-  const perOrderBonus = Math.max(0, parseInt(document.getElementById('perOrderBonusInput')?.value, 10) || 0);
-
-  const getOrderTotal = (ord) => {
-    if (Number(ord.total_price) > 0) return Number(ord.total_price);
-    const matchedItem = state.items.find(i => i.shop === ord.shop && i.name === ord.item_name);
-    if (!matchedItem) return 0;
-    const unit = ord.type === '구매 신청' ? Number(matchedItem.sell_price) : Number(matchedItem.buy_price);
-    return unit * Number(ord.qty);
-  };
-
-  const completed = state.orders.filter(o => o.status === '거래완료');
-
-  let totalSales = 0;
-  let salesCount = 0;
-  let totalPurchases = 0;
-  let purchaseCount = 0;
-  const staffMap = {};
-
-  completed.forEach(ord => {
-    const amount = getOrderTotal(ord);
-    const isSale = ord.type === '구매 신청';
-
-    if (isSale) {
-      totalSales += amount;
-      salesCount++;
-    } else {
-      totalPurchases += amount;
-      purchaseCount++;
-    }
-
-    const handler = (ord.handler_name && ord.handler_name.trim()) ? ord.handler_name.trim() : '미배정 / 직접처리';
-    if (!staffMap[handler]) {
-      staffMap[handler] = { count: 0, sales: 0, purchases: 0 };
-    }
-    staffMap[handler].count++;
-    if (isSale) {
-      staffMap[handler].sales += amount;
-    } else {
-      staffMap[handler].purchases += amount;
-    }
+  const { data: res, error } = await db.rpc('admin_add_manager', {
+    p_code: state.adminCodeToken,
+    p_role: role.trim(),
+    p_name: name.trim(),
+    p_phone: phone.trim()
   });
 
-  const netProfit = totalSales - totalPurchases;
-
-  salesEl.textContent = `${totalSales.toLocaleString()}원`;
-  document.getElementById('statSalesCount').textContent = `완료 ${salesCount}건`;
-
-  purchasesEl.textContent = `${totalPurchases.toLocaleString()}원`;
-  document.getElementById('statPurchaseCount').textContent = `완료 ${purchaseCount}건`;
-
-  netEl.textContent = `${netProfit >= 0 ? '+' : ''}${netProfit.toLocaleString()}원`;
-  netEl.style.color = netProfit >= 0 ? '#1d4ed8' : '#dc2626';
-  document.getElementById('statTotalCount').textContent = `총 완료 거래 ${completed.length}건`;
-
-  const staffEntries = Object.entries(staffMap).sort((a, b) => (b[1].sales + b[1].purchases) - (a[1].sales + a[1].purchases));
-
-  if (staffEntries.length === 0) {
-    statsBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:16px;">아직 집계할 거래완료 내역이 없습니다.</td></tr>`;
-    const payrollEl = document.getElementById('statTotalPayroll');
-    if (payrollEl) payrollEl.textContent = '0원';
-    return;
-  }
-
-  const managerList = (state.adminManagers && state.adminManagers.length > 0) ? state.adminManagers : state.managers;
-  let totalPayroll = 0;
-
-  statsBody.innerHTML = staffEntries.map(([name, data]) => {
-    const totalHandled = data.sales + data.purchases;
-    const baseAmount = basis === 'sales' ? data.sales : totalHandled;
-    const isUnassigned = name === '미배정 / 직접처리';
-
-    const matchedMgr = managerList.find(m => name.includes(m.name));
-    const staffRole = matchedMgr ? matchedMgr.role : '';
-    const appliedRate = isUnassigned ? 0 : getStaffIncentiveRate(staffRole, defaultRate);
-
-    const estimatedPay = isUnassigned
-      ? 0
-      : Math.floor(baseAmount * (appliedRate / 100)) + (data.count * perOrderBonus);
-    totalPayroll += estimatedPay;
-
-    const rankBadge = isUnassigned
-      ? ''
-      : `<div style="font-size:11px; color:#b48a3e; font-weight:700; margin-top:2px;">${escapeHTML(staffRole || '직급 미지정')} (${appliedRate}%)</div>`;
-
-    return `
-      <tr>
-        <td>
-          <strong>${escapeHTML(name)}</strong>
-          ${rankBadge}
-        </td>
-        <td>${data.count}건</td>
-        <td style="color:#15803d;">+${data.sales.toLocaleString()}원</td>
-        <td style="color:#dc2626;">-${data.purchases.toLocaleString()}원</td>
-        <td><strong>${totalHandled.toLocaleString()}원</strong></td>
-        <td style="background:#fefce8;"><strong style="color:#b45309;">${estimatedPay.toLocaleString()}원</strong></td>
-      </tr>
-    `;
-  }).join('');
-
-  const payrollEl = document.getElementById('statTotalPayroll');
-  if (payrollEl) payrollEl.textContent = `${totalPayroll.toLocaleString()}원`;
-}
-
-// 드롭다운에 표시될 직급 목록 (원하시는 직책명 순서대로 자유롭게 추가/수정 가능)
-const STAFF_ROLE_OPTIONS = [
-  '스토어 수습사원',
-  '원자재관 영업사원',
-  '가공관 영업사원',
-  '명품관 영업사원',
-  '스토어 직영 매니저',
-  '스토어 총괄 지배인'
-];
-
-// 각 직원의 직책 칸에 들어갈 드롭다운 HTML 생성 함수
-function buildManagerRoleDropdown(manager) {
-  const currentRole = manager.role || '';
-  const hasCurrent = STAFF_ROLE_OPTIONS.includes(currentRole);
-
-  // 기존 DB에 저장된 직책이 목록에 없으면 맨 위에 임시 옵션으로 함께 표시
-  const optionsList = hasCurrent ? STAFF_ROLE_OPTIONS : [currentRole, ...STAFF_ROLE_OPTIONS];
-
-  const optionsHtml = optionsList
-    .filter(r => r && r.trim() !== '')
-    .map(r => `<option value="${escapeHTML(r)}" ${r === currentRole ? 'selected' : ''}>${escapeHTML(r)}</option>`)
-    .join('');
-
-  return `
-    <select class="inline-input" style="min-width: 145px; font-weight: 600;"
-      data-prev-role="${escapeHTML(currentRole)}"
-      onchange="handleManagerRoleDropdownChange(${Number(manager.id)}, this)">
-      ${optionsHtml}
-      <option value="__CUSTOM__">✏️ 직접 입력...</option>
-    </select>
-  `;
-}
-
-// 드롭다운 선택 시 실행되는 인사 발령 처리 함수
-async function handleManagerRoleDropdownChange(managerId, selectEl) {
-  const prevRole = selectEl.getAttribute('data-prev-role') || '';
-  let nextRole = selectEl.value;
-
-  if (!state.adminCodeToken) {
-    alert('관리자 인증이 필요합니다.');
-    selectEl.value = prevRole;
-    return;
-  }
-
-  // '직접 입력...'을 선택한 경우
-  if (nextRole === '__CUSTOM__') {
-    const input = prompt('변경할 새 직책을 직접 입력해 주세요:', prevRole);
-    if (!input || input.trim() === '' || input.trim() === prevRole) {
-      selectEl.value = prevRole;
-      return;
-    }
-    nextRole = input.trim();
-  }
-
-  if (nextRole === prevRole) return;
-
-  if (!confirm(`직책을 [${prevRole}]에서 [${nextRole}](으)로 변경하시겠습니까?`)) {
-    selectEl.value = prevRole;
-    return;
-  }
-
-  const { error } = await db.rpc('admin_update_manager_role', {
-    p_admin_code: state.adminCodeToken,
-    p_manager_id: Number(managerId),
-    p_new_role: nextRole
-  });
-
-  if (error) {
-    alert('직책 변경 실패: ' + error.message);
-    selectEl.value = prevRole;
+  if (error || !res || !res.success) {
+    alert('담당자 임명 실패: ' + (error?.message || '권한 오류'));
     return;
   }
 
   await fetchSurfaceData();
   showReceipt(
-    '인사 발령 (직책 변경 완료)',
-    `직책이 <strong>${escapeHTML(prevRole)}</strong>에서 <strong>${escapeHTML(nextRole)}</strong>(으)로 변경되었습니다.`
+    '직영 담당자 임명 및 전용 코드 발급 완료',
+    '담당자: <strong>' + escapeHTML(name.trim()) + '</strong> (' + escapeHTML(role.trim()) + ')<br>' +
+    '전용 보안 코드: <strong style="color:#b45309; font-size:15px;">' + escapeHTML(res.staff_code) + '</strong><br>' +
+    '* 위 코드를 해당 직원에게만 개인 DM으로 전달하세요.'
   );
 }
-// =========================================================
-// 10. 정산 결과 텍스트 원클릭 복사 기능 (디스코드 / 공지용)
-// =========================================================
-function initSettlementCopyButton() {
-  if (document.getElementById('copySettlementBtn')) return;
 
-  // '담당자별 거래 실적 및 예상 지급 급여' 텍스트가 들어있는 제목 직접 찾기
-  const headings = document.querySelectorAll('#adminSection h4, #adminSection h3, .card h4');
-  let targetHeading = null;
-
-  headings.forEach(el => {
-    if (el.textContent.includes('담당자별 거래 실적')) {
-      targetHeading = el;
-    }
+async function toggleManagerStatus(id, nextStatus) {
+  if (!state.adminCodeToken) return;
+  const { data: ok, error } = await db.rpc('admin_toggle_manager_status', {
+    p_code: state.adminCodeToken,
+    p_id: id,
+    p_status: nextStatus
   });
+  if (error || !ok) alert('근무 상태 변경 실패');
+  else await fetchSurfaceData();
+}
 
-  // 제목을 못 찾을 경우 '총 지급 예정 급여 합계' 옆에 버튼 추가
-  if (!targetHeading) {
-    const payrollEl = document.getElementById('statTotalPayroll');
-    targetHeading = payrollEl ? payrollEl.parentElement : null;
-  }
-
-  if (targetHeading) {
-    targetHeading.style.display = 'flex';
-    targetHeading.style.justifyContent = 'space-between';
-    targetHeading.style.alignItems = 'center';
-    targetHeading.style.flexWrap = 'wrap';
-    targetHeading.style.gap = '8px';
-
-    const copyBtn = document.createElement('button');
-    copyBtn.id = 'copySettlementBtn';
-    copyBtn.type = 'button';
-    copyBtn.className = 'btn btn-dark btn-sm';
-    copyBtn.innerHTML = '📋 디스코드용 정산 내역 복사';
-    copyBtn.onclick = copySettlementToClipboard;
-    targetHeading.appendChild(copyBtn);
+async function resetManagerDevice(id, name) {
+  if (!state.adminCodeToken) return;
+  if (!confirm('[' + name + '] 담당자의 기기 등록 잠금을 초기화하시겠습니까?')) return;
+  const { data: ok, error } = await db.rpc('admin_reset_manager_device', {
+    p_code: state.adminCodeToken,
+    p_id: id
+  });
+  if (error || !ok) alert('기기 초기화 실패');
+  else {
+    await fetchSurfaceData();
+    alert('[' + name + '] 담당자의 기기 잠금이 초기화되었습니다.');
   }
 }
 
-
-function copySettlementToClipboard() {
-  const totalSales = document.getElementById('statTotalSales')?.textContent || '0원';
-  const salesCount = document.getElementById('statSalesCount')?.textContent || '완료 0건';
-  const totalPurchases = document.getElementById('statTotalPurchases')?.textContent || '0원';
-  const purchaseCount = document.getElementById('statPurchaseCount')?.textContent || '완료 0건';
-  const netProfit = document.getElementById('statNetProfit')?.textContent || '0원';
-  const totalCount = document.getElementById('statTotalCount')?.textContent || '총 완료 거래 0건';
-  const totalPayroll = document.getElementById('statTotalPayroll')?.textContent || '0원';
-
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
+async function removeManager(id) {
+  if (!state.adminCodeToken) return;
+  if (!confirm('이 담당자를 해임 처리하시겠습니까? (발급된 보안 코드도 즉시 폐기됩니다)')) return;
+  const { data: ok, error } = await db.rpc('admin_remove_manager', {
+    p_code: state.adminCodeToken,
+    p_id: id
   });
-
-  // 담당자별 실적 행 데이터 수집
-  const rows = document.querySelectorAll('#adminStaffStatsBody tr');
-  const staffLines = [];
-
-  rows.forEach(tr => {
-    const tds = tr.querySelectorAll('td');
-    if (tds.length < 6) return;
-
-    const strongName = tds[0].querySelector('strong')?.textContent.trim() || '';
-    const rankInfo = tds[0].querySelector('div')?.textContent.trim() || '';
-    const count = tds[1].textContent.trim();
-    const totalHandled = tds[4].textContent.trim();
-    const pay = tds[5].textContent.trim();
-
-    const label = rankInfo ? `${strongName} [${rankInfo}]` : strongName;
-    staffLines.push(`• ${label} : ${count} / 총 취급 ${totalHandled} ➔ 급여 ${pay}`);
-  });
-
-  const staffSection = staffLines.length > 0
-    ? staffLines.join('\n')
-    : '• 집계된 완료 거래 내역이 없습니다.';
-
-  // 디스코드 붙여넣기용 마크다운 텍스트 포맷
-  const reportText = [
-    `📊 **[반타블랙 스토어] 정산 및 급여 내역 (${dateStr})**`,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    `💰 **총 판매 매출:** ${totalSales} (${salesCount})`,
-    `📦 **총 매입 지출:** ${totalPurchases} (${purchaseCount})`,
-    `📈 **스토어 순수익:** ${netProfit} (${totalCount})`,
-    `💵 **총 지급 예정 급여:** ${totalPayroll}`,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    `👤 **담당자별 실적 및 지급 급여**`,
-    staffSection
-  ].join('\n');
-
-  navigator.clipboard.writeText(reportText).then(() => {
-    showToastAlert(
-      '정산 내역 복사 완료',
-      '디스코드나 공지창에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.'
-    );
-  }).catch(err => {
-    console.error('복사 실패:', err);
-    alert('클립보드 복사에 실패했습니다. 브라우저 권한을 확인해 주세요.');
-  });
+  if (error || !ok) alert('담당자 해임 실패');
+  else await fetchSurfaceData();
 }
 
-// 정산 표가 그려질 때마다 복사 버튼이 유지되도록 기존 함수와 연결
-const _origRenderAdminSettlementStats = renderAdminSettlementStats;
-renderAdminSettlementStats = function () {
-  _origRenderAdminSettlementStats();
-  initSettlementCopyButton();
-};
-// ==========================================
-// 공지사항 & 모집공고 게시판 기능 (작성·수정·삭제)
-// ==========================================
-state.notices = [];
-state.editingNoticeId = null;
+async function toggleOwnStaffStatus() {
+  if (!state.currentStaff || !state.staffCodeToken) return;
+  const me = state.managers.find(m => m.id === state.currentStaff.id) || state.currentStaff;
+  const nextStatus = (me.status === '근무중') ? '부재중' : '근무중';
+
+  const { data: ok, error } = await db.rpc('staff_toggle_own_status', {
+    p_staff_code: state.staffCodeToken,
+    p_status: nextStatus
+  });
+  if (error || !ok) alert('출퇴근 상태 전환 실패');
+  else await fetchSurfaceData();
+}
+
+async function updateStaffItemStock(itemId, value) {
+  if (!state.currentStaff || !state.staffCodeToken) return;
+  const numVal = Math.max(0, parseInt(value, 10) || 0);
+  const { data: ok, error } = await db.rpc('staff_update_item_stock', {
+    p_staff_code: state.staffCodeToken,
+    p_item_id: itemId,
+    p_stock: numVal
+  });
+  if (error || !ok) alert('재고 수정 실패');
+  else await fetchSurfaceData();
+}
+// =========================================================
+// 10. 공지사항 및 모집공고 게시판 (지배인·매니저·총괄관리자 작성 가능)
+// =========================================================
+let editingNoticeId = null;
 
 function canWriteStoreNotice() {
   if (state.adminCodeToken) return true;
@@ -2093,272 +1809,382 @@ function canWriteStoreNotice() {
 }
 
 async function loadStoreNotices() {
+  const container = document.getElementById('noticeListContainer');
+  if (!container) return;
+  container.innerHTML = '<div style="text-align:center; color:#64748b; padding:24px;">게시글을 불러오는 중입니다...</div>';
+
+  const categoryName = state.currentFloor === 'RECRUIT' ? '모집공고' : '공지사항';
   const { data, error } = await db
     .from('store_notices')
     .select('*')
+    .eq('category', categoryName)
     .order('is_pinned', { ascending: false })
     .order('created_at', { ascending: false });
 
-  if (!error && data) {
-    state.notices = data;
-    renderStoreNotices();
-  }
-}
-
-function renderStoreNotices() {
-  const container = document.getElementById('noticeListContainer');
-  const writeBtn = document.getElementById('openWriteNoticeBtn');
-  const titleEl = document.getElementById('noticeBoardTitle');
-  const subEl = document.getElementById('noticeBoardSub');
-
-  if (writeBtn) {
-    writeBtn.classList.toggle('hidden', !canWriteStoreNotice());
-  }
-  if (!container) return;
-
-  const isRecruitTab = state.currentFloor === 'RECRUIT';
-  const targetCategory = isRecruitTab ? '모집공고' : '공지사항';
-
-  if (titleEl) {
-    titleEl.textContent = isRecruitTab ? '🤝 반타블랙 조직원·입점 모집공고' : '📢 반타블랙 공지사항';
-  }
-  if (subEl) {
-    subEl.textContent = isRecruitTab
-      ? '신입 조직원 가입 조건, 문의 담당자 및 입점 모집 요강을 확인하세요.'
-      : '스토어 주요 안내 및 시세·운영 공지를 확인하세요.';
-  }
-
-  const filtered = state.notices.filter(n => n.category === targetCategory);
-
-  if (filtered.length === 0) {
-    container.innerHTML = `<div style="text-align:center; color:#64748b; padding:36px 16px; background:#f8fafc; border-radius:10px;">현재 등록된 ${targetCategory} 글이 없습니다.</div>`;
+  if (error) {
+    container.innerHTML = '<div style="text-align:center; color:#dc2626; padding:24px;">게시글 로딩 실패: ' + escapeHTML(error.message) + '</div>';
     return;
   }
 
-  const isWriter = canWriteStoreNotice();
+  if (!data || data.length === 0) {
+    container.innerHTML = '<div style="text-align:center; color:#64748b; padding:32px; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1;">등록된 ' + categoryName + '이 없습니다.</div>';
+    return;
+  }
 
-  container.innerHTML = filtered.map(notice => {
-    const catBadge = notice.category === '모집공고'
-      ? '<span class="badge badge-approved">🤝 모집공고</span>'
-      : '<span class="badge badge-direct">📢 공지사항</span>';
-    const pinBadge = notice.is_pinned
-      ? '<span class="badge badge-wait" style="margin-right:4px;">📌 필독</span>'
+  const canEdit = canWriteStoreNotice();
+  container.innerHTML = data.map(post => {
+    const dateStr = post.created_at ? new Date(post.created_at).toLocaleString('ko-KR') : '';
+    const pinBadge = post.is_pinned ? '<span class="badge" style="background:#fef3c7; color:#b45309; margin-right:6px;">📌 필독</span>' : '';
+    const imgHTML = post.image_url
+      ? '<div style="margin-top:12px;"><img src="' + escapeHTML(post.image_url) + '" alt="첨부 이미지" style="max-width:100%; max-height:460px; border-radius:8px; border:1px solid #e2e8f0;" /></div>'
       : '';
-    const dateStr = notice.created_at ? new Date(notice.created_at).toLocaleDateString('ko-KR') : '';
-    const actionBtns = isWriter
-      ? `<button type="button" class="btn btn-blue btn-sm" onclick="openNoticeEditModal(${Number(notice.id)})">수정</button>` +
-        `<button type="button" class="btn btn-red btn-sm" onclick="deleteStoreNotice(${Number(notice.id)})">삭제</button>`
-      : '';
-    const imgHtml = notice.image_data
-      ? `<div style="margin-top:16px; text-align:center;"><img src="${escapeHTML(notice.image_data)}" alt="포스터" style="max-width:100%; max-height:720px; border-radius:10px; border:1px solid #e2e8f0; object-fit:contain;" /></div>`
+    const adminBtns = canEdit
+      ? '<div style="display:flex; gap:6px;">' +
+          '<button type="button" class="btn btn-gray btn-sm" onclick="openNoticeEditModal(' + post.id + ')">수정</button>' +
+          '<button type="button" class="btn btn-red btn-sm" onclick="deleteStoreNotice(' + post.id + ')">삭제</button>' +
+        '</div>'
       : '';
 
-    return `
-      <div style="border:1px solid ${notice.is_pinned ? '#fbbf24' : '#e2e8f0'}; background:${notice.is_pinned ? '#fffbeb' : '#ffffff'}; border-radius:12px; padding:20px;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; border-bottom:1px solid #f1f5f9; padding-bottom:10px;">
-          <div>
-            <div style="margin-bottom:6px;">${pinBadge}${catBadge}</div>
-            <h3 style="margin:0; font-size:17px; color:#0f172a;">${escapeHTML(notice.title)}</h3>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-            <span style="font-size:12px; color:#64748b; margin-right:4px;">${escapeHTML(notice.author_name)} · ${escapeHTML(dateStr)}</span>
-            ${actionBtns}
-          </div>
-        </div>
-        <div style="white-space:pre-wrap; font-size:14px; line-height:1.7; color:#1e293b; word-break:break-word;">${escapeHTML(notice.content)}</div>
-        ${imgHtml}
-      </div>
-    `;
+    return '<div style="background:#fff; border:1px solid ' + (post.is_pinned ? '#fcd34d' : '#e2e8f0') + '; border-radius:10px; padding:18px 20px;">' +
+      '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px; flex-wrap:wrap;">' +
+        '<div>' +
+          '<div style="font-size:16px; font-weight:800; color:#0f172a; margin-bottom:4px;">' + pinBadge + escapeHTML(post.title) + '</div>' +
+          '<div style="font-size:12px; color:#64748b;">작성자: <strong>' + escapeHTML(post.author_name || '관리자') + '</strong> (' + escapeHTML(post.author_role || '') + ') · ' + dateStr + '</div>' +
+        '</div>' +
+        adminBtns +
+      '</div>' +
+      '<div style="font-size:14px; color:#334155; white-space:pre-wrap; line-height:1.65;">' + escapeHTML(post.content) + '</div>' +
+      imgHTML +
+    '</div>';
   }).join('');
 }
 
 function toggleNoticeImageInput() {
-  const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value;
+  const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value || 'file';
   const fileEl = document.getElementById('noticeInputFile');
   const urlEl = document.getElementById('noticeInputUrl');
-  if (mode === 'url') {
-    fileEl.classList.add('hidden');
-    urlEl.classList.remove('hidden');
-  } else {
-    fileEl.classList.remove('hidden');
-    urlEl.classList.add('hidden');
-  }
+  if (fileEl) fileEl.classList.toggle('hidden', mode !== 'file');
+  if (urlEl) urlEl.classList.toggle('hidden', mode !== 'url');
 }
 
 function openNoticeWriteModal() {
-  state.editingNoticeId = null;
-  const modal = document.getElementById('noticeWriteModal');
-  const headerTitle = modal?.querySelector('h3');
-  const submitBtn = document.getElementById('submitNoticeBtn');
-  const catSelect = document.getElementById('noticeInputCategory');
-
-  if (headerTitle) headerTitle.textContent = '✍️ 공지 / 모집공고 작성';
-  if (submitBtn) submitBtn.textContent = '등록하기';
-  if (catSelect) {
-    catSelect.value = state.currentFloor === 'RECRUIT' ? '모집공고' : '공지사항';
-  }
-
+  editingNoticeId = null;
+  document.getElementById('noticeInputCategory').value = state.currentFloor === 'RECRUIT' ? '모집공고' : '공지사항';
+  document.getElementById('noticeInputPinned').checked = false;
   document.getElementById('noticeInputTitle').value = '';
   document.getElementById('noticeInputContent').value = '';
+  document.getElementById('noticeInputFile').value = '';
   document.getElementById('noticeInputUrl').value = '';
-  document.getElementById('noticeInputFile').value = '';
-  document.getElementById('noticeInputPinned').checked = false;
-
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('open', 'show', 'active');
-    modal.style.display = 'flex';
-  }
-}
-
-function openNoticeEditModal(noticeId) {
-  const notice = state.notices.find(n => Number(n.id) === Number(noticeId));
-  if (!notice) return;
-
-  state.editingNoticeId = Number(notice.id);
-  const modal = document.getElementById('noticeWriteModal');
-  const headerTitle = modal?.querySelector('h3');
-  const submitBtn = document.getElementById('submitNoticeBtn');
-
-  if (headerTitle) headerTitle.textContent = '✏️ 공지 / 모집공고 수정 (새 이미지 미선택 시 기존 이미지 유지)';
-  if (submitBtn) submitBtn.textContent = '수정 완료';
-
-  document.getElementById('noticeInputCategory').value = notice.category || '공지사항';
-  document.getElementById('noticeInputTitle').value = notice.title || '';
-  document.getElementById('noticeInputContent').value = notice.content || '';
-  document.getElementById('noticeInputPinned').checked = Boolean(notice.is_pinned);
-  document.getElementById('noticeInputFile').value = '';
-  document.getElementById('noticeInputUrl').value =
-    notice.image_data && notice.image_data.startsWith('http') ? notice.image_data : '';
-
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('open', 'show', 'active');
-    modal.style.display = 'flex';
-  }
+  document.getElementById('noticeWriteModal').classList.remove('hidden');
+  document.getElementById('noticeWriteModal').classList.add('show');
 }
 
 function closeNoticeWriteModal() {
-  state.editingNoticeId = null;
+  editingNoticeId = null;
   const modal = document.getElementById('noticeWriteModal');
   if (modal) {
-    modal.classList.remove('open', 'show', 'active');
+    modal.classList.remove('show');
     modal.classList.add('hidden');
-    modal.style.display = 'none';
   }
 }
-
-function compressNoticeImageFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 1000;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = reject;
-      img.src = e.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+async function openNoticeEditModal(postId) {
+  const { data, error } = await db.from('store_notices').select('*').eq('id', postId).single();
+  if (error || !data) {
+    alert('게시글 정보를 불러오지 못했습니다.');
+    return;
+  }
+  editingNoticeId = postId;
+  document.getElementById('noticeInputCategory').value = data.category || '공지사항';
+  document.getElementById('noticeInputPinned').checked = Boolean(data.is_pinned);
+  document.getElementById('noticeInputTitle').value = data.title || '';
+  document.getElementById('noticeInputContent').value = data.content || '';
+  document.getElementById('noticeInputFile').value = '';
+  document.getElementById('noticeInputUrl').value = data.image_url || '';
+  document.getElementById('noticeWriteModal').classList.remove('hidden');
+  document.getElementById('noticeWriteModal').classList.add('show');
 }
 
 async function submitStoreNotice() {
+  if (!canWriteStoreNotice()) {
+    alert('공지사항 작성 권한이 없습니다.');
+    return;
+  }
   const category = document.getElementById('noticeInputCategory').value;
+  const isPinned = document.getElementById('noticeInputPinned').checked;
   const title = document.getElementById('noticeInputTitle').value.trim();
   const content = document.getElementById('noticeInputContent').value.trim();
-  const isPinned = document.getElementById('noticeInputPinned').checked;
-  const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value;
-  const isEditMode = Boolean(state.editingNoticeId);
 
   if (!title || !content) {
     alert('제목과 본문 내용을 모두 입력해 주세요.');
     return;
   }
 
-  const btn = document.getElementById('submitNoticeBtn');
-  btn.disabled = true;
-  btn.textContent = isEditMode ? '수정 중...' : '등록 중...';
+  let imageUrl = document.getElementById('noticeInputUrl').value.trim() || null;
+  const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value || 'file';
+  const fileInput = document.getElementById('noticeInputFile');
 
-  try {
-    let imageData = '';
-    let hasNewImage = false;
-
-    if (mode === 'url') {
-      imageData = document.getElementById('noticeInputUrl').value.trim();
-      hasNewImage = Boolean(imageData);
-    } else {
-      const fileInput = document.getElementById('noticeInputFile');
-      if (fileInput.files && fileInput.files[0]) {
-        imageData = await compressNoticeImageFile(fileInput.files[0]);
-        hasNewImage = true;
-      }
+  if (mode === 'file' && fileInput && fileInput.files && fileInput.files[0]) {
+    const file = fileInput.files[0];
+    const ext = file.name.split('.').pop();
+    const fileName = 'notice_' + Date.now() + '.' + ext;
+    const { error: upErr } = await db.storage.from('store-posters').upload(fileName, file);
+    if (upErr) {
+      alert('이미지 업로드 실패: ' + upErr.message);
+      return;
     }
+    const { data: pubData } = db.storage.from('store-posters').getPublicUrl(fileName);
+    imageUrl = pubData?.publicUrl || null;
+  }
 
-    const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
+  const authorName = state.adminCodeToken ? '총괄 관리자' : (state.currentStaff?.name || '관리자');
+  const authorRole = state.adminCodeToken ? '총괄 관리자' : (state.currentStaff?.role || '관리자');
 
-    if (isEditMode) {
-      const { data, error } = await db.rpc('update_store_notice', {
-        p_admin_code: state.adminCodeToken || '',
-        p_staff_code: staffCode,
-        p_notice_id: state.editingNoticeId,
-        p_category: category,
-        p_title: title,
-        p_content: content,
-        p_image_data: imageData,
-        p_keep_existing_image: !hasNewImage,
-        p_is_pinned: isPinned
-      });
-
-      if (error || !data?.success) {
-        alert(data?.message || error?.message || '게시글 수정 중 오류가 발생했습니다.');
-        return;
-      }
-    } else {
-      const { data, error } = await db.rpc('create_store_notice', {
-        p_admin_code: state.adminCodeToken || '',
-        p_staff_code: staffCode,
-        p_category: category,
-        p_title: title,
-        p_content: content,
-        p_image_data: imageData,
-        p_is_pinned: isPinned
-      });
-
-      if (error || !data?.success) {
-        alert(data?.message || error?.message || '게시글 등록 중 오류가 발생했습니다.');
-        return;
-      }
+  if (editingNoticeId) {
+    const { data: ok, error } = await db.rpc('update_store_notice', {
+      p_id: editingNoticeId,
+      p_category: category,
+      p_title: title,
+      p_content: content,
+      p_image_url: imageUrl,
+      p_is_pinned: isPinned,
+      p_admin_code: state.adminCodeToken || null,
+      p_staff_code: state.staffCodeToken || null
+    });
+    if (error || !ok) {
+      alert('게시글 수정 실패: ' + (error?.message || '권한 오류'));
+      return;
     }
+  } else {
+    const { data: ok, error } = await db.rpc('create_store_notice', {
+      p_category: category,
+      p_title: title,
+      p_content: content,
+      p_image_url: imageUrl,
+      p_is_pinned: isPinned,
+      p_author_name: authorName,
+      p_author_role: authorRole,
+      p_admin_code: state.adminCodeToken || null,
+      p_staff_code: state.staffCodeToken || null
+    });
+    if (error || !ok) {
+      alert('게시글 등록 실패: ' + (error?.message || '권한 오류'));
+      return;
+    }
+  }
 
-    closeNoticeWriteModal();
-    await loadStoreNotices();
-  } finally {
-    btn.disabled = false;
-    btn.textContent = isEditMode ? '수정 완료' : '등록하기';
+  closeNoticeWriteModal();
+  await loadStoreNotices();
+}
+
+async function deleteStoreNotice(postId) {
+  if (!confirm('이 게시글을 삭제하시겠습니까?')) return;
+  const { data: ok, error } = await db.rpc('delete_store_notice', {
+    p_id: postId,
+    p_admin_code: state.adminCodeToken || null,
+    p_staff_code: state.staffCodeToken || null
+  });
+  if (error || !ok) {
+    alert('게시글 삭제 실패: ' + (error?.message || '권한 오류'));
+    return;
+  }
+  await loadStoreNotices();
+}
+// =========================================================
+// 11. 지하 세계 (MURDERHELP) 모드
+// =========================================================
+async function enterSecretMode() {
+  const pass = prompt('지하 물자 조달소 접근 코드를 입력하세요:');
+  if (!pass || !pass.trim()) return;
+
+  const { data: isValid, error } = await db.rpc('verify_secret_access_code', { p_code: pass.trim() });
+  if (error || !isValid) {
+    alert('접근 코드가 일치하지 않습니다.');
+    return;
+  }
+
+  document.body.classList.add('secret-mode');
+  document.getElementById('surfaceView').classList.add('hidden');
+  document.getElementById('surfaceNav').classList.add('hidden');
+  document.getElementById('headerActionBtns').classList.add('hidden');
+  document.getElementById('headerSearchBox').classList.add('hidden');
+  document.getElementById('secretView').classList.remove('hidden');
+  document.getElementById('secretNav').classList.remove('hidden');
+
+  await fetchSecretData();
+}
+
+function exitSecretMode() {
+  state.secretAdminToken = null;
+  state.secretLogs = [];
+  document.body.classList.remove('secret-mode');
+  document.getElementById('secretView').classList.add('hidden');
+  document.getElementById('secretNav').classList.add('hidden');
+  document.getElementById('surfaceView').classList.remove('hidden');
+  document.getElementById('surfaceNav').classList.remove('hidden');
+  document.getElementById('headerActionBtns').classList.remove('hidden');
+  document.getElementById('headerSearchBox').classList.remove('hidden');
+}
+
+async function fetchSecretData() {
+  const { data: itemsData } = await db.from('secret_items').select('*').order('id', { ascending: true });
+  if (itemsData) state.secretItems = itemsData;
+
+  if (state.secretAdminToken) {
+    const { data: logsData } = await db.rpc('get_secret_logs', { p_code: state.secretAdminToken });
+    if (Array.isArray(logsData)) state.secretLogs = logsData;
+  }
+  renderSecretAll();
+}
+
+function renderSecretAll() {
+  const isSecAdmin = Boolean(state.secretAdminToken);
+  document.getElementById('secretAdminSection').classList.toggle('hidden', !isSecAdmin);
+  const badge = document.getElementById('secretStatusBadge');
+  badge.textContent = isSecAdmin ? 'ACCESS: OVERLORD (ADMIN)' : 'ACCESS: OPERATIVE';
+
+  const pubBody = document.getElementById('secretPublicItemTableBody');
+  pubBody.innerHTML = state.secretItems.map(item => {
+    const stockText = Number(item.stock) <= 0
+      ? '<span style="color:#ef4444; font-weight:700;">재고 소진</span>'
+      : '<span style="color:#22c55e; font-weight:700;">' + Number(item.stock) + '개</span>';
+    return '<tr>' +
+      '<td><code style="color:#f87171;">' + escapeHTML(item.code) + '</code></td>' +
+      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+      '<td style="color:#a1a1aa; font-size:13px;">' + escapeHTML(item.description || '') + '</td>' +
+      '<td style="color:#fbbf24; font-weight:700;">' + Number(item.price).toLocaleString() + '원</td>' +
+      '<td>' + stockText + '</td>' +
+    '</tr>';
+  }).join('');
+
+  const admBody = document.getElementById('secretAdminItemTableBody');
+  admBody.innerHTML = state.secretItems.map(item => {
+    return '<tr>' +
+      '<td><code style="color:#f87171;">' + escapeHTML(item.code) + '</code></td>' +
+      '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+      '<td style="font-size:12px; color:#a1a1aa;">' + escapeHTML(item.description || '') + '</td>' +
+      '<td><input type="number" class="inline-input" value="' + Number(item.price) + '" onchange="updateSecretItemField(' + item.id + ', \'price\', this.value)" /></td>' +
+      '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="updateSecretItemField(' + item.id + ', \'stock\', this.value)" /></td>' +
+      '<td><button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => deleteSecretItem(' + item.id + '))">삭제</button></td>' +
+    '</tr>';
+  }).join('');
+
+  const logBody = document.getElementById('secretLogTableBody');
+  if (state.secretLogs.length === 0) {
+    logBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#71717a; padding:20px;">수신된 암호화 조달 요청이 없습니다.</td></tr>';
+  } else {
+    logBody.innerHTML = state.secretLogs.map(lg => {
+      return '<tr>' +
+        '<td><code style="color:#f87171;">' + escapeHTML(lg.log_code) + '</code></td>' +
+        '<td><strong>' + escapeHTML(lg.caller) + '</strong></td>' +
+        '<td>' + escapeHTML(lg.item) + '</td>' +
+        '<td>' + escapeHTML(lg.drop_location) + '</td>' +
+        '<td><span class="badge badge-rejected">' + escapeHTML(lg.status) + '</span></td>' +
+      '</tr>';
+    }).join('');
   }
 }
 
-async function deleteStoreNotice(noticeId) {
-if (!confirm('이 게시글을 삭제하시겠습니까?')) return;
-const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
-const { data, error } = await db.rpc('delete_store_notice', {
-p_admin_code: state.adminCodeToken || '',
-p_staff_code: staffCode,
-p_notice_id: noticeId
-});
-if (error || !data?.success) {
-alert(data?.message || '삭제 권한이 없거나 오류가 발생했습니다.');
-return;
+async function addSecretItem() {
+  if (!state.secretAdminToken) return;
+  const code = prompt('등급 코드를 입력하세요 (예: SPEC-05):');
+  if (!code || !code.trim()) return;
+  const name = prompt('특수 물자 이름을 입력하세요:');
+  if (!name || !name.trim()) return;
+  const desc = prompt('설명을 입력하세요:');
+  const price = Math.max(0, parseInt(prompt('공급 단가(원)를 입력하세요:', '100000'), 10) || 0);
+  const stock = Math.max(0, parseInt(prompt('초기 재고(개)를 입력하세요:', '5'), 10) || 0);
+
+  const { data: ok, error } = await db.rpc('secret_add_item', {
+    p_code: state.secretAdminToken,
+    p_item_code: code.trim(),
+    p_name: name.trim(),
+    p_desc: desc || '',
+    p_price: price,
+    p_stock: stock
+  });
+  if (error || !ok) alert('추가 실패');
+  else await fetchSecretData();
 }
-await loadStoreNotices();
+
+async function updateSecretItemField(id, field, value) {
+  if (!state.secretAdminToken) return;
+  const numVal = Math.max(0, parseInt(value, 10) || 0);
+  const { data: ok, error } = await db.rpc('secret_update_item', {
+    p_code: state.secretAdminToken,
+    p_id: id,
+    p_field: field,
+    p_value: numVal
+  });
+  if (error || !ok) alert('수정 실패');
+  else await fetchSecretData();
+}
+
+async function deleteSecretItem(id) {
+  if (!state.secretAdminToken) return;
+  if (!confirm('이 특수 물자를 삭제하시겠습니까?')) return;
+  const { data: ok, error } = await db.rpc('secret_delete_item', { p_code: state.secretAdminToken, p_id: id });
+  if (error || !ok) alert('삭제 실패');
+  else await fetchSecretData();
+}
+
+async function submitSecretOrder(formEl) {
+  const caller = document.getElementById('secCaller').value.trim();
+  const item = document.getElementById('secItem').value.trim();
+  const drop = document.getElementById('secDrop').value.trim();
+  const logCode = 'SEC-' + Math.floor(1000 + Math.random() * 9000);
+
+  const { error } = await db.from('secret_logs').insert([{
+    log_code: logCode,
+    caller: caller,
+    item: item,
+    drop_location: drop,
+    status: '접선 대기'
+  }]);
+
+  if (error) {
+    alert('암호화 전문 전송 실패: ' + error.message);
+    return;
+  }
+
+  formEl.reset();
+  if (state.secretAdminToken) await fetchSecretData();
+  showReceipt(
+    '암호화 전문 전송 완료 (' + logCode + ')',
+    '호출부호: <strong>' + escapeHTML(caller) + '</strong><br>지하 관리자에게 암호화 전문이 전달되었습니다.'
+  );
+}
+
+async function clearSecretLogs() {
+  if (!state.secretAdminToken) return;
+  if (!confirm('모든 조달 로그를 영구 파기하시겠습니까?')) return;
+  const { data: ok, error } = await db.rpc('secret_clear_logs', { p_code: state.secretAdminToken });
+  if (error || !ok) alert('파기 실패');
+  else await fetchSecretData();
+}
+
+function showReceipt(title, htmlContent) {
+  document.getElementById('receiptTitle').textContent = title;
+  document.getElementById('receiptContent').innerHTML = htmlContent;
+  document.getElementById('receiptModal').classList.add('show');
+}
+
+function closeModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.remove('show');
+}
+
+function scrollToOrderForm() {
+  switchWorkspaceTab('lobby');
+  if (state.currentFloor === 'ALL' || state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT') {
+    state.currentFloor = '1F 원자재관';
+    document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.floor === '1F 원자재관');
+    });
+    renderPublicItems();
+  }
+  const targetEl = document.getElementById('itemListCard');
+  if (targetEl) {
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 

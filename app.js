@@ -2081,13 +2081,22 @@ function openNoticeWriteModal() {
   if (catSelect) {
     catSelect.value = state.currentFloor === 'RECRUIT' ? '모집공고' : '공지사항';
   }
-  if (modal) modal.classList.add('open');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('open', 'show', 'active');
+    modal.style.display = 'flex';
+  }
 }
 
 function closeNoticeWriteModal() {
   const modal = document.getElementById('noticeWriteModal');
-  if (modal) modal.classList.remove('open');
+  if (modal) {
+    modal.classList.remove('open', 'show', 'active');
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+  }
 }
+
 
 function compressNoticeImageFile(file) {
   return new Promise((resolve, reject) => {

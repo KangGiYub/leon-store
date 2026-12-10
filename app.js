@@ -1161,11 +1161,19 @@ function copyManagerPhone(contact, name) {
 }
 
 function scrollToOrderForm() {
-  const targetEl = document.getElementById('publicOrderForm') || document.getElementById('itemListCard');
+  if (state.currentFloor === 'ALL') {
+    state.currentFloor = '1F 원자재관';
+    document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.floor === '1F 원자재관');
+    });
+    renderPublicItems();
+  }
+  const targetEl = document.getElementById('itemListCard');
   if (targetEl) {
     targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
+
 
 
 async function addManager() {

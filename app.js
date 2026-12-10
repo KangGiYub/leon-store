@@ -2148,9 +2148,11 @@ async function submitStoreNotice() {
       }
     }
 
+    const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
+
     const { data, error } = await db.rpc('create_store_notice', {
       p_admin_code: state.adminCodeToken || '',
-      p_staff_code: state.currentStaff ? state.currentStaff.staff_code : '',
+      p_staff_code: staffCode,
       p_category: category,
       p_title: title,
       p_content: content,
@@ -2159,7 +2161,7 @@ async function submitStoreNotice() {
     });
 
     if (error || !data?.success) {
-      alert(data?.message || '게시글 등록 중 오류가 발생했습니다.');
+      alert(data?.message || error?.message || '게시글 등록 중 오류가 발생했습니다.');
       return;
     }
 
@@ -2178,14 +2180,17 @@ async function submitStoreNotice() {
 
 async function deleteStoreNotice(noticeId) {
   if (!confirm('이 게시글을 삭제하시겠습니까?')) return;
+  const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
+
   const { data, error } = await db.rpc('delete_store_notice', {
     p_admin_code: state.adminCodeToken || '',
-    p_staff_code: state.currentStaff ? state.currentStaff.staff_code : '',
+    p_staff_code: staffCode,
     p_notice_id: noticeId
   });
   if (error || !data?.success) {
-    alert(data?.message || '삭제 권한이 없거나 오류가 발생했습니다.');
+    alert(data?.message || error?.message || '삭제 권한이 없거나 오류가 발생했습니다.');
     return;
   }
   await loadStoreNotices();
 }
+

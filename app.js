@@ -346,7 +346,9 @@ async function fetchSurfaceData() {
   if (managersRes.data) state.managers = managersRes.data;
   if (settingsRes?.data?.value !== undefined) {
     localStorage.setItem('vb_company_deposit_rate', String(settingsRes.data.value));
+  
   }
+  await loadStoreNotices();
 
 
   // 해임(삭제)된 직원이 현재 로그인 상태라면 즉시 강제 로그아웃
@@ -489,6 +491,7 @@ function renderAll() {
   renderPublicManagers();
   renderStaffWorkPanel();
   renderAdminPanel();
+  renderStoreNotices();
 }
 
 function renderPublicItems() {
@@ -505,6 +508,16 @@ function renderPublicItems() {
   if (c2) c2.textContent = '취급 품목 ' + state.items.filter(i => i.floor === '2F 정밀부품관').length + '종';
   if (c3) c3.textContent = '취급 품목 ' + state.items.filter(i => i.floor === '3F 명품관').length + '종';
 
+  const noticeSection = document.getElementById('noticeBoardSection');
+  if (state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT') {
+    if (itemCard) itemCard.classList.add('hidden');
+    if (noticeSection) noticeSection.classList.remove('hidden');
+    renderStoreNotices();
+    return;
+  } else {
+    if (noticeSection) noticeSection.classList.add('hidden');
+  }
+
   if (itemCard) {
     if (state.currentFloor === 'ALL') {
       itemCard.classList.add('hidden');
@@ -513,6 +526,7 @@ function renderPublicItems() {
       itemCard.classList.remove('hidden');
     }
   }
+
 
   const titleEl = document.getElementById('itemSectionTitle');
   if (titleEl) {
@@ -1956,3 +1970,213 @@ renderAdminSettlementStats = function () {
   _origRenderAdminSettlementStats();
   initSettlementCopyButton();
 };
+// ==========================================
+// 공지사항 & 모집공고 게시판 기능
+// ==========================================
+state.notices = [];
+
+function canWriteStoreNotice() {
+  if (state.adminCodeToken) return true;
+  if (state.currentStaff && state.currentStaff.role) {
+    return state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저');
+  }
+  return false;
+}
+
+async function loadStoreNotices() {
+  const { data, error } = await db
+    .from('store_notices')
+    .select('*')
+    .order('is_pinned', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (!error && data) {
+    state.notices = data;
+    renderStoreNotices();
+  }
+}
+
+function renderStoreNotices() {
+  const container = document.getElementById('noticeListContainer');
+  const writeBtn = document.getElementById('openWriteNoticeBtn');
+  const titleEl = document.getElementById('noticeBoardTitle');
+  const subEl = document.getElementById('noticeBoardSub');
+
+  if (writeBtn) {
+    writeBtn.classList.toggle('hidden', !canWriteStoreNotice());
+  }
+  if (!container) return;
+
+  const isRecruitTab = state.currentFloor === 'RECRUIT';
+  const targetCategory = isRecruitTab ? '모집공고' : '공지사항';
+
+  if (titleEl) {
+    titleEl.textContent = isRecruitTab ? '🤝 반타블랙 조직원·입점 모집공고' : '📢 반타블랙 공지사항';
+  }
+  if (subEl) {
+    subEl.textContent = isRecruitTab
+      ? '신입 조직원 가입 조건, 문의 담당자 및 입점 모집 요강을 확인하세요.'
+      : '스토어 주요 안내 및 시세·운영 공지를 확인하세요.';
+  }
+
+  const filtered = state.notices.filter(n => n.category === targetCategory);
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div style="text-align:center; color:#64748b; padding:36px 16px; background:#f8fafc; border-radius:10px;">현재 등록된 ${targetCategory} 글이 없습니다.</div>`;
+    return;
+  }
+
+  const isWriter = canWriteStoreNotice();
+
+  container.innerHTML = filtered.map(notice => {
+    const catBadge = notice.category === '모집공고'
+      ? '<span class="badge badge-approved">🤝 모집공고</span>'
+      : '<span class="badge badge-direct">📢 공지사항</span>';
+    const pinBadge = notice.is_pinned
+      ? '<span class="badge badge-wait" style="margin-right:4px;">📌 필독</span>'
+      : '';
+    const dateStr = notice.created_at ? new Date(notice.created_at).toLocaleDateString('ko-KR') : '';
+    const delBtn = isWriter
+      ? `<button type="button" class="btn btn-red btn-sm" onclick="deleteStoreNotice(${Number(notice.id)})">삭제</button>`
+      : '';
+    const imgHtml = notice.image_data
+      ? `<div style="margin-top:16px; text-align:center;"><img src="${escapeHTML(notice.image_data)}" alt="포스터" style="max-width:100%; max-height:720px; border-radius:10px; border:1px solid #e2e8f0; object-fit:contain;" /></div>`
+      : '';
+
+    return `
+      <div style="border:1px solid ${notice.is_pinned ? '#fbbf24' : '#e2e8f0'}; background:${notice.is_pinned ? '#fffbeb' : '#ffffff'}; border-radius:12px; padding:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; border-bottom:1px solid #f1f5f9; padding-bottom:10px;">
+          <div>
+            <div style="margin-bottom:6px;">${pinBadge}${catBadge}</div>
+            <h3 style="margin:0; font-size:17px; color:#0f172a;">${escapeHTML(notice.title)}</h3>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+            <span style="font-size:12px; color:#64748b;">${escapeHTML(notice.author_name)} · ${escapeHTML(dateStr)}</span>
+            ${delBtn}
+          </div>
+        </div>
+        <div style="white-space:pre-wrap; font-size:14px; line-height:1.7; color:#1e293b; word-break:break-word;">${escapeHTML(notice.content)}</div>
+        ${imgHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleNoticeImageInput() {
+  const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value;
+  const fileEl = document.getElementById('noticeInputFile');
+  const urlEl = document.getElementById('noticeInputUrl');
+  if (mode === 'url') {
+    fileEl.classList.add('hidden');
+    urlEl.classList.remove('hidden');
+  } else {
+    fileEl.classList.remove('hidden');
+    urlEl.classList.add('hidden');
+  }
+}
+
+function openNoticeWriteModal() {
+  const modal = document.getElementById('noticeWriteModal');
+  const catSelect = document.getElementById('noticeInputCategory');
+  if (catSelect) {
+    catSelect.value = state.currentFloor === 'RECRUIT' ? '모집공고' : '공지사항';
+  }
+  if (modal) modal.classList.add('open');
+}
+
+function closeNoticeWriteModal() {
+  const modal = document.getElementById('noticeWriteModal');
+  if (modal) modal.classList.remove('open');
+}
+
+function compressNoticeImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1000;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function submitStoreNotice() {
+  const category = document.getElementById('noticeInputCategory').value;
+  const title = document.getElementById('noticeInputTitle').value.trim();
+  const content = document.getElementById('noticeInputContent').value.trim();
+  const isPinned = document.getElementById('noticeInputPinned').checked;
+  const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value;
+
+  if (!title || !content) {
+    alert('제목과 본문 내용을 모두 입력해 주세요.');
+    return;
+  }
+
+  const btn = document.getElementById('submitNoticeBtn');
+  btn.disabled = true;
+  btn.textContent = '등록 중...';
+
+  try {
+    let imageData = '';
+    if (mode === 'url') {
+      imageData = document.getElementById('noticeInputUrl').value.trim();
+    } else {
+      const fileInput = document.getElementById('noticeInputFile');
+      if (fileInput.files && fileInput.files[0]) {
+        imageData = await compressNoticeImageFile(fileInput.files[0]);
+      }
+    }
+
+    const { data, error } = await db.rpc('create_store_notice', {
+      p_admin_code: state.adminCodeToken || '',
+      p_staff_code: state.currentStaff ? state.currentStaff.staff_code : '',
+      p_category: category,
+      p_title: title,
+      p_content: content,
+      p_image_data: imageData,
+      p_is_pinned: isPinned
+    });
+
+    if (error || !data?.success) {
+      alert(data?.message || '게시글 등록 중 오류가 발생했습니다.');
+      return;
+    }
+
+    document.getElementById('noticeInputTitle').value = '';
+    document.getElementById('noticeInputContent').value = '';
+    document.getElementById('noticeInputUrl').value = '';
+    document.getElementById('noticeInputFile').value = '';
+    document.getElementById('noticeInputPinned').checked = false;
+    closeNoticeWriteModal();
+    await loadStoreNotices();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '등록하기';
+  }
+}
+
+async function deleteStoreNotice(noticeId) {
+  if (!confirm('이 게시글을 삭제하시겠습니까?')) return;
+  const { data, error } = await db.rpc('delete_store_notice', {
+    p_admin_code: state.adminCodeToken || '',
+    p_staff_code: state.currentStaff ? state.currentStaff.staff_code : '',
+    p_notice_id: noticeId
+  });
+  if (error || !data?.success) {
+    alert(data?.message || '삭제 권한이 없거나 오류가 발생했습니다.');
+    return;
+  }
+  await loadStoreNotices();
+}

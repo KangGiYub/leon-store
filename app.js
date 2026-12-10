@@ -987,7 +987,12 @@ function renderAdminPanel() {
   const section = document.getElementById('adminSection');
   const navBtn = document.getElementById('adminNavBtn');
 
-  if (!state.adminCodeToken) {
+  const isMasterAdmin = Boolean(state.adminCodeToken);
+  const isGeneralManager = Boolean(
+    state.currentStaff && state.currentStaff.role && state.currentStaff.role.includes('지배인')
+  );
+
+  if (!isMasterAdmin && !isGeneralManager) {
     section.classList.add('hidden');
     navBtn.classList.remove('admin-active');
     navBtn.textContent = '관리자 설정';
@@ -995,13 +1000,34 @@ function renderAdminPanel() {
   }
 
   section.classList.remove('hidden');
-  navBtn.classList.add('admin-active');
-  navBtn.textContent = '관리자 인증됨';
-  renderAdminSettlementStats();
-    const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
-  if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
-    renderAdminDepositSummary();
+
+  if (isMasterAdmin) {
+    navBtn.classList.add('admin-active');
+    navBtn.textContent = '관리자 인증됨';
+  } else {
+    navBtn.classList.remove('admin-active');
+    navBtn.textContent = '관리자 설정';
+  }
+
   const itemTbody = document.getElementById('adminItemTableBody');
+  const mgrTbody = document.getElementById('adminManagerTableBody');
+  const itemCard = itemTbody ? itemTbody.closest('.card') || itemTbody.parentElement?.parentElement : null;
+  const mgrCard = mgrTbody ? mgrTbody.closest('.card') || mgrTbody.parentElement?.parentElement : null;
+
+  if (itemCard && itemCard !== section) {
+    itemCard.classList.toggle('hidden', !isMasterAdmin);
+  }
+  if (mgrCard && mgrCard !== section) {
+    mgrCard.classList.toggle('hidden', !isMasterAdmin);
+  }
+
+  renderAdminSettlementStats();
+  const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
+  if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
+  renderAdminDepositSummary();
+
+  if (!isMasterAdmin) return;
+
   itemTbody.innerHTML = state.items.map(item => {
     const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
     return '<tr>' +
@@ -1016,7 +1042,6 @@ function renderAdminPanel() {
       '</tr>';
   }).join('');
 
-  const mgrTbody = document.getElementById('adminManagerTableBody');
   if (mgrTbody) {
     const list = state.adminManagers.length > 0 ? state.adminManagers : state.managers;
     if (list.length === 0) {
@@ -1071,6 +1096,7 @@ function renderAdminPanel() {
     }
   }
 }
+
 
 async function resetStaffDevice(mgrId, name, regenerateCode) {
   const msg = regenerateCode

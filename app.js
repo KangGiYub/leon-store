@@ -1102,8 +1102,10 @@ function renderPublicManagers() {
   const container = document.getElementById('publicManagerWidgetList');
   const statusBadge = document.getElementById('storeOpenStatusBadge');
 
-  // 상단 배너 실시간 영업 상태 뱃지 갱신
+  // 근무 가능(출근) 상태인 담당자만 필터링
   const workingManagers = state.managers.filter((mgr) => mgr.is_working !== false);
+
+  // 상단 배너 실시간 영업 상태 뱃지 갱신
   if (statusBadge) {
     if (workingManagers.length > 0) {
       statusBadge.innerHTML = `<span style="background:#10b981;"></span> 🟢 현재 영업중 (근무 ${workingManagers.length}명)`;
@@ -1120,29 +1122,24 @@ function renderPublicManagers() {
 
   if (!container) return;
 
-  if (state.managers.length === 0) {
-    container.innerHTML = '<div style="text-align:center; color:#64748b; font-size:12px; padding:10px 0;">등록된 직영 담당자가 없습니다.</div>';
+  // 근무 중인 직원이 없으면 퇴근 직원 목록/연락처를 숨기고 안내 문구만 표시
+  if (workingManagers.length === 0) {
+    container.innerHTML =
+      '<div style="text-align:center; color:#64748b; font-size:12px; padding:14px 8px; line-height:1.5; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1;">' +
+      '현재 근무 중인 담당자가 없습니다.<br>거래 예약을 남겨주시면<br>출근 후 순차 연락드립니다.' +
+      '</div>';
     return;
   }
 
-  const sortedManagers = [...state.managers].sort((a, b) => {
-    const aWork = a.is_working !== false ? 1 : 0;
-    const bWork = b.is_working !== false ? 1 : 0;
-    return bWork - aWork;
-  });
-
-  container.innerHTML = sortedManagers.map((mgr) => {
-    const working = mgr.is_working !== false;
-    const statusBadgeHtml = working
-      ? '<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>'
-      : '<span class="badge badge-rejected" style="font-size:11px; padding:2px 6px;">퇴근</span>';
+  // 근무 가능 직원의 이름과 연락처만 표시
+  container.innerHTML = workingManagers.map((mgr) => {
     const safeName = escapeHTML(mgr.name);
     const safeContact = escapeHTML(mgr.contact || '연락처 미등록');
 
-    return '<div class="manager-widget-item" onclick="copyManagerPhone(\'' + safeContact + '\', \'' + safeName + '\')" title="클릭 시 연락처 복사" style="cursor:pointer; ' + (working ? 'border-left: 3px solid #16a34a;' : 'opacity: 0.75;') + '">' +
+    return '<div class="manager-widget-item" onclick="copyManagerPhone(\'' + safeContact + '\', \'' + safeName + '\')" title="클릭 시 연락처 복사" style="cursor:pointer; border-left: 3px solid #16a34a;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
       '<strong style="font-size:13px; color:#0f172a;">' + safeName + '</strong>' +
-      statusBadgeHtml +
+      '<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>' +
       '</div>' +
       '<div style="font-size:11px; color:#64748b; font-weight:700; margin-bottom:2px;">' + escapeHTML(mgr.role) + '</div>' +
       '<div style="font-size:12px; color:#475569; font-family:monospace; display:flex; justify-content:space-between; align-items:center;">' +
@@ -1152,6 +1149,7 @@ function renderPublicManagers() {
       '</div>';
   }).join('');
 }
+
 
 function copyManagerPhone(contact, name) {
   if (!contact || contact === '연락처 미등록') return;

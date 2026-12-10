@@ -171,6 +171,12 @@ function setupRealtimeSubscriptions() {
       }
     })
     .subscribe();
+  
+  db.channel('public:store_notices')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'store_notices' }, () => {
+      loadStoreNotices();
+    })
+    .subscribe();
 
   db.channel('public:secret_items')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'secret_items' }, () => {
@@ -563,6 +569,43 @@ function renderPublicItems() {
   }).join('');
 }
 
+function getMyOrderCodes() {
+  try {
+    return JSON.parse(localStorage.getItem('vb_my_order_codes') || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveMyOrderCode(orderCode) {
+  const list = getMyOrderCodes();
+  if (!list.includes(orderCode)) {
+    list.push(orderCode);
+    localStorage.setItem('vb_my_order_codes', JSON.stringify(list));
+  }
+}
+
+function verifyAndRevealHandler(orderCode) {
+  const ord = state.orders.find(o => o.order_code === orderCode);
+  if (!ord) return;
+
+  const parts = String(ord.buyer || '').split('/');
+  const savedContact = (parts[1] || '').replace(/[^0-9]/g, '');
+
+  const input = prompt('거래 신청 시 입력한 본인 연락처(인게임 번호)를 입력하세요:');
+  if (!input) return;
+
+  const cleanInput = input.replace(/[^0-9]/g, '');
+  if (!savedContact || cleanInput !== savedContact) {
+    alert('신청 시 입력한 연락처와 일치하지 않습니다.');
+    return;
+  }
+
+  saveMyOrderCode(orderCode);
+  renderOrders();
+  showToastAlert('본인 확인 완료', '신청하신 거래의 담당자 연락처가 표시됩니다.');
+}
+
 function renderOrders() {
   const activeTbody = document.getElementById('orderTableBody');
   const completedTbody = document.getElementById('completedOrderTableBody');
@@ -577,18 +620,42 @@ function renderOrders() {
     if (clearCompBtn) clearCompBtn.classList.add('hidden');
   }
 
-  // 직원 또는 관리자 로그인 여부 확인
   const isStaffOrAdmin = Boolean(state.adminCodeToken || state.currentStaff);
+  const myOrderCodes = getMyOrderCodes();
 
-  // 권한별 신청자 정보 표시 (외부인은 닉네임만, 직원은 닉네임 + 연락처 전체 표시)
-  const formatBuyerDisplay = (rawBuyer) => {
+  const formatBuyerDisplay = (rawBuyer, isMyOrder) => {
     const str = String(rawBuyer || '').trim();
-    if (isStaffOrAdmin) {
+    if (isStaffOrAdmin || isMyOrder) {
       return escapeHTML(str);
     }
     const parts = str.split('/');
     const nicknameOnly = parts[0].trim();
     return escapeHTML(nicknameOnly) + ' <span style="color:#94a3b8; font-size:11px;">(연락처 비공개)</span>';
+  };
+
+  const formatHandlerDisplay = (ord, isMyOrder, includeMgrLookup = false) => {
+    let handlerText = ord.handler_name || '';
+    if (!handlerText) {
+      return '<span style="color:#94a3b8; font-size:12px;">미배정</span>';
+    }
+
+    if (includeMgrLookup && state.managers.length > 0) {
+      const matchedMgr = state.managers.find(m => handlerText.includes(m.name));
+      if (matchedMgr && !handlerText.includes(matchedMgr.contact)) {
+        handlerText = matchedMgr.name + ' (' + matchedMgr.contact + ')';
+      }
+    }
+
+    if (isStaffOrAdmin || isMyOrder) {
+      return '<span class="badge badge-direct">' + escapeHTML(handlerText) + '</span>';
+    }
+
+    const nameOnly = handlerText.split('(')[0].trim();
+    const safeCode = escapeHTML(ord.order_code);
+    return (
+      '<span class="badge badge-direct">' + escapeHTML(nameOnly) + '</span> ' +
+      '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler(\'' + safeCode + '\')">📞 번호확인</button>'
+    );
   };
 
   const getOrderTotal = (ord) => {
@@ -606,6 +673,8 @@ function renderOrders() {
     activeTbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>';
   } else {
     activeTbody.innerHTML = activeOrders.map(ord => {
+      const isMyOrder = myOrderCodes.includes(ord.order_code);
+
       let statusBadge = '<span class="badge badge-wait">심사대기</span>';
       if (ord.status === '거래승인') statusBadge = '<span class="badge badge-approved">거래승인</span>';
       if (ord.status === '거절') statusBadge = '<span class="badge badge-rejected">거절</span>';
@@ -624,19 +693,16 @@ function renderOrders() {
       }
 
       const displayTotal = getOrderTotal(ord);
-      const handlerDisplay = ord.handler_name
-        ? '<span class="badge badge-direct">' + escapeHTML(ord.handler_name) + '</span>'
-        : '<span style="color:#94a3b8; font-size:12px;">미배정</span>';
       const shopBadgeClass = ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
 
       return '<tr>' +
-        '<td><strong>' + escapeHTML(ord.order_code) + '</strong></td>' +
+        '<td><strong>' + escapeHTML(ord.order_code) + '</strong>' + (isMyOrder ? ' <span class="badge badge-approved" style="font-size:10px;">내 신청</span>' : '') + '</td>' +
         '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
         '<td>' + escapeHTML(ord.type) + '</td>' +
         '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
         '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
-        '<td>' + formatBuyerDisplay(ord.buyer) + '</td>' +
-        '<td>' + handlerDisplay + '</td>' +
+        '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
+        '<td>' + formatHandlerDisplay(ord, isMyOrder, false) + '</td>' +
         '<td>' + statusBadge + '</td>' +
         '<td>' + actionBtns + '</td>' +
         '</tr>';
@@ -648,33 +714,25 @@ function renderOrders() {
       completedTbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>';
     } else {
       completedTbody.innerHTML = completedOrders.map(ord => {
+        const isMyOrder = myOrderCodes.includes(ord.order_code);
         const displayTotal = getOrderTotal(ord);
-        let handlerText = ord.handler_name || '';
-        if (handlerText && state.managers.length > 0) {
-          const matchedMgr = state.managers.find(m => handlerText.includes(m.name));
-          if (matchedMgr && !handlerText.includes(matchedMgr.contact)) {
-            handlerText = matchedMgr.name + ' (' + matchedMgr.contact + ')';
-          }
-        }
-        const handlerDisplay = handlerText
-          ? '<span class="badge badge-direct">' + escapeHTML(handlerText) + '</span>'
-          : '<span style="color:#94a3b8; font-size:12px;">-</span>';
         const shopBadgeClass = ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
 
         return '<tr>' +
-          '<td><strong>' + escapeHTML(ord.order_code) + '</strong></td>' +
+          '<td><strong>' + escapeHTML(ord.order_code) + '</strong>' + (isMyOrder ? ' <span class="badge badge-approved" style="font-size:10px;">내 신청</span>' : '') + '</td>' +
           '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
           '<td>' + escapeHTML(ord.type) + '</td>' +
           '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
           '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
-          '<td>' + formatBuyerDisplay(ord.buyer) + '</td>' +
-          '<td>' + handlerDisplay + '</td>' +
+          '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
+          '<td>' + formatHandlerDisplay(ord, isMyOrder, true) + '</td>' +
           '<td><span class="badge badge-done">거래완료</span></td>' +
           '</tr>';
       }).join('');
     }
   }
 }
+
 
 
 // 관리자 패널에서 가려진 직원 코드 5초간 임시 표시 후 자동 마스킹 복귀
@@ -1324,6 +1382,7 @@ async function confirmOrderSubmit() {
   }]);
 
   if (error) throw error;
+  saveMyOrderCode(orderCode);
   closeModal('orderModal');
   await fetchSurfaceData();
 

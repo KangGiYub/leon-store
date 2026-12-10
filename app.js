@@ -1594,7 +1594,7 @@ async function editItemField(itemId, field, value) {
     if (error || !ok) alert('수정 실패');
     else await fetchSurfaceData();
   } else if (state.staffCodeToken && field === 'stock') {
-    const { data: ok, error } = await db.rpc('staff_update_item_stock', {
+    const { data: ok, error } = await db.rpc('staff_update_stock', {
       p_staff_code: state.staffCodeToken,
       p_id: itemId,
       p_stock: numVal

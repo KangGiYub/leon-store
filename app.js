@@ -2030,9 +2030,10 @@ renderAdminSettlementStats = function () {
   initSettlementCopyButton();
 };
 // ==========================================
-// 공지사항 & 모집공고 게시판 기능
+// 공지사항 & 모집공고 게시판 기능 (작성·수정·삭제)
 // ==========================================
 state.notices = [];
+state.editingNoticeId = null;
 
 function canWriteStoreNotice() {
   if (state.adminCodeToken) return true;
@@ -2095,8 +2096,9 @@ function renderStoreNotices() {
       ? '<span class="badge badge-wait" style="margin-right:4px;">📌 필독</span>'
       : '';
     const dateStr = notice.created_at ? new Date(notice.created_at).toLocaleDateString('ko-KR') : '';
-    const delBtn = isWriter
-      ? `<button type="button" class="btn btn-red btn-sm" onclick="deleteStoreNotice(${Number(notice.id)})">삭제</button>`
+    const actionBtns = isWriter
+      ? `<button type="button" class="btn btn-blue btn-sm" onclick="openNoticeEditModal(${Number(notice.id)})">수정</button>` +
+        `<button type="button" class="btn btn-red btn-sm" onclick="deleteStoreNotice(${Number(notice.id)})">삭제</button>`
       : '';
     const imgHtml = notice.image_data
       ? `<div style="margin-top:16px; text-align:center;"><img src="${escapeHTML(notice.image_data)}" alt="포스터" style="max-width:100%; max-height:720px; border-radius:10px; border:1px solid #e2e8f0; object-fit:contain;" /></div>`
@@ -2109,9 +2111,9 @@ function renderStoreNotices() {
             <div style="margin-bottom:6px;">${pinBadge}${catBadge}</div>
             <h3 style="margin:0; font-size:17px; color:#0f172a;">${escapeHTML(notice.title)}</h3>
           </div>
-          <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-            <span style="font-size:12px; color:#64748b;">${escapeHTML(notice.author_name)} · ${escapeHTML(dateStr)}</span>
-            ${delBtn}
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <span style="font-size:12px; color:#64748b; margin-right:4px;">${escapeHTML(notice.author_name)} · ${escapeHTML(dateStr)}</span>
+            ${actionBtns}
           </div>
         </div>
         <div style="white-space:pre-wrap; font-size:14px; line-height:1.7; color:#1e293b; word-break:break-word;">${escapeHTML(notice.content)}</div>
@@ -2135,11 +2137,51 @@ function toggleNoticeImageInput() {
 }
 
 function openNoticeWriteModal() {
+  state.editingNoticeId = null;
   const modal = document.getElementById('noticeWriteModal');
+  const headerTitle = modal?.querySelector('h3');
+  const submitBtn = document.getElementById('submitNoticeBtn');
   const catSelect = document.getElementById('noticeInputCategory');
+
+  if (headerTitle) headerTitle.textContent = '✍️ 공지 / 모집공고 작성';
+  if (submitBtn) submitBtn.textContent = '등록하기';
   if (catSelect) {
     catSelect.value = state.currentFloor === 'RECRUIT' ? '모집공고' : '공지사항';
   }
+
+  document.getElementById('noticeInputTitle').value = '';
+  document.getElementById('noticeInputContent').value = '';
+  document.getElementById('noticeInputUrl').value = '';
+  document.getElementById('noticeInputFile').value = '';
+  document.getElementById('noticeInputPinned').checked = false;
+
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('open', 'show', 'active');
+    modal.style.display = 'flex';
+  }
+}
+
+function openNoticeEditModal(noticeId) {
+  const notice = state.notices.find(n => Number(n.id) === Number(noticeId));
+  if (!notice) return;
+
+  state.editingNoticeId = Number(notice.id);
+  const modal = document.getElementById('noticeWriteModal');
+  const headerTitle = modal?.querySelector('h3');
+  const submitBtn = document.getElementById('submitNoticeBtn');
+
+  if (headerTitle) headerTitle.textContent = '✏️ 공지 / 모집공고 수정 (새 이미지 미선택 시 기존 이미지 유지)';
+  if (submitBtn) submitBtn.textContent = '수정 완료';
+
+  document.getElementById('noticeInputCategory').value = notice.category || '공지사항';
+  document.getElementById('noticeInputTitle').value = notice.title || '';
+  document.getElementById('noticeInputContent').value = notice.content || '';
+  document.getElementById('noticeInputPinned').checked = Boolean(notice.is_pinned);
+  document.getElementById('noticeInputFile').value = '';
+  document.getElementById('noticeInputUrl').value =
+    notice.image_data && notice.image_data.startsWith('http') ? notice.image_data : '';
+
   if (modal) {
     modal.classList.remove('hidden');
     modal.classList.add('open', 'show', 'active');
@@ -2148,6 +2190,7 @@ function openNoticeWriteModal() {
 }
 
 function closeNoticeWriteModal() {
+  state.editingNoticeId = null;
   const modal = document.getElementById('noticeWriteModal');
   if (modal) {
     modal.classList.remove('open', 'show', 'active');
@@ -2155,7 +2198,6 @@ function closeNoticeWriteModal() {
     modal.style.display = 'none';
   }
 }
-
 
 function compressNoticeImageFile(file) {
   return new Promise((resolve, reject) => {
@@ -2186,6 +2228,7 @@ async function submitStoreNotice() {
   const content = document.getElementById('noticeInputContent').value.trim();
   const isPinned = document.getElementById('noticeInputPinned').checked;
   const mode = document.querySelector('input[name="noticeImgMode"]:checked')?.value;
+  const isEditMode = Boolean(state.editingNoticeId);
 
   if (!title || !content) {
     alert('제목과 본문 내용을 모두 입력해 주세요.');
@@ -2194,62 +2237,79 @@ async function submitStoreNotice() {
 
   const btn = document.getElementById('submitNoticeBtn');
   btn.disabled = true;
-  btn.textContent = '등록 중...';
+  btn.textContent = isEditMode ? '수정 중...' : '등록 중...';
 
   try {
     let imageData = '';
+    let hasNewImage = false;
+
     if (mode === 'url') {
       imageData = document.getElementById('noticeInputUrl').value.trim();
+      hasNewImage = Boolean(imageData);
     } else {
       const fileInput = document.getElementById('noticeInputFile');
       if (fileInput.files && fileInput.files[0]) {
         imageData = await compressNoticeImageFile(fileInput.files[0]);
+        hasNewImage = true;
       }
     }
 
     const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
 
-    const { data, error } = await db.rpc('create_store_notice', {
-      p_admin_code: state.adminCodeToken || '',
-      p_staff_code: staffCode,
-      p_category: category,
-      p_title: title,
-      p_content: content,
-      p_image_data: imageData,
-      p_is_pinned: isPinned
-    });
+    if (isEditMode) {
+      const { data, error } = await db.rpc('update_store_notice', {
+        p_admin_code: state.adminCodeToken || '',
+        p_staff_code: staffCode,
+        p_notice_id: state.editingNoticeId,
+        p_category: category,
+        p_title: title,
+        p_content: content,
+        p_image_data: imageData,
+        p_keep_existing_image: !hasNewImage,
+        p_is_pinned: isPinned
+      });
 
-    if (error || !data?.success) {
-      alert(data?.message || error?.message || '게시글 등록 중 오류가 발생했습니다.');
-      return;
+      if (error || !data?.success) {
+        alert(data?.message || error?.message || '게시글 수정 중 오류가 발생했습니다.');
+        return;
+      }
+    } else {
+      const { data, error } = await db.rpc('create_store_notice', {
+        p_admin_code: state.adminCodeToken || '',
+        p_staff_code: staffCode,
+        p_category: category,
+        p_title: title,
+        p_content: content,
+        p_image_data: imageData,
+        p_is_pinned: isPinned
+      });
+
+      if (error || !data?.success) {
+        alert(data?.message || error?.message || '게시글 등록 중 오류가 발생했습니다.');
+        return;
+      }
     }
 
-    document.getElementById('noticeInputTitle').value = '';
-    document.getElementById('noticeInputContent').value = '';
-    document.getElementById('noticeInputUrl').value = '';
-    document.getElementById('noticeInputFile').value = '';
-    document.getElementById('noticeInputPinned').checked = false;
     closeNoticeWriteModal();
     await loadStoreNotices();
   } finally {
     btn.disabled = false;
-    btn.textContent = '등록하기';
+    btn.textContent = isEditMode ? '수정 완료' : '등록하기';
   }
 }
 
 async function deleteStoreNotice(noticeId) {
-  if (!confirm('이 게시글을 삭제하시겠습니까?')) return;
-  const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
-
-  const { data, error } = await db.rpc('delete_store_notice', {
-    p_admin_code: state.adminCodeToken || '',
-    p_staff_code: staffCode,
-    p_notice_id: noticeId
-  });
-  if (error || !data?.success) {
-    alert(data?.message || error?.message || '삭제 권한이 없거나 오류가 발생했습니다.');
-    return;
-  }
-  await loadStoreNotices();
+if (!confirm('이 게시글을 삭제하시겠습니까?')) return;
+const staffCode = state.staffCodeToken || state.currentStaff?.staff_code || '';
+const { data, error } = await db.rpc('delete_store_notice', {
+p_admin_code: state.adminCodeToken || '',
+p_staff_code: staffCode,
+p_notice_id: noticeId
+});
+if (error || !data?.success) {
+alert(data?.message || '삭제 권한이 없거나 오류가 발생했습니다.');
+return;
+}
+await loadStoreNotices();
 }
 

@@ -126,10 +126,20 @@ function showToastAlert(title, message, isSecret = false) {
 // 3. 초기화 및 이벤트 바인딩 + SUPABASE REALTIME 구독
 // =========================================================
 document.addEventListener('DOMContentLoaded', () => {
+  const savedStaff = sessionStorage.getItem('vb_staff_session');
+  if (savedStaff) {
+    try {
+      const parsed = JSON.parse(savedStaff);
+      state.currentStaff = parsed.staff;
+      state.staffCodeToken = parsed.token;
+    } catch (e) {}
+  }
+
   bindEvents();
   fetchSurfaceData();
   setupRealtimeSubscriptions();
 });
+
 
 function setupRealtimeSubscriptions() {
   db.channel('public:items')
@@ -277,9 +287,11 @@ function bindEvents() {
     staffLogoutBtn.addEventListener('click', () => {
       state.currentStaff = null;
       state.staffCodeToken = null;
+      sessionStorage.removeItem('vb_staff_session');
       renderAll();
     });
   }
+
 
   document.getElementById('orderSubmitForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -419,6 +431,8 @@ async function handleStaffAuth() {
   if (state.currentStaff) {
     if (confirm('[' + state.currentStaff.name + '] 직원 로그아웃 하시겠습니까?')) {
       state.currentStaff = null;
+      state.staffCodeToken = null;
+      sessionStorage.removeItem('vb_staff_session');
       renderAll();
     }
     return;
@@ -449,12 +463,17 @@ async function handleStaffAuth() {
     role: res.role
   };
   state.staffCodeToken = code.trim();
+  sessionStorage.setItem('vb_staff_session', JSON.stringify({
+    staff: state.currentStaff,
+    token: state.staffCodeToken
+  }));
   renderAll();
   showReceipt(
     '직원 보안 인증 완료 (1기기 등록됨)',
     '담당자: <strong>' + escapeHTML(res.name) + '</strong> (' + escapeHTML(res.role) + ')<br>현재 기기가 전용 근무 단말기로 등록되었습니다. 타 기기에서의 중복 접속은 자동 차단됩니다.'
   );
 }
+
 
 async function handleSecretAdminAuth() {
   if (state.secretAdminToken) {

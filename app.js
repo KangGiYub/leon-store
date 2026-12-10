@@ -1350,6 +1350,35 @@ async function toggleManagerStatus(id) {
 // =========================================================
 // 7. DB 데이터 조작 함수 (INSERT / UPDATE / DELETE / RPC)
 // =========================================================
+function selectOrderType(type) {
+  const hiddenInput = document.getElementById('orderType');
+  const btnBuy = document.getElementById('btnOrderBuy');
+  const btnSell = document.getElementById('btnOrderSell');
+  if (hiddenInput) hiddenInput.value = type;
+
+  if (btnBuy && btnSell) {
+    if (type === '구매 신청') {
+      btnBuy.style.border = '2px solid #16a34a';
+      btnBuy.style.background = '#ecfdf5';
+      btnBuy.style.color = '#065f46';
+
+      btnSell.style.border = '1px solid #cbd5e1';
+      btnSell.style.background = '#f8fafc';
+      btnSell.style.color = '#64748b';
+    } else {
+      btnSell.style.border = '2px solid #ea580c';
+      btnSell.style.background = '#fff7ed';
+      btnSell.style.color = '#9a3412';
+
+      btnBuy.style.border = '1px solid #cbd5e1';
+      btnBuy.style.background = '#f8fafc';
+      btnBuy.style.color = '#64748b';
+    }
+  }
+
+  updateOrderTotal();
+}
+
 function updateOrderTotal() {
   if (!state.selectedOrderItem) return;
   const type = document.getElementById('orderType').value;
@@ -1371,9 +1400,10 @@ function openOrderModal(itemId) {
   document.getElementById('orderQty').value = 1;
   document.getElementById('orderBuyerName').value = '';
   document.getElementById('orderBuyerContact').value = '';
-  updateOrderTotal();
+  selectOrderType('구매 신청');
   document.getElementById('orderModal').classList.add('show');
 }
+
 
 async function confirmOrderSubmit() {
   if (!state.selectedOrderItem) return;

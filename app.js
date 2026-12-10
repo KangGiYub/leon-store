@@ -574,10 +574,10 @@ function renderAll() {
       ? '🔒 [총괄 관리자 전용] 반타블랙 스토어 총괄 관리 패널'
       : '📊 [총괄 지배인 전용] 반타블랙 스토어 실시간 정산 및 급여 조회';
   }
-  if (subTitle) {
+   if (subTitle) {
     subTitle.textContent = isMasterAdmin
       ? '서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.'
-      : '지배인 권한 인증됨 (escapeHTML(state.currentStaff ? state.currentStaff.name : '')) — 전체 매출, 매입, 순수익 및 담당자별 실적 정산만 조회 가능합니다.';
+      : '지배인 권한 인증됨 (' + escapeHTML(state.currentStaff ? state.currentStaff.name : '') + ') — 전체 매출, 매입, 순수익 및 담당자별 실적 정산만 조회 가능합니다.';
   }
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !isMasterAdmin);
   if (masterItemsCard) masterItemsCard.classList.toggle('hidden', !isMasterAdmin);

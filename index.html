@@ -556,13 +556,22 @@
       <h3>🛒 일반 품목 거래 예약</h3>
       <p id="orderModalItemInfo" style="font-size:13px; color:#64748b; margin-bottom:14px;"></p>
       <form id="orderSubmitForm">
-        <div class="form-group" style="margin-bottom:12px;">
-          <label for="orderType">거래 구분</label>
-          <select id="orderType">
-            <option value="구매 신청">스토어/매장에서 구매 (판매가 기준)</option>
-            <option value="판매 신청">스토어/매장에 판매 납품 (매입가 기준)</option>
-          </select>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>거래 구분 선택</label>
+        <input type="hidden" id="orderType" value="구매 신청" />
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
+          <button type="button" id="btnOrderBuy" onclick="selectOrderType('구매 신청')"
+            style="padding:10px 8px; border-radius:8px; border:2px solid #16a34a; background:#ecfdf5; color:#065f46; cursor:pointer; text-align:center; transition:0.15s;">
+            <div style="font-weight:800; font-size:0.92rem;">🛒 매장에서 구매하기</div>
+            <div style="font-size:0.74rem; color:#475569; margin-top:2px;">판매가 기준 · 물품 수령</div>
+          </button>
+          <button type="button" id="btnOrderSell" onclick="selectOrderType('판매 신청')"
+            style="padding:10px 8px; border-radius:8px; border:1px solid #cbd5e1; background:#f8fafc; color:#64748b; cursor:pointer; text-align:center; transition:0.15s;">
+            <div style="font-weight:800; font-size:0.92rem;">📦 매장에 판매하기</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">매입가 기준 · 대금 수령</div>
+          </button>
         </div>
+      </div>
         <div class="form-group" style="margin-bottom:12px;">
           <label for="orderQty">수량 (개)</label>
           <input type="number" id="orderQty" value="1" min="1" required />

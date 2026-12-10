@@ -17,6 +17,8 @@
       <button type="button" class="nav-btn" data-floor="1F 원자재관">1F 원자재관</button>
       <button type="button" class="nav-btn" data-floor="2F 정밀부품관">2F 정밀부품관</button>
       <button type="button" class="nav-btn" data-floor="3F 명품관">3F 명품관</button>
+     <button type="button" class="nav-btn" data-floor="NOTICE">📢 공지사항</button>
+     <button type="button" class="nav-btn" data-floor="RECRUIT">🤝 모집공고</button>
       <button type="button" class="nav-btn outline" id="staffNavBtn">직원 로그인</button>
       <button type="button" class="nav-btn outline" id="adminNavBtn">관리자 설정</button>
     </nav>
@@ -348,6 +350,20 @@
       </div>
     </section>
 
+        <section class="card hidden" id="noticeBoardSection">
+      <div class="card-header">
+        <div>
+          <div class="card-title" id="noticeBoardTitle">📢 반타블랙 공지사항</div>
+          <div id="noticeBoardSub" style="font-size:13px; color:#64748b; margin-top:4px;">스토어 주요 안내 및 시세·운영 공지를 확인하세요.</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="btn btn-gray btn-sm" onclick="document.querySelector('#surfaceNav .nav-btn[data-floor=\'ALL\']')?.click()">층별 안내 로비</button>
+          <button type="button" id="openWriteNoticeBtn" class="btn btn-dark btn-sm hidden" onclick="openNoticeWriteModal()">+ 새 글 작성</button>
+        </div>
+      </div>
+      <div id="noticeListContainer" style="display:flex; flex-direction:column; gap:16px;"></div>
+    </section>
+
     <section class="card" id="itemListCard">
       <div class="card-header">
         <div class="card-title" id="itemSectionTitle">🏛 전체 층별 취급 품목 및 오늘의 시세</div>
@@ -641,6 +657,55 @@
       </div>
     </div>
   </div>
+
+      <div class="modal-backdrop" id="noticeWriteModal">
+      <div class="modal-box" style="max-width:600px; max-height:90vh; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3 style="margin:0;">✍️ 공지 / 모집공고 작성</h3>
+          <button type="button" onclick="closeNoticeWriteModal()" style="background:none; border:none; font-size:20px; cursor:pointer; color:#64748b;">✕</button>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+          <div style="flex:1; min-width:160px;">
+            <label style="display:block; font-size:12px; font-weight:700; color:#475569; margin-bottom:4px;">게시판 구분</label>
+            <select id="noticeInputCategory" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px;">
+              <option value="공지사항">📢 공지사항</option>
+              <option value="모집공고">🤝 모집공고</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:#0f172a; cursor:pointer;">
+              <input type="checkbox" id="noticeInputPinned" /> 📌 상단 필독 고정
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="noticeInputTitle">제목</label>
+          <input type="text" id="noticeInputTitle" placeholder="예: 🏴 반타블랙 신입 조직원 모집 🏴" />
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="noticeInputContent">본문 내용 (디스코드 양식 붙여넣기 가능)</label>
+          <textarea id="noticeInputContent" rows="10" placeholder="가입 조건, 문의 담당자, 신청서 양식 등을 자유롭게 작성하세요..." style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-family:inherit; line-height:1.6;"></textarea>
+        </div>
+
+        <div style="margin-bottom:16px; padding:12px; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">
+          <label style="display:block; font-size:12px; font-weight:700; color:#475569; margin-bottom:8px;">🖼️ 포스터 이미지 첨부 (선택 - 둘 중 하나 선택)</label>
+          <div style="display:flex; gap:14px; margin-bottom:8px; font-size:13px;">
+            <label style="cursor:pointer;"><input type="radio" name="noticeImgMode" value="file" checked onchange="toggleNoticeImageInput()" /> PC에서 파일 직접 업로드</label>
+            <label style="cursor:pointer;"><input type="radio" name="noticeImgMode" value="url" onchange="toggleNoticeImageInput()" /> 이미지 링크(URL) 붙여넣기</label>
+          </div>
+          <input type="file" id="noticeInputFile" accept="image/*" style="display:block; width:100%; font-size:13px;" />
+          <input type="url" id="noticeInputUrl" placeholder="https://..." class="hidden" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box;" />
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-gray" onclick="closeNoticeWriteModal()">취소</button>
+          <button type="button" id="submitNoticeBtn" class="btn btn-dark" onclick="submitStoreNotice()">등록하기</button>
+        </div>
+      </div>
+    </div>
 
   <script src="app.js"></script>
 </body>

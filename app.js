@@ -1596,10 +1596,10 @@ async function editItemField(itemId, field, value) {
   } else if (state.staffCodeToken && field === 'stock') {
     const { data: ok, error } = await db.rpc('staff_update_item_stock', {
       p_staff_code: state.staffCodeToken,
-      p_item_id: itemId,
+      p_id: itemId,
       p_stock: numVal
     });
-    if (error || !ok) alert('재고 수정 실패');
+    if (error || !ok) alert('재고 수정 실패: ' + (error?.message || '권한 또는 파라미터 오류'));
     else await fetchSurfaceData();
   }
 }

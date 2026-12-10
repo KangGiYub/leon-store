@@ -577,7 +577,7 @@ function renderAll() {
   if (subTitle) {
     subTitle.textContent = isMasterAdmin
       ? '서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.'
-      : '지배인 권한 인증됨 (' + escapeHTML(state.currentStaff.name) + ') — 전체 매출, 매입, 순수익 및 담당자별 실적 정산만 조회 가능합니다.';
+      : '지배인 권한 인증됨 (escapeHTML(state.currentStaff ? state.currentStaff.name : '')) — 전체 매출, 매입, 순수익 및 담당자별 실적 정산만 조회 가능합니다.';
   }
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !isMasterAdmin);
   if (masterItemsCard) masterItemsCard.classList.toggle('hidden', !isMasterAdmin);
@@ -1540,7 +1540,7 @@ async function completeOrder(orderId) {
 async function clearAllOrders() {
   if (!state.adminCodeToken) return;
   if (!confirm('진행 중인 거래 신청 내역을 모두 비우시겠습니까? (거래완료 내역은 유지됩니다)')) return;
-  const { data: ok, error } = await db.rpc('admin_clear_active_orders', { p_admin_code: state.adminCodeToken });
+  const { data: ok, error } = await db.rpc('admin_clear_active_orders', { p_code: state.adminCodeToken });
   if (error || !ok) alert('내역 삭제 실패');
   else await fetchSurfaceData();
 }
@@ -1548,7 +1548,7 @@ async function clearAllOrders() {
 async function clearCompletedOrders() {
   if (!state.adminCodeToken) return;
   if (!confirm('거래완료 현황 내역을 모두 비우시겠습니까?')) return;
-  const { data: ok, error } = await db.rpc('admin_clear_completed_orders', { p_admin_code: state.adminCodeToken });
+  const { data: ok, error } = await db.rpc('admin_clear_completed_orders', { p_code: state.adminCodeToken });
   if (error || !ok) alert('완료 내역 삭제 실패');
   else await fetchSurfaceData();
 }
@@ -1569,7 +1569,7 @@ async function submitNewItem() {
   const stock = Math.max(0, parseInt(document.getElementById('newItemStock').value, 10) || 0);
 
   const { data: ok, error } = await db.rpc('admin_add_item', {
-    p_admin_code: state.adminCodeToken,
+    p_code: state.adminCodeToken,
     p_floor: floor,
     p_shop: '스토어 직영',
     p_name: name,
@@ -1586,7 +1586,7 @@ async function editItemField(itemId, field, value) {
   const numVal = Math.max(0, parseInt(value, 10) || 0);
   if (state.adminCodeToken) {
     const { data: ok, error } = await db.rpc('admin_update_item', {
-      p_admin_code: state.adminCodeToken,
+      p_code: state.adminCodeToken,
       p_id: itemId,
       p_field: field,
       p_value: numVal
@@ -1595,11 +1595,11 @@ async function editItemField(itemId, field, value) {
     else await fetchSurfaceData();
   } else if (state.staffCodeToken && field === 'stock') {
     const { data: ok, error } = await db.rpc('staff_update_stock', {
-      p_staff_code: state.staffCodeToken,
+      p_code: state.staffCodeToken,
       p_id: itemId,
       p_stock: numVal
     });
-    if (error || !ok) alert('재고 수정 실패: ' + (error?.message || '권한 또는 파라미터 오류'));
+    if (error || !ok) alert('재고 수정 실패');
     else await fetchSurfaceData();
   }
 }
@@ -1607,7 +1607,7 @@ async function editItemField(itemId, field, value) {
 async function deleteItem(itemId) {
   if (!state.adminCodeToken) return;
   if (!confirm('이 품목을 삭제하시겠습니까?')) return;
-  const { data: ok, error } = await db.rpc('admin_delete_item', { p_admin_code: state.adminCodeToken, p_id: itemId });
+  const { data: ok, error } = await db.rpc('admin_delete_item', { p_code: state.adminCodeToken, p_id: itemId });
   if (error || !ok) alert('삭제 실패');
   else await fetchSurfaceData();
 }
@@ -1644,7 +1644,7 @@ async function addManager() {
 async function toggleManagerWorking(id, nextWorking) {
   if (!state.adminCodeToken) return;
   const { data: ok, error } = await db.rpc('admin_toggle_manager_working', {
-    p_admin_code: state.adminCodeToken,
+    p_code: state.adminCodeToken,
     p_id: id,
     p_is_working: nextWorking
   });
@@ -1655,7 +1655,7 @@ async function toggleManagerWorking(id, nextWorking) {
 async function resetManagerDevice(id, name) {
   if (!state.adminCodeToken) return;
   if (!confirm('[' + name + '] 담당자의 기기 잠금을 초기화하시겠습니까?')) return;
-  const { data: ok, error } = await db.rpc('admin_reset_manager_device', { p_admin_code: state.adminCodeToken, p_id: id });
+  const { data: ok, error } = await db.rpc('admin_reset_manager_device', { p_code: state.adminCodeToken, p_id: id });
   if (error || !ok) alert('기기 초기화 실패');
   else { await fetchSurfaceData(); alert('[' + name + '] 담당자의 기기 잠금이 초기화되었습니다.'); }
 }
@@ -1663,7 +1663,7 @@ async function resetManagerDevice(id, name) {
 async function removeManager(id) {
   if (!state.adminCodeToken) return;
   if (!confirm('이 담당자를 해임 처리하시겠습니까?')) return;
-  const { data: ok, error } = await db.rpc('admin_delete_manager', { p_admin_code: state.adminCodeToken, p_id: id });
+  const { data: ok, error } = await db.rpc('admin_delete_manager', { p_code: state.adminCodeToken, p_id: id });
   if (error || !ok) alert('해임 처리 실패');
   else await fetchSurfaceData();
 }
@@ -1672,7 +1672,7 @@ async function toggleOwnStaffStatus() {
   if (!state.currentStaff || !state.staffCodeToken) return;
   const nextWorking = !(state.currentStaff.is_working !== false);
   const { data: ok, error } = await db.rpc('staff_toggle_own_working', {
-    p_staff_code: state.staffCodeToken,
+    p_code: state.staffCodeToken,
     p_is_working: nextWorking
   });
   if (error || !ok) alert('출퇴근 전환 실패');

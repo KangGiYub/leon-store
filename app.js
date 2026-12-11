@@ -989,17 +989,76 @@ async function cancelMyOrder(orderCode) {
   showToastAlert('신청 취소 완료', '[' + escapeHTML(orderCode) + '] 거래 예약이 정상 취소되었습니다.');
 }
 
+let activeOrderFilter = 'ALL';
+let completedOrderFilter = 'ALL';
+
+function setActiveOrderFilter(filterVal) {
+  activeOrderFilter = filterVal;
+  renderOrders();
+}
+
+function setCompletedOrderFilter(filterVal) {
+  completedOrderFilter = filterVal;
+  renderOrders();
+}
+
+function ensureOrderFilterBars() {
+  const configs = [
+    {
+      tbodyId: 'orderTableBody',
+      barId: 'activeOrderFilterBar',
+      current: activeOrderFilter,
+      handlerName: 'setActiveOrderFilter'
+    },
+    {
+      tbodyId: 'completedOrderTableBody',
+      barId: 'completedOrderFilterBar',
+      current: completedOrderFilter,
+      handlerName: 'setCompletedOrderFilter'
+    }
+  ];
+
+  configs.forEach(cfg => {
+    const tbody = document.getElementById(cfg.tbodyId);
+    if (!tbody) return;
+    const tableEl = tbody.closest('table');
+    if (!tableEl) return;
+
+    let bar = document.getElementById(cfg.barId);
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = cfg.barId;
+      bar.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; align-items:center;';
+      tableEl.parentNode.insertBefore(bar, tableEl);
+    }
+
+    const buttons = [
+      { key: 'ALL', label: '전체 보기' },
+      { key: '구매 신청', label: '🛒 구매 신청 (손님 구매)' },
+      { key: '판매 신청', label: '📦 판매 신청 (손님 납품)' }
+    ];
+
+    bar.innerHTML = buttons.map(b => {
+      const isSelected = cfg.current === b.key;
+      const btnClass = isSelected ? 'btn btn-dark btn-sm' : 'btn btn-gray btn-sm';
+      return '<button type="button" class="' + btnClass + '" onclick="' + cfg.handlerName + '(\'' + b.key + '\')">' + b.label + '</button>';
+    }).join('');
+  });
+}
+
 function renderOrders() {
+  ensureOrderFilterBars();
+
   const activeTbody = document.getElementById('orderTableBody');
   const completedTbody = document.getElementById('completedOrderTableBody');
   const clearBtn = document.getElementById('clearOrdersBtn');
   const clearCompBtn = document.getElementById('clearCompletedOrdersBtn');
 
   if (state.adminCodeToken) {
-    clearBtn.classList.remove('hidden');
+    if (clearBtn) clearBtn.classList.remove('hidden');
     if (clearCompBtn) clearCompBtn.classList.remove('hidden');
   } else {
-    clearBtn.classList.add('hidden');
+    if (clearBtn) clearBtn.classList.add('hidden');
     if (clearCompBtn) clearCompBtn.classList.add('hidden');
   }
 
@@ -1033,8 +1092,18 @@ function renderOrders() {
     const safeCode = escapeHTML(ord.order_code);
     return (
       '<span class="badge badge-direct">' + escapeHTML(nameOnly) + '</span> ' +
-      '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler(\' + safeCode + \')">📞 번호확인</button>'
+      '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler(\'' + safeCode + '\')">📞 번호확인</button>'
     );
+  };
+
+  const formatTypeBadge = (typeStr) => {
+    if (typeStr === '구매 신청') {
+      return '<span class="badge badge-approved">🛒 구매 신청</span>';
+    }
+    if (typeStr === '판매 신청' || typeStr === '납품 신청') {
+      return '<span class="badge badge-wait">📦 판매 신청</span>';
+    }
+    return escapeHTML(typeStr);
   };
 
   const getOrderTotal = (ord) => {
@@ -1045,11 +1114,17 @@ function renderOrders() {
     return unit * Number(ord.qty);
   };
 
-  const activeOrders = state.orders.filter(ord => ord.status !== '거래완료');
-  const completedOrders = state.orders.filter(ord => ord.status === '거래완료');
+  const matchesFilter = (ord, filterVal) => {
+    if (filterVal === 'ALL') return true;
+    if (filterVal === '판매 신청') return ord.type === '판매 신청' || ord.type === '납품 신청';
+    return ord.type === filterVal;
+  };
+
+  const activeOrders = state.orders.filter(ord => ord.status !== '거래완료' && matchesFilter(ord, activeOrderFilter));
+  const completedOrders = state.orders.filter(ord => ord.status === '거래완료' && matchesFilter(ord, completedOrderFilter));
 
   if (activeOrders.length === 0) {
-    activeTbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#64748b; padding:24px;">현재 접수된 일반 품목 거래 신청이 없습니다.</td></tr>';
+    activeTbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#64748b; padding:24px;">해당 조건에 맞는 진행 중인 거래 신청이 없습니다.</td></tr>';
   } else {
     activeTbody.innerHTML = activeOrders.map(ord => {
       const isMyOrder = myOrderCodes.includes(ord.order_code);
@@ -1062,16 +1137,14 @@ function renderOrders() {
       const canManage = isStaffOrAdmin || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
       let actionBtns = '<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>';
 
-    if (canManage) {
-      actionBtns = `
-        <div style="display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="btn btn-green btn-sm" onclick="updateOrderStatus('${safeId}', '거래승인')">거래승인</button>
-          <button class="btn btn-blue btn-sm" onclick="updateOrderStatus('${safeId}', '거래완료')">거래완료</button>
-          <button class="btn btn-red btn-sm" onclick="updateOrderStatus('${safeId}', '거절')">거절</button>
-        </div>
-      `;
-    }
-
+      if (canManage) {
+        actionBtns =
+          '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
+            '<button class="btn btn-green btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거래승인\')">거래승인</button>' +
+            '<button class="btn btn-blue btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거래완료\')">거래완료</button>' +
+            '<button class="btn btn-red btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거절\')">거절</button>' +
+          '</div>';
+      }
 
       const displayTotal = getOrderTotal(ord);
       const shopBadgeClass = ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
@@ -1079,7 +1152,7 @@ function renderOrders() {
       return '<tr>' +
         '<td><strong>' + safeId + '</strong>' + (isMyOrder ? ' <span class="badge badge-approved" style="font-size:10px;">내 신청</span>' : '') + '</td>' +
         '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
-        '<td>' + escapeHTML(ord.type) + '</td>' +
+        '<td>' + formatTypeBadge(ord.type) + '</td>' +
         '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
         '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
         '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
@@ -1092,7 +1165,7 @@ function renderOrders() {
 
   if (completedTbody) {
     if (completedOrders.length === 0) {
-      completedTbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">아직 완료된 거래 내역이 없습니다.</td></tr>';
+      completedTbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#64748b; padding:24px;">해당 조건에 맞는 완료된 거래 내역이 없습니다.</td></tr>';
     } else {
       completedTbody.innerHTML = completedOrders.map(ord => {
         const isMyOrder = myOrderCodes.includes(ord.order_code);
@@ -1102,7 +1175,7 @@ function renderOrders() {
         return '<tr>' +
           '<td><strong>' + escapeHTML(ord.order_code) + '</strong>' + (isMyOrder ? ' <span class="badge badge-approved" style="font-size:10px;">내 신청</span>' : '') + '</td>' +
           '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
-          '<td>' + escapeHTML(ord.type) + '</td>' +
+          '<td>' + formatTypeBadge(ord.type) + '</td>' +
           '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
           '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
           '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
@@ -1113,6 +1186,7 @@ function renderOrders() {
     }
   }
 }
+
 // =========================================================
 // 6. 직원 근무 단말기 & 회사 계좌 입금 정산
 // =========================================================

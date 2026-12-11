@@ -2,7 +2,7 @@
 // 1. SUPABASE 초기 설정 및 전역 상태 관리
 // =========================================================
 const SUPABASE_URL = 'https://edwzkpsqsajpeorinvnw.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_h7gw1s5lqfCUJnbX_b_dig_3XG14v5j';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVkd3prcHNxc2FqcGVvcmludm53Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNzg5NjEsImV4cCI6MjExMTk1NDk2MX0.aePehIW5Ab6CAMaa89zMk2ZhfY1Ns6yKqg0Ur_85ngk';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let state = {

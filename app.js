@@ -623,7 +623,7 @@ function renderPublicManagers() {
   container.innerHTML = workingManagers.map(mgr => {
     const safeName = escapeHTML(mgr.name);
     const safeContact = escapeHTML(mgr.contact || '연락처 미등록');
-    return '<div class="manager-widget-item" onclick="copyManagerPhone('' + safeContact + '', '' + safeName + '')" title="클릭 시 연락처 복사" style="cursor:pointer; border-left: 3px solid #16a34a;">' +
+    return '<div class="manager-widget-item" onclick="copyManagerPhone(\' + safeContact + \', \' + safeName + \')" title="클릭 시 연락처 복사" style="cursor:pointer; border-left: 3px solid #16a34a;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
       '<strong style="font-size:13px; color:#0f172a;">' + safeName + '</strong>' +
       '<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>' +
@@ -1027,7 +1027,7 @@ function renderOrders() {
     const safeCode = escapeHTML(ord.order_code);
     return (
       '<span class="badge badge-direct">' + escapeHTML(nameOnly) + '</span> ' +
-      '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler('' + safeCode + '')">📞 번호확인</button>'
+      '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler(\' + safeCode + \')">📞 번호확인</button>'
     );
   };
 
@@ -1059,12 +1059,12 @@ function renderOrders() {
       if (canManage) {
         actionBtns =
           '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
-          '<button class="btn btn-green btn-sm" onclick="updateOrderStatus('' + safeId + '', '거래승인')">거래승인</button>' +
-          '<button class="btn btn-blue btn-sm" onclick="updateOrderStatus('' + safeId + '', '거래완료')">거래완료</button>' +
-          '<button class="btn btn-red btn-sm" onclick="updateOrderStatus('' + safeId + '', '거절')">거절</button>' +
+          '<button class="btn btn-green btn-sm" onclick="updateOrderStatus(\' + safeId + \', \'거래승인\')">거래승인</button>' +
+          '<button class="btn btn-blue btn-sm" onclick="updateOrderStatus(\' + safeId + \', \'거래완료\')">거래완료</button>' +
+          '<button class="btn btn-red btn-sm" onclick="updateOrderStatus(\' + safeId + \', \'거절\')">거절</button>' +
           '</div>';
       } else if (isMyOrder && ord.status === '심사대기') {
-        actionBtns = '<button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => cancelMyOrder('' + safeId + ''))">신청취소</button>';
+        actionBtns = '<button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => cancelMyOrder(\' + safeId + \'))">신청취소</button>';
       }
 
       const displayTotal = getOrderTotal(ord);

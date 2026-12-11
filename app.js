@@ -1402,9 +1402,105 @@ function renderStaffWorkPanel() {
       '</td>' +
       '</tr>'
     ).join('');
+
+    ensureStockLogAccordion(stockTbody);
   }
 
   switchStaffTerminalTab(activeStaffTab);
+}
+
+let isStockLogOpen = false;
+
+function ensureStockLogAccordion(stockTbody) {
+  const tableEl = stockTbody.closest('table');
+  if (!tableEl) return;
+
+  let wrap = document.getElementById('staffStockLogAccordionWrap');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'staffStockLogAccordionWrap';
+    wrap.style.cssText = 'margin-top:16px; border-top:1px solid #e2e8f0; padding-top:14px;';
+    wrap.innerHTML =
+      '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+        '<span style="font-size:13px; color:#64748b;">※ 입고/출고 버튼 사용 시 담당자 및 변동 내역이 자동 기록됩니다.</span>' +
+        '<button type="button" id="toggleStockLogBtn" class="btn btn-gray btn-sm" onclick="toggleStockLogPanel()">📋 최근 입출고 내역 보기 (최근 30건)</button>' +
+      '</div>' +
+      '<div id="staffStockLogPanel" class="hidden" style="margin-top:12px; overflow-x:auto;">' +
+        '<table style="width:100%; border-collapse:collapse; font-size:13px;">' +
+          '<thead>' +
+            '<tr style="background:#f8fafc;">' +
+              '<th>일시</th>' +
+              '<th>품목명</th>' +
+              '<th>구분</th>' +
+              '<th>변동 수량</th>' +
+              '<th>재고 변화</th>' +
+              '<th>담당 직원</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody id="staffStockLogTableBody">' +
+            '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:16px;">내역을 불러오는 중...</td></tr>' +
+          '</tbody>' +
+        '</table>' +
+      '</div>';
+    tableEl.parentNode.appendChild(wrap);
+  }
+}
+
+async function toggleStockLogPanel() {
+  isStockLogOpen = !isStockLogOpen;
+  const panel = document.getElementById('staffStockLogPanel');
+  const btn = document.getElementById('toggleStockLogBtn');
+  if (panel) panel.classList.toggle('hidden', !isStockLogOpen);
+  if (btn) {
+    btn.textContent = isStockLogOpen
+      ? '🔼 최근 입출고 내역 접기'
+      : '📋 최근 입출고 내역 보기 (최근 30건)';
+  }
+  if (isStockLogOpen) {
+    await loadAndRenderStockLogs();
+  }
+}
+
+async function loadAndRenderStockLogs() {
+  const tbody = document.getElementById('staffStockLogTableBody');
+  if (!tbody) return;
+
+  const { data, error } = await db
+    .from('stock_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  if (error) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#dc2626; padding:16px;">조회 실패: ' + escapeHTML(error.message) + '</td></tr>';
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:16px;">기록된 입출고 내역이 없습니다.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.map(row => {
+    const dt = row.created_at
+      ? new Date(row.created_at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      : '-';
+    const isIn = row.action_type === '입고';
+    const badgeHtml = isIn
+      ? '<span class="badge badge-approved">+ 입고</span>'
+      : '<span class="badge badge-rejected">- 출고</span>';
+    const deltaText = (isIn ? '+' : '-') + Math.abs(Number(row.delta)).toLocaleString() + '개';
+    const stockFlow = Number(row.prev_stock).toLocaleString() + '개 → <strong>' + Number(row.next_stock).toLocaleString() + '개</strong>';
+
+    return '<tr>' +
+      '<td style="color:#64748b;">' + escapeHTML(dt) + '</td>' +
+      '<td><strong>' + escapeHTML(row.item_name) + '</strong></td>' +
+      '<td>' + badgeHtml + '</td>' +
+      '<td style="font-weight:700; color:' + (isIn ? '#059669' : '#dc2626') + ';">' + deltaText + '</td>' +
+      '<td>' + stockFlow + '</td>' +
+      '<td>' + escapeHTML(row.staff_name) + '</td>' +
+      '</tr>';
+  }).join('');
 }
 
 async function adjustItemStock(itemId, sign) {
@@ -1432,14 +1528,33 @@ async function adjustItemStock(itemId, sign) {
     return;
   }
 
+  const actorName = state.currentStaff
+    ? `${state.currentStaff.name} (${state.currentStaff.role})`
+    : (state.adminCodeToken ? '총괄 관리자' : '미확인 직원');
+
+  await db.from('stock_logs').insert({
+    item_id: Number(item.id),
+    item_name: item.name,
+    action_type: sign > 0 ? '입고' : '출고',
+    delta: delta,
+    prev_stock: currentStock,
+    next_stock: nextStock,
+    staff_name: actorName
+  });
+
   if (inputEl) inputEl.value = '';
   await fetchSurfaceData();
+  if (isStockLogOpen) {
+    await loadAndRenderStockLogs();
+  }
+
   const actionLabel = sign > 0 ? '입고(+)' : '출고(-)';
   showToastAlert(
     `재고 ${actionLabel} 완료`,
     `<strong>${escapeHTML(item.name)}</strong>: ${currentStock.toLocaleString()}개 → <strong>${nextStock.toLocaleString()}개</strong>`
   );
 }
+
 
 
 async function toggleOwnStaffStatus() {

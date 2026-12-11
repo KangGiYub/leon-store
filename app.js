@@ -1731,8 +1731,18 @@ function getHrAuthToken() {
   return '';
 }
 
+function canManageTopHr() {
+  if (state.adminCodeToken) return true;
+  const role = state.currentStaff?.role || '';
+  return role.includes('지배인');
+}
+
 function buildManagerRoleDropdown(manager) {
   const currentRole = manager.role || '';
+  if (!canManageTopHr()) {
+    return '<span class="badge badge-direct">' + escapeHTML(currentRole) + '</span>';
+  }
+
   const hasCurrent = STAFF_ROLE_OPTIONS.includes(currentRole);
   const optionsList = hasCurrent ? STAFF_ROLE_OPTIONS : [currentRole, ...STAFF_ROLE_OPTIONS];
 
@@ -1754,8 +1764,8 @@ async function handleManagerRoleDropdownChange(managerId, selectEl) {
   let nextRole = selectEl.value;
   const authToken = getHrAuthToken();
 
-  if (!authToken) {
-    alert('관리자, 총괄 지배인 또는 매니저 인증이 필요합니다.');
+  if (!authToken || !canManageTopHr()) {
+    alert('직책 변경은 총괄 관리자 또는 총괄 지배인만 가능합니다.');
     selectEl.value = prevRole;
     return;
   }
@@ -1793,6 +1803,7 @@ async function handleManagerRoleDropdownChange(managerId, selectEl) {
     '직책이 <strong>' + escapeHTML(prevRole) + '</strong>에서 <strong>' + escapeHTML(nextRole) + '</strong>(으)로 변경되었습니다.'
   );
 }
+
 
 function renderAdminPanel() {
   const isMasterAdmin = Boolean(state.adminCodeToken);
@@ -1880,6 +1891,10 @@ function renderAdminPanel() {
           ? '<span class="badge badge-approved">근무중</span>'
           : '<span class="badge badge-rejected">퇴근</span>';
 
+        const removeBtnHtml = canManageTopHr()
+          ? '<button class="btn btn-red btn-sm" onclick="removeManager(' + Number(mgr.id) + ', \'' + safeName + '\')">해임</button>'
+          : '';
+
         return '<tr>' +
           '<td style="font-size:13px; color:#64748b;">' + escapeHTML(regDate) + '</td>' +
           '<td>' + buildManagerRoleDropdown(mgr) + '</td>' +
@@ -1891,7 +1906,7 @@ function renderAdminPanel() {
           toggleBtn +
           '<button class="btn btn-blue btn-sm" onclick="resetStaffDevice(' + Number(mgr.id) + ', \'' + safeName + '\', false)">기기초기화</button>' +
           '<button class="btn btn-gold btn-sm" onclick="resetStaffDevice(' + Number(mgr.id) + ', \'' + safeName + '\', true)">코드재발급</button>' +
-          '<button class="btn btn-red btn-sm" onclick="removeManager(' + Number(mgr.id) + ', \'' + safeName + '\')">해임</button>' +
+          removeBtnHtml +
           '</div>' +
           '</td>' +
           '</tr>';
@@ -1941,6 +1956,10 @@ async function addManager() {
 }
 
 async function removeManager(id, name) {
+  if (!canManageTopHr()) {
+    alert('담당자 해임은 총괄 관리자 또는 총괄 지배인만 가능합니다.');
+    return;
+  }
   if (!confirm('[' + name + '] 담당자를 정말 해임하시겠습니까?\n(해임 즉시 해당 직원의 로그인 권한이 영구 폐기됩니다.)')) return;
   const { error } = await db.rpc('admin_delete_manager', {
     p_admin_code: getHrAuthToken(),

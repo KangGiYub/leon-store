@@ -1937,6 +1937,8 @@ function renderAdminPanel() {
   );
   if (!isMasterAdmin && !isHrManager) return;
 
+  const canManageItems = isMasterAdmin || canManageTopHr();
+
   const mainTitle = document.getElementById('adminPanelMainTitle');
   const subTitle = document.getElementById('adminPanelSubTitle');
   const logoutBtn = document.getElementById('logoutAdminBtn');
@@ -1951,10 +1953,18 @@ function renderAdminPanel() {
   if (subTitle) {
     subTitle.textContent = isMasterAdmin
       ? '서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.'
-      : '관리직 권한 인증됨 (' + escapeHTML(state.currentStaff ? state.currentStaff.name : '') + ') — 실시간 정산 조회 및 직영 담당자 인사 관리를 수행합니다.';
+      : '관리직 권한 인증됨 (' + escapeHTML(state.currentStaff ? state.currentStaff.name : '') + ') — 실시간 정산 조회 및 스토어 운영 관리를 수행합니다.';
   }
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !isMasterAdmin);
-  if (masterItemsCard) masterItemsCard.classList.toggle('hidden', !isMasterAdmin);
+  if (masterItemsCard) {
+    masterItemsCard.classList.toggle('hidden', !canManageItems);
+    const itemsCardTitle = masterItemsCard.querySelector('.card-title');
+    if (itemsCardTitle) {
+      itemsCardTitle.textContent = isMasterAdmin
+        ? '⚙️ [총괄 관리자] 반타블랙 스토어 전체 시세 및 재고 관리'
+        : '⚙️ [총괄 관리자 · 지배인] 반타블랙 스토어 전체 시세 및 재고 관리';
+    }
+  }
   if (masterManagersCard) masterManagersCard.classList.remove('hidden');
 
   renderAdminSettlementStats();
@@ -1962,7 +1972,7 @@ function renderAdminPanel() {
   if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
   renderAdminDepositSummary();
 
-  if (isMasterAdmin) {
+  if (canManageItems) {
     const itemTbody = document.getElementById('adminItemTableBody');
     if (itemTbody) {
       itemTbody.innerHTML = state.items.map(item => {
@@ -2038,6 +2048,7 @@ function renderAdminPanel() {
     }
   }
 }
+
 
 async function resetStaffDevice(mgrId, name, regenerateCode) {
   const msg = regenerateCode

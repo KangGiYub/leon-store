@@ -541,8 +541,9 @@ async function handleSecretAdminAuth() {
 function renderAll() {
   const isMasterAdmin = Boolean(state.adminCodeToken);
   const isStaff = Boolean(state.currentStaff);
-  const isGeneralManager = isStaff && state.currentStaff.role && state.currentStaff.role.includes('지배인');
-  const canAccessAdminPanel = isMasterAdmin || isGeneralManager;
+  const isHrManager = isStaff && state.currentStaff.role &&
+    (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'));
+  const canAccessAdminPanel = isMasterAdmin || isHrManager;
 
   const adminBtn = document.getElementById('adminNavBtn');
   if (adminBtn) {
@@ -572,7 +573,7 @@ function renderAll() {
     if (wsTabStaffBtn) wsTabStaffBtn.classList.toggle('hidden', !isStaff);
     if (wsTabAdminBtn) {
       wsTabAdminBtn.classList.toggle('hidden', !canAccessAdminPanel);
-      wsTabAdminBtn.textContent = isMasterAdmin ? '🔒 총괄 관리자 패널' : '📊 지배인 정산 패널';
+      wsTabAdminBtn.textContent = isMasterAdmin ? '🔒 총괄 관리자 패널' : '📊 지배인·매니저 관리 패널';
     }
     if (wsUserLabel) {
       if (isMasterAdmin) wsUserLabel.textContent = '접속 권한: 총괄 관리자';
@@ -1642,6 +1643,15 @@ function copySettlementToClipboard() {
 // =========================================================
 // 8. 관리자 패널 렌더링, 인사 발령, 시세 및 주문 처리
 // =========================================================
+function getHrAuthToken() {
+  if (state.adminCodeToken) return state.adminCodeToken;
+  const role = state.currentStaff?.role || '';
+  if (role.includes('지배인') || role.includes('매니저')) {
+    return state.staffCodeToken || '';
+  }
+  return '';
+}
+
 function buildManagerRoleDropdown(manager) {
   const currentRole = manager.role || '';
   const hasCurrent = STAFF_ROLE_OPTIONS.includes(currentRole);
@@ -1649,25 +1659,24 @@ function buildManagerRoleDropdown(manager) {
 
   const optionsHtml = optionsList
     .filter(r => r && r.trim() !== '')
-    .map(r => `<option value="${escapeHTML(r)}" ${r === currentRole ? 'selected' : ''}>${escapeHTML(r)}</option>`)
+    .map(r => '<option value="' + escapeHTML(r) + '" ' + (r === currentRole ? 'selected' : '') + '>' + escapeHTML(r) + '</option>')
     .join('');
 
-  return `
-    <select class="inline-input" style="min-width: 145px; font-weight: 600;"
-      data-prev-role="${escapeHTML(currentRole)}"
-      onchange="handleManagerRoleDropdownChange(${Number(manager.id)}, this)">
-      ${optionsHtml}
-      <option value="__CUSTOM__">✏️ 직접 입력...</option>
-    </select>
-  `;
+  return '<select class="inline-input" style="min-width: 145px; font-weight: 600;" ' +
+    'data-prev-role="' + escapeHTML(currentRole) + '" ' +
+    'onchange="handleManagerRoleDropdownChange(' + Number(manager.id) + ', this)">' +
+    optionsHtml +
+    '<option value="__CUSTOM__">✏️ 직접 입력...</option>' +
+    '</select>';
 }
 
 async function handleManagerRoleDropdownChange(managerId, selectEl) {
   const prevRole = selectEl.getAttribute('data-prev-role') || '';
   let nextRole = selectEl.value;
+  const authToken = getHrAuthToken();
 
-  if (!state.adminCodeToken) {
-    alert('관리자 인증이 필요합니다.');
+  if (!authToken) {
+    alert('관리자, 총괄 지배인 또는 매니저 인증이 필요합니다.');
     selectEl.value = prevRole;
     return;
   }
@@ -1682,13 +1691,13 @@ async function handleManagerRoleDropdownChange(managerId, selectEl) {
   }
 
   if (nextRole === prevRole) return;
-  if (!confirm(`직책을 [${prevRole}]에서 [${nextRole}](으)로 변경하시겠습니까?`)) {
+  if (!confirm('직책을 [' + prevRole + ']에서 [' + nextRole + '](으)로 변경하시겠습니까?')) {
     selectEl.value = prevRole;
     return;
   }
 
   const { error } = await db.rpc('admin_update_manager_role', {
-    p_admin_code: state.adminCodeToken,
+    p_admin_code: authToken,
     p_manager_id: Number(managerId),
     p_new_role: nextRole
   });
@@ -1702,16 +1711,17 @@ async function handleManagerRoleDropdownChange(managerId, selectEl) {
   await fetchSurfaceData();
   showReceipt(
     '인사 발령 (직책 변경 완료)',
-    `직책이 <strong>${escapeHTML(prevRole)}</strong>에서 <strong>${escapeHTML(nextRole)}</strong>(으)로 변경되었습니다.`
+    '직책이 <strong>' + escapeHTML(prevRole) + '</strong>에서 <strong>' + escapeHTML(nextRole) + '</strong>(으)로 변경되었습니다.'
   );
 }
 
 function renderAdminPanel() {
   const isMasterAdmin = Boolean(state.adminCodeToken);
-  const isGeneralManager = Boolean(
-    state.currentStaff && state.currentStaff.role && state.currentStaff.role.includes('지배인')
+  const isHrManager = Boolean(
+    state.currentStaff && state.currentStaff.role &&
+    (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'))
   );
-  if (!isMasterAdmin && !isGeneralManager) return;
+  if (!isMasterAdmin && !isHrManager) return;
 
   const mainTitle = document.getElementById('adminPanelMainTitle');
   const subTitle = document.getElementById('adminPanelSubTitle');
@@ -1722,39 +1732,39 @@ function renderAdminPanel() {
   if (mainTitle) {
     mainTitle.textContent = isMasterAdmin
       ? '🔒 [총괄 관리자 전용] 반타블랙 스토어 총괄 관리 패널'
-      : '📊 [총괄 지배인 전용] 반타블랙 스토어 실시간 정산 및 급여 조회';
+      : '📊 [지배인 · 매니저 전용] 스토어 정산 및 인사 관리 패널';
   }
   if (subTitle) {
     subTitle.textContent = isMasterAdmin
       ? '서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.'
-      : '지배인 권한 인증됨 (' + escapeHTML(state.currentStaff ? state.currentStaff.name : '') + ') — 전체 매출, 매입, 순수익 및 담당자별 실적 정산만 조회 가능합니다.';
+      : '관리직 권한 인증됨 (' + escapeHTML(state.currentStaff ? state.currentStaff.name : '') + ') — 실시간 정산 조회 및 직영 담당자 인사 관리를 수행합니다.';
   }
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !isMasterAdmin);
   if (masterItemsCard) masterItemsCard.classList.toggle('hidden', !isMasterAdmin);
-  if (masterManagersCard) masterManagersCard.classList.toggle('hidden', !isMasterAdmin);
+  if (masterManagersCard) masterManagersCard.classList.remove('hidden');
 
   renderAdminSettlementStats();
   const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
   if (adminDepositInput) adminDepositInput.value = getCompanyDepositRate();
   renderAdminDepositSummary();
 
-  if (!isMasterAdmin) return;
-
-  const itemTbody = document.getElementById('adminItemTableBody');
-  if (itemTbody) {
-    itemTbody.innerHTML = state.items.map(item => {
-      const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
-      return '<tr>' +
-        '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
-        '<td>' + escapeHTML(item.floor) + '</td>' +
-        '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
-        '<td>' + escapeHTML(item.description) + '</td>' +
-        '<td><input type="number" class="inline-input" value="' + Number(item.buy_price) + '" onchange="editItemField(' + Number(item.id) + ', \'buy_price\', this.value)" /></td>' +
-        '<td><input type="number" class="inline-input" value="' + Number(item.sell_price) + '" onchange="editItemField(' + Number(item.id) + ', \'sell_price\', this.value)" /></td>' +
-        '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /></td>' +
-        '<td><button class="btn btn-red btn-sm" onclick="deleteItem(' + Number(item.id) + ')">삭제</button></td>' +
-        '</tr>';
-    }).join('');
+  if (isMasterAdmin) {
+    const itemTbody = document.getElementById('adminItemTableBody');
+    if (itemTbody) {
+      itemTbody.innerHTML = state.items.map(item => {
+        const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
+        return '<tr>' +
+          '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
+          '<td>' + escapeHTML(item.floor) + '</td>' +
+          '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+          '<td>' + escapeHTML(item.description) + '</td>' +
+          '<td><input type="number" class="inline-input" value="' + Number(item.buy_price) + '" onchange="editItemField(' + Number(item.id) + ', \'buy_price\', this.value)" /></td>' +
+          '<td><input type="number" class="inline-input" value="' + Number(item.sell_price) + '" onchange="editItemField(' + Number(item.id) + ', \'sell_price\', this.value)" /></td>' +
+          '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /></td>' +
+          '<td><button class="btn btn-red btn-sm" onclick="deleteItem(' + Number(item.id) + ')">삭제</button></td>' +
+          '</tr>';
+      }).join('');
+    }
   }
 
   const mgrTbody = document.getElementById('adminManagerTableBody');
@@ -1818,7 +1828,7 @@ async function resetStaffDevice(mgrId, name, regenerateCode) {
   if (!confirm(msg)) return;
 
   const { error } = await db.rpc('admin_reset_staff_security', {
-    p_admin_code: state.adminCodeToken,
+    p_admin_code: getHrAuthToken(),
     p_manager_id: mgrId,
     p_regenerate_code: regenerateCode
   });
@@ -1841,7 +1851,7 @@ async function addManager() {
   if (!contact || !contact.trim()) return;
 
   const { error } = await db.rpc('admin_add_manager', {
-    p_admin_code: state.adminCodeToken,
+    p_admin_code: getHrAuthToken(),
     p_name: name.trim(),
     p_role: role.trim(),
     p_contact: contact.trim()
@@ -1854,7 +1864,7 @@ async function addManager() {
 async function removeManager(id, name) {
   if (!confirm('[' + name + '] 담당자를 정말 해임하시겠습니까?\n(해임 즉시 해당 직원의 로그인 권한이 영구 폐기됩니다.)')) return;
   const { error } = await db.rpc('admin_delete_manager', {
-    p_admin_code: state.adminCodeToken,
+    p_admin_code: getHrAuthToken(),
     p_id: id
   });
   if (error) throw error;
@@ -1863,12 +1873,13 @@ async function removeManager(id, name) {
 
 async function toggleManagerStatus(id) {
   const { error } = await db.rpc('admin_toggle_manager_status', {
-    p_admin_code: state.adminCodeToken,
+    p_admin_code: getHrAuthToken(),
     p_id: id
   });
   if (error) { alert('상태 변경 실패: ' + error.message); return; }
   await fetchSurfaceData();
 }
+
 
 // =========================================================
 // 9. 단일 거래 예약, 승인·배정·완료, 품목 등록·수정·삭제

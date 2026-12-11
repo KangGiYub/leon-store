@@ -638,7 +638,7 @@ function renderPublicManagers() {
   container.innerHTML = workingManagers.map(mgr => {
     const safeName = escapeHTML(mgr.name);
     const safeContact = escapeHTML(mgr.contact || '연락처 미등록');
-    return '<div class="manager-widget-item" onclick="copyManagerPhone(\' + safeContact + \', \' + safeName + \')" title="클릭 시 연락처 복사" style="cursor:pointer; border-left: 3px solid #16a34a;">' +
+    return '<div class="manager-widget-item" onclick="copyManagerPhone(\'' + safeContact + '\', \'' + safeName + '\')" title="클릭 시 연락처 복사" style="cursor:pointer; border-left: 3px solid #16a34a;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
       '<strong style="font-size:13px; color:#0f172a;">' + safeName + '</strong>' +
       '<span class="badge badge-approved" style="font-size:11px; padding:2px 6px;">근무 가능</span>' +

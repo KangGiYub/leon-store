@@ -1056,16 +1056,16 @@ function renderOrders() {
       const canManage = isStaffOrAdmin || (state.currentMerchant && state.currentMerchant.shop_name === ord.shop);
       let actionBtns = '<span style="color:#94a3b8; font-size:12px;">담당자 확인중</span>';
 
-      if (canManage) {
-        actionBtns =
-          '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
-          '<button class="btn btn-green btn-sm" onclick="updateOrderStatus(\' + safeId + \', \'거래승인\')">거래승인</button>' +
-          '<button class="btn btn-blue btn-sm" onclick="updateOrderStatus(\' + safeId + \', \'거래완료\')">거래완료</button>' +
-          '<button class="btn btn-red btn-sm" onclick="updateOrderStatus(\' + safeId + \', \'거절\')">거절</button>' +
-          '</div>';
-      } else if (isMyOrder && ord.status === '심사대기') {
-        actionBtns = '<button type="button" class="btn btn-red btn-sm" onclick="withLock(this, () => cancelMyOrder(\' + safeId + \'))">신청취소</button>';
-      }
+    if (canManage) {
+      actionBtns = `
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="btn btn-green btn-sm" onclick="updateOrderStatus('${safeId}', '거래승인')">거래승인</button>
+          <button class="btn btn-blue btn-sm" onclick="updateOrderStatus('${safeId}', '거래완료')">거래완료</button>
+          <button class="btn btn-red btn-sm" onclick="updateOrderStatus('${safeId}', '거절')">거절</button>
+        </div>
+      `;
+    }
+
 
       const displayTotal = getOrderTotal(ord);
       const shopBadgeClass = ord.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';

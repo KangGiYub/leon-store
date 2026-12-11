@@ -1312,13 +1312,55 @@ function renderStaffWorkPanel() {
       '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
       '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
       '<td style="color:#64748b; font-size:13px;">' + escapeHTML(item.description) + '</td>' +
-      '<td><input type="number" class="inline-input" min="0" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /> 개</td>' +
+      '<td>' +
+        '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+          '<strong style="min-width:60px; color:#0f172a;">' + Number(item.stock).toLocaleString() + '개</strong>' +
+          '<input type="number" id="stock-delta-' + Number(item.id) + '" class="inline-input" min="1" placeholder="수량" style="width:72px;" />' +
+          '<button type="button" class="btn btn-green btn-sm" onclick="adjustItemStock(' + Number(item.id) + ', 1)">+ 입고</button>' +
+          '<button type="button" class="btn btn-red btn-sm" onclick="adjustItemStock(' + Number(item.id) + ', -1)">- 출고</button>' +
+        '</div>' +
+      '</td>' +
       '</tr>'
     ).join('');
   }
 
   switchStaffTerminalTab(activeStaffTab);
 }
+
+async function adjustItemStock(itemId, sign) {
+  const item = state.items.find(i => Number(i.id) === Number(itemId));
+  if (!item) return;
+
+  const inputEl = document.getElementById('stock-delta-' + Number(itemId));
+  const delta = parseInt(inputEl?.value, 10);
+  if (!delta || delta <= 0) {
+    alert('입고 또는 출고할 수량을 1 이상 입력해 주세요.');
+    if (inputEl) inputEl.focus();
+    return;
+  }
+
+  const currentStock = Number(item.stock) || 0;
+  if (sign < 0 && delta > currentStock) {
+    alert(`현재 재고(${currentStock}개)보다 많은 수량을 출고할 수 없습니다.`);
+    return;
+  }
+
+  const nextStock = Math.max(0, currentStock + (sign * delta));
+  const { error } = await db.from('items').update({ stock: nextStock }).eq('id', Number(itemId));
+  if (error) {
+    alert('재고 반영 실패: ' + error.message);
+    return;
+  }
+
+  if (inputEl) inputEl.value = '';
+  await fetchSurfaceData();
+  const actionLabel = sign > 0 ? '입고(+)' : '출고(-)';
+  showToastAlert(
+    `재고 ${actionLabel} 완료`,
+    `<strong>${escapeHTML(item.name)}</strong>: ${currentStock.toLocaleString()}개 → <strong>${nextStock.toLocaleString()}개</strong>`
+  );
+}
+
 
 async function toggleOwnStaffStatus() {
   if (!state.currentStaff || !state.staffCodeToken) return;

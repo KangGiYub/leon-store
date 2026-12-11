@@ -432,14 +432,19 @@ async function fetchSurfaceData() {
     }
   }
 
-  if (state.adminCodeToken) {
+  const isHrStaff = state.currentStaff && state.currentStaff.role &&
+    (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'));
+
+  if (state.adminCodeToken || isHrStaff) {
+    const authCode = state.adminCodeToken || state.staffCodeToken;
     const [appliesRes, adminMgrRes] = await Promise.all([
-      db.rpc('get_admin_applies', { p_admin_code: state.adminCodeToken }),
-      db.rpc('admin_get_managers_secure', { p_admin_code: state.adminCodeToken })
+      state.adminCodeToken ? db.rpc('get_admin_applies', { p_admin_code: state.adminCodeToken }) : Promise.resolve({ data: null }),
+      db.rpc('admin_get_managers_secure', { p_admin_code: authCode })
     ]);
     if (appliesRes.data) state.applies = appliesRes.data;
     if (adminMgrRes.data) state.adminManagers = adminMgrRes.data;
   }
+
 
   renderAll();
 }

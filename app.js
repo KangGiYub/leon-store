@@ -1923,56 +1923,111 @@ async function confirmOrderSubmit() {
 }
 
 async function updateOrderStatus(orderCode, status) {
+  const cleanCode = String(orderCode).trim();
+
+  // 1. 거절 처리 (DB에서 즉시 삭제 및 화면 갱신)
   if (status === '거절') {
-    if (!confirm('[' + orderCode + '] 거래 신청을 거절하고 목록에서 삭제하시겠습니까?')) return;
-    const { error } = await db.from('orders').delete().eq('order_code', orderCode);
-    if (error) { alert('거절(삭제) 처리 실패: ' + error.message); return; }
+    if (!confirm(`[${cleanCode}] 거래 신청을 거절하고 목록에서 삭제하시겠습니까?`)) return;
+    const { error } = await db.from('orders').delete().eq('order_code', cleanCode);
+    if (error) {
+      alert('거절(삭제) 처리 실패: ' + error.message);
+      return;
+    }
+    state.orders = state.orders.filter(o => String(o.order_code).trim() !== cleanCode);
     await fetchSurfaceData();
     return;
   }
 
+  // 2. 거래완료 처리 (RPC 대신 직접 재고 반영 + 상태 업데이트)
   if (status === '거래완료') {
-    const { error } = await db.rpc('complete_order_with_stock', { p_order_code: orderCode });
-    if (error) { alert('거래완료 처리 실패: ' + error.message); return; }
+    const targetOrder = state.orders.find(o => String(o.order_code).trim() === cleanCode);
+    if (!targetOrder) {
+      alert('거래완료 처리 실패: 주문 정보를 찾을 수 없습니다.');
+      return;
+    }
+
+    // 해당 품목 찾아서 재고 자동 반영 (구매 신청은 재고 차감, 납품 신청은 재고 증가)
+    const targetItem = state.items.find(i => i.name === targetOrder.item_name && i.shop === targetOrder.shop);
+    if (targetItem) {
+      const qty = Number(targetOrder.qty) || 0;
+      const currentStock = Number(targetItem.stock) || 0;
+      const newStock = targetOrder.type === '납품 신청'
+        ? currentStock + qty
+        : Math.max(0, currentStock - qty);
+
+      const { error: stockErr } = await db
+        .from('items')
+        .update({ stock: newStock })
+        .eq('name', targetItem.name)
+        .eq('shop', targetItem.shop);
+
+      if (stockErr) {
+        alert('재고 반영 실패: ' + stockErr.message);
+        return;
+      }
+    }
+
+    // 주문 상태를 '거래완료'로 변경
+    const { error: orderErr } = await db
+      .from('orders')
+      .update({ status: '거래완료' })
+      .eq('order_code', cleanCode);
+
+    if (orderErr) {
+      alert('거래완료 처리 실패: ' + orderErr.message);
+      return;
+    }
+
     await fetchSurfaceData();
     showReceipt(
       '거래 완료 및 재고 자동 반영',
-      '거래번호: <strong>' + escapeHTML(orderCode) + '</strong><br>안내: 거래 구분(구매/납품)에 따라 현재 재고가 자동으로 반영되었습니다.'
+      `거래번호: <strong>${escapeHTML(cleanCode)}</strong><br>안내: 거래 구분(구매/납품)에 따라 현재 재고가 자동으로 반영되었습니다.`
     );
     return;
   }
 
+  // 3. 거래승인 처리
   if (status === '거래승인') {
-    const targetOrder = state.orders.find(o => o.order_code === orderCode);
-    if (targetOrder && targetOrder.shop === '스토어 직영') {
+    const targetOrder = state.orders.find(o => String(o.order_code).trim() === cleanCode);
+    const modalEl = document.getElementById('assignManagerModal');
+
+    // 스토어 직영이고 담당자 배정 모달이 존재하는 경우 모달 오픈
+    if (targetOrder && targetOrder.shop === '스토어 직영' && modalEl) {
       if (state.managers.length === 0) {
-        alert('등록된 직영 담당자가 없습니다. 먼저 관리자 패널에서 담당자를 임명해 주세요.');
+        alert('등록된 직원 담당자가 없습니다. 먼저 관리자 패널에서 담당자를 등록해 주세요.');
         return;
       }
-      pendingAssignOrderCode = orderCode;
+      pendingAssignOrderCode = cleanCode;
       document.getElementById('assignOrderInfo').textContent =
-        '거래번호: ' + targetOrder.order_code + ' | ' + targetOrder.item_name + ' (' + targetOrder.qty + '개) — 신청자: ' + targetOrder.buyer;
+        `거래번호: ${targetOrder.order_code} | ${targetOrder.item_name} (${targetOrder.qty}개) - 신청자: ${targetOrder.buyer}`;
 
       const selectEl = document.getElementById('assignManagerSelect');
       selectEl.innerHTML = state.managers.map(m => {
         const selectedAttr = (state.currentStaff && Number(m.id) === Number(state.currentStaff.id)) ? 'selected' : '';
-        return '<option value="' + Number(m.id) + '" ' + selectedAttr + '>[' + escapeHTML(m.role) + '] ' + escapeHTML(m.name) + ' (' + escapeHTML(m.contact) + ')</option>';
+        return `<option value="${Number(m.id)}" ${selectedAttr}>[${escapeHTML(m.role)}] ${escapeHTML(m.name)} (${escapeHTML(m.contact)})</option>`;
       }).join('');
 
-      document.getElementById('assignManagerModal').classList.add('show');
+      modalEl.classList.add('show');
       return;
     }
-  }
 
-  let updatePayload = { status };
-  if (status === '거래승인' && state.currentMerchant) {
-    updatePayload.handler_name = state.currentMerchant.shop_name;
-  }
+    // 그 외(입점 매장 또는 모달 없음) 즉시 거래승인 처리
+    const updatePayload = { status: '거래승인' };
+    if (state.currentMerchant) {
+      updatePayload.handler_name = state.currentMerchant.shop_name;
+    } else if (state.currentStaff) {
+      updatePayload.handler_name = `${state.currentStaff.name} (${state.currentStaff.contact})`;
+    }
 
-  const { error } = await db.from('orders').update(updatePayload).eq('order_code', orderCode);
-  if (error) { alert('상태 변경 실패: ' + error.message); return; }
-  await fetchSurfaceData();
+    const { error } = await db.from('orders').update(updatePayload).eq('order_code', cleanCode);
+    if (error) {
+      alert('상태 변경 실패: ' + error.message);
+      return;
+    }
+    await fetchSurfaceData();
+  }
 }
+
 
 async function confirmAssignManager() {
   if (!pendingAssignOrderCode) return;

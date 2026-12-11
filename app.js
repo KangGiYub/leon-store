@@ -317,6 +317,16 @@ function bindEvents() {
   });
 
   document.getElementById('adminNavBtn').addEventListener('click', handleAdminAuth);
+    document.addEventListener('keydown', function (e) {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+      return;
+    }
+    if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '"' || e.key === '\'' || e.code === 'Quote')) {
+      e.preventDefault();
+      handleAdminAuth();
+    }
+  });
   document.getElementById('logoutAdminBtn').addEventListener('click', () => {
     state.adminCodeToken = null;
     state.applies = [];
@@ -552,8 +562,7 @@ function renderAll() {
 
   const adminBtn = document.getElementById('adminNavBtn');
   if (adminBtn) {
-    adminBtn.textContent = isMasterAdmin ? '총괄 관리자 인증됨' : '관리자 설정';
-    adminBtn.classList.toggle('admin-active', isMasterAdmin);
+    adminBtn.classList.add('hidden');
   }
 
   const staffBtn = document.getElementById('staffNavBtn');

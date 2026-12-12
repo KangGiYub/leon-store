@@ -9,48 +9,47 @@
 </head>
 <body>
 
-  <!-- 상단 헤더 (쿠팡형 통합 검색 + 장바구니 + 신세계 네이비·골드 브랜드 바) -->
+  <!-- 상단 1줄 통합 다크 럭셔리 헤더 -->
   <header>
     <div class="header-top">
       <div class="logo" id="brandLogo" title="VANTABLACK STORE">
-        🏛️ VANTABLACK STORE <span>| 반타블랙 스토어</span>
+        <img src="./vb-banner.png" alt="VB" class="brand-logo-img" />
+        <div class="brand-logo-text">
+          <strong>VANTABLACK STORE</strong>
+          <span>반타블랙 스토어</span>
+        </div>
       </div>
 
-      <div class="header-search-wrap" id="headerSearchBox">
-        <input type="text" id="itemSearchInput" placeholder="찾으시는 원자재, 정밀부품, VIP 상품을 검색하세요..." autocomplete="off" />
-        <button type="button" class="header-search-btn" onclick="triggerGlobalSearch()">검색</button>
-      </div>
+      <!-- 표면 세계 층별 네비게이션 (1줄 배치) -->
+      <nav id="surfaceNav">
+        <button type="button" class="nav-btn active" data-floor="ALL">전체 층별안내</button>
+        <button type="button" class="nav-btn" data-floor="1F 원자재관">🪵 1F 원자재관</button>
+        <button type="button" class="nav-btn" data-floor="2F 정밀부품관">⚙️ 2F 정밀부품관</button>
+        <button type="button" class="nav-btn" data-floor="3F 명품관">💎 3F 명품관</button>
+        <button type="button" class="nav-btn" data-floor="NOTICE">📢 공지사항</button>
+        <button type="button" class="nav-btn" data-floor="RECRUIT">🤝 모집공고</button>
+      </nav>
 
-      <div class="header-actions" id="headerActionBtns">
-        <button type="button" class="cart-nav-btn" onclick="openCartModal()">
-          🛒 장바구니 <span class="cart-badge-count" id="cartBadgeCount">0</span>
-        </button>
-        <button type="button" class="nav-btn outline" id="staffNavBtn">직원 로그인</button>
-        <button type="button" class="nav-btn outline hidden" id="adminNavBtn">관리자 설정</button>
-      </div>
-    </div>
+      <!-- 지하 세계(MURDERHELP) 네비게이션 -->
+      <nav class="hidden" id="secretNav">
+        <button type="button" class="nav-btn outline" id="secretAdminNavBtn">지하 관리자 인증</button>
+        <button type="button" class="nav-btn outline" id="exitSecretBtn">SURFACE 복귀</button>
+      </nav>
 
-    <!-- 표면 세계 층별 네비게이션 -->
-    <div class="header-subnav" id="surfaceNav">
-      <div class="header-subnav-inner">
-        <nav>
-          <button type="button" class="nav-btn active" data-floor="ALL">전체 층별안내</button>
-          <button type="button" class="nav-btn" data-floor="1F 원자재관">🪵 1F 원자재관</button>
-          <button type="button" class="nav-btn" data-floor="2F 정밀부품관">⚙️ 2F 정밀부품관</button>
-          <button type="button" class="nav-btn" data-floor="3F 명품관">💎 3F 명품관</button>
-          <button type="button" class="nav-btn" data-floor="NOTICE">📢 공지사항</button>
-          <button type="button" class="nav-btn" data-floor="RECRUIT">🤝 모집공고</button>
-        </nav>
-      </div>
-    </div>
+      <!-- 우측 검색창 & 장바구니 & 직원 로그인 -->
+      <div class="header-right-group">
+        <div class="header-search-wrap" id="headerSearchBox">
+          <input type="text" id="itemSearchInput" placeholder="품목 검색..." autocomplete="off" />
+          <button type="button" class="header-search-btn" onclick="triggerGlobalSearch()">🔍</button>
+        </div>
 
-    <!-- 지하 세계(MURDERHELP) 네비게이션 -->
-    <div class="header-subnav hidden" id="secretNav">
-      <div class="header-subnav-inner">
-        <nav>
-          <button type="button" class="nav-btn outline" id="secretAdminNavBtn">지하 관리자 인증</button>
-          <button type="button" class="nav-btn outline" id="exitSecretBtn">SURFACE 복귀</button>
-        </nav>
+        <div class="header-actions" id="headerActionBtns">
+          <button type="button" class="nav-btn outline" id="staffNavBtn">직원 로그인</button>
+          <button type="button" class="cart-nav-btn" onclick="openCartModal()">
+            🛒 장바구니 <span class="cart-badge-count" id="cartBadgeCount">0</span>
+          </button>
+          <button type="button" class="nav-btn outline hidden" id="adminNavBtn">관리자 설정</button>
+        </div>
       </div>
     </div>
   </header>
@@ -60,14 +59,33 @@
        ========================================================= -->
   <div id="surfaceView">
 
+    <!-- 풀와이드(Full-width) 다크 럭셔리 히어로 배너 -->
+    <section class="hero-banner-full">
+      <div class="hero-overlay"></div>
+      <div class="hero-content">
+        <div class="hero-emblem-spacer"></div>
+        <div class="hero-sub-pill">PREMIUM INDUSTRIAL &amp; LUXURY COMMERCE</div>
+        <h1>품격 있는 거래의 시작, 반타블랙 스토어</h1>
+        <p>엄선된 1차 산업 원자재부터 정밀 공업 부품, VIP 상품까지<br>투명한 시세와 신속한 정산을 약속합니다.</p>
+        <div class="hero-status-wrap">
+          <span class="status-badge" id="storeOpenStatusBadge">영업 상태 확인 중...</span>
+        </div>
+        <div class="hero-cta-group">
+          <button type="button" class="btn-hero-primary" onclick="openCartModal()">🛒 장바구니 일괄 신청</button>
+          <button type="button" class="btn-hero-secondary" onclick="scrollToOrderForm()">📝 품목 시세표 바로가기</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 왼쪽 고정 직영 공식 담당자 컨시어지 위젯 -->
     <aside class="floating-manager-box">
       <div class="floating-manager-title">👔 직영 공식 담당자</div>
       <div class="floating-manager-sub">직영 품목 거래 승인 및 정산 전담 · 클릭 시 연락처 복사</div>
       <div id="publicManagerWidgetList">
-        <div style="text-align:center; color:#64748b; font-size:12px; padding:14px 8px;">담당자 정보 로딩중...</div>
+        <div style="text-align:center; color:#a1a1aa; font-size:12px; padding:14px 8px;">담당자 정보 로딩중...</div>
       </div>
     </aside>
+
 
     <main class="container">
 
@@ -85,21 +103,6 @@
            TAB 1: 매장 로비 & 거래 현황 (고객 및 공용 뷰)
            ===================================================== -->
       <div id="lobbyWorkspaceSection">
-
-        <!-- 신세계백화점 스타일 프리미엄 히어로 배너 + 쿠팡형 퀵 액션 -->
-        <section class="hero-banner">
-          <div>
-            <h1>품격 있는 거래의 시작, 반타블랙 스토어</h1>
-            <p>엄선된 1차 산업 원자재부터 정밀 공업 부품, VIP 상품까지 투명한 시세와 신속한 정산을 약속합니다.</p>
-          </div>
-          <div style="display:flex; flex-direction:column; align-items:flex-end; gap:10px;">
-            <div class="status-badge" id="storeOpenStatusBadge">영업 상태 확인 중...</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-gold" onclick="openCartModal()">🛒 장바구니 일괄 신청</button>
-              <button type="button" class="btn btn-dark" onclick="scrollToOrderForm()">📝 품목 시세표 바로가기</button>
-            </div>
-          </div>
-        </section>
 
         <!-- 백화점 층별 플로어 가이드 쇼케이스 -->
         <section id="floorGuideSection">

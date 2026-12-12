@@ -1054,3 +1054,44 @@ input, select, textarea {
 #publicManagerWidgetList div {
   color: #a1a1aa !important;
 }
+/* =========================================================
+   [긴급 패치] 공지사항 & 모집공고 게시글 카드·본문 다크 가독성 복구
+   ========================================================= */
+#noticeSection .card,
+#noticeListContainer > div,
+#noticeListContainer [style*="background"],
+.notice-item,
+.notice-post-card {
+  background: #18181b !important;
+  border-color: #27272a !important;
+  color: #f4f4f5 !important;
+}
+
+/* 게시글 제목 및 강조 텍스트 */
+#noticeSection h3,
+#noticeSection h4,
+#noticeSection strong,
+#noticeListContainer h3,
+#noticeListContainer h4,
+#noticeListContainer strong {
+  color: #ffffff !important;
+}
+
+/* 게시글 본문 내용 및 작성자/날짜 텍스트 */
+#noticeSection p,
+#noticeSection div,
+#noticeListContainer p,
+#noticeListContainer div,
+#noticeListContainer span {
+  color: #e4e4e7 !important;
+}
+
+/* 본문 내 어두운 인라인 글자색 강제 밝게 보정 */
+#noticeSection [style*="color:#0f172a"],
+#noticeSection [style*="color:#1e293b"],
+#noticeSection [style*="color:#334155"],
+#noticeSection [style*="color: #0f172a"],
+#noticeSection [style*="color: #1e293b"],
+#noticeSection [style*="color: #334155"] {
+  color: #f4f4f5 !important;
+}

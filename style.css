@@ -916,3 +916,73 @@ input, select, textarea {
     padding: 13px 16px;
   }
 }
+/* =========================================================
+   [디테일 최종 패치] 관리자 패널 다크화 & 상단 1줄 헤더 고정
+   ========================================================= */
+
+/* 1. 상단 네비게이션 메뉴 완벽 1줄 고정 (모집공고 줄바꿈 방지) */
+#surfaceNav {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+#surfaceNav .nav-btn {
+  white-space: nowrap;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+/* 2. 관리자 패널 내부 인라인 흰색 카드/박스 강제 다크화 & 가독성 복구 */
+#adminSection .card,
+#adminSection div[style*="background:#ffffff"],
+#adminSection div[style*="background:#fff"],
+#adminSection div[style*="background:#f8fafc"],
+#staffWorkPanel div[style*="background:#fff"] {
+  background: #18181b !important;
+  border-color: #27272a !important;
+  color: #f4f4f5 !important;
+}
+
+/* 관리자 패널 내 정산 요약 컬러 카드(판매/매입/순수익) 다크 톤 보정 */
+#adminSection div[style*="background:#f0fdf4"],
+#adminSection div[style*="background:#ecfdf5"],
+#staffWorkPanel div[style*="background:#ecfdf5"] {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+#adminSection div[style*="background:#fef2f2"] {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+
+#adminSection div[style*="background:#eff6ff"],
+#staffWorkPanel div[style*="background:#eff6ff"] {
+  background: rgba(59, 130, 246, 0.12) !important;
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+/* 관리자 패널 안의 어두운 글씨(#0f172a, #475569 등)를 밝은 색으로 복구 */
+#adminSection h4,
+#adminSection strong,
+#adminSection td strong,
+#staffWorkPanel strong {
+  color: #ffffff !important;
+}
+
+#adminSection .card-sub,
+#adminSection span,
+#adminSection label,
+#adminSection td div {
+  color: #d4d4d8;
+}
+
+/* 3. 좌측 담당자 위젯 빈 상태 박스 & 로비 안내바 다크화 */
+#publicManagerWidgetList > div,
+#floorGuideSection > div[style*="background:#ffffff"] {
+  background: #18181b !important;
+  border-color: #27272a !important;
+  color: #d4d4d8 !important;
+}

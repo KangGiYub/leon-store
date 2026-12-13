@@ -739,21 +739,26 @@ function renderPublicItems() {
     const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
     const isSoldOut = Number(item.stock) <= 0;
     const stockText = isSoldOut
-      ? '<span style="color:#dc2626; font-weight:700;">매진 (납품만 가능)</span>'
-      : '<span style="color:#16a34a; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>';
+      ? '<span style="color:#f87171; font-weight:700;">매진 (판매만 가능)</span>'
+      : '<span style="color:#4ade80; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>';
+
+    const buyBtnHtml = isSoldOut
+      ? '<button type="button" class="btn btn-gray btn-sm" disabled style="opacity:0.45; cursor:not-allowed;">품절</button>'
+      : '<button type="button" class="btn btn-green btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'구매 신청\')">🛒 구매</button>';
 
     return '<tr>' +
       '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
       '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
       '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
-      '<td style="color:#475569; font-size:13px;">' + escapeHTML(item.description) + '</td>' +
-      '<td style="color:#2563eb; font-weight:700;">' + Number(item.buy_price).toLocaleString() + '원</td>' +
-      '<td style="color:#059669; font-weight:700;">' + Number(item.sell_price).toLocaleString() + '원</td>' +
+      '<td style="color:#a1a1aa; font-size:13px;">' + escapeHTML(item.description) + '</td>' +
+      '<td style="color:#60a5fa; font-weight:700;">' + Number(item.buy_price).toLocaleString() + '원</td>' +
+      '<td style="color:#34d399; font-weight:700;">' + Number(item.sell_price).toLocaleString() + '원</td>' +
       '<td>' + stockText + '</td>' +
       '<td>' +
         '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
-          '<button type="button" class="btn btn-gold btn-sm" onclick="addToCart(' + Number(item.id) + ')">🛒 담기</button>' +
-          '<button type="button" class="btn btn-dark btn-sm" onclick="openOrderModal(' + Number(item.id) + ')">예약</button>' +
+          buyBtnHtml +
+          '<button type="button" class="btn btn-blue btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'판매 신청\')">📦 판매</button>' +
+          '<button type="button" class="btn btn-gold btn-sm" onclick="addToCart(' + Number(item.id) + ')">+ 담기</button>' +
         '</div>' +
       '</td>' +
       '</tr>';
@@ -2155,15 +2160,19 @@ function updateOrderTotal() {
   if (el) el.textContent = total.toLocaleString() + '원';
 }
 
-function openOrderModal(itemId) {
+function openOrderModal(itemId, defaultType = '구매 신청') {
   state.selectedOrderItem = state.items.find(i => Number(i.id) === Number(itemId));
   if (!state.selectedOrderItem) return;
+
+  const isSoldOut = Number(state.selectedOrderItem.stock) <= 0;
+  const initialType = (isSoldOut && defaultType === '구매 신청') ? '판매 신청' : defaultType;
+
   document.getElementById('orderModalItemInfo').textContent =
     '[' + state.selectedOrderItem.shop + '] ' + state.selectedOrderItem.name + ' — 매입가 ' + Number(state.selectedOrderItem.buy_price).toLocaleString() + '원 / 판매가 ' + Number(state.selectedOrderItem.sell_price).toLocaleString() + '원';
   document.getElementById('orderQty').value = 1;
   document.getElementById('orderBuyerName').value = '';
   document.getElementById('orderBuyerContact').value = '';
-  selectOrderType('구매 신청');
+  selectOrderType(initialType);
   document.getElementById('orderModal').classList.add('show');
 }
 
@@ -2237,7 +2246,8 @@ async function updateOrderStatus(orderCode, status) {
     if (targetItem) {
       const qty = Number(targetOrder.qty) || 0;
       const currentStock = Number(targetItem.stock) || 0;
-      const newStock = targetOrder.type === '납품 신청'
+      const isSupply = targetOrder.type === '판매 신청' || targetOrder.type === '납품 신청';
+      const newStock = isSupply
         ? currentStock + qty
         : Math.max(0, currentStock - qty);
 
@@ -2302,7 +2312,9 @@ async function updateOrderStatus(orderCode, status) {
     if (state.currentMerchant) {
       updatePayload.handler_name = state.currentMerchant.shop_name;
     } else if (state.currentStaff) {
-      updatePayload.handler_name = `${state.currentStaff.name} (${state.currentStaff.contact})`;
+      const mgrInfo = state.managers.find(m => Number(m.id) === Number(state.currentStaff.id));
+      const contactStr = mgrInfo?.contact ? ` (${mgrInfo.contact})` : '';
+      updatePayload.handler_name = `${state.currentStaff.name}${contactStr}`;
     }
 
     const { error } = await db.from('orders').update(updatePayload).eq('order_code', cleanCode);

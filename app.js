@@ -1168,7 +1168,60 @@ function renderOrders() {
     return ord.type === filterVal;
   };
 
-  const activeOrders = state.orders.filter(ord => ord.status !== '거래완료' && matchesFilter(ord, activeOrderFilter));
+  // 직원·관리자용 신청자별 상계 정산 요약 렌더링
+  const allPendingOrders = state.orders.filter(ord => ord.status !== '거래완료');
+  const filterBar = document.getElementById('activeOrderFilterBar');
+  if (filterBar) {
+    let summaryBox = document.getElementById('staffBuyerNetSummaryBox');
+    if (!summaryBox) {
+      summaryBox = document.createElement('div');
+      summaryBox.id = 'staffBuyerNetSummaryBox';
+      filterBar.parentNode.insertBefore(summaryBox, filterBar);
+    }
+
+    if (!isStaffOrAdmin || allPendingOrders.length === 0) {
+      summaryBox.classList.add('hidden');
+      summaryBox.innerHTML = '';
+    } else {
+      const grouped = {};
+      allPendingOrders.forEach(ord => {
+        const buyerKey = String(ord.buyer || '미상').trim();
+        if (!grouped[buyerKey]) grouped[buyerKey] = { count: 0, buySum: 0, sellSum: 0 };
+        const amt = getOrderTotal(ord);
+        grouped[buyerKey].count += 1;
+        if (ord.type === '구매 신청') grouped[buyerKey].buySum += amt;
+        else grouped[buyerKey].sellSum += amt;
+      });
+
+      const cardsHtml = Object.entries(grouped).map(([buyerKey, info]) => {
+        const diff = info.buySum - info.sellSum;
+        let resultHtml = '';
+        if (diff > 0) {
+          resultHtml = '<span style="color:#34d399; font-weight:800;">💰 손님 지불: ' + diff.toLocaleString() + '원</span>';
+        } else if (diff < 0) {
+          resultHtml = '<span style="color:#60a5fa; font-weight:800;">💵 손님 수령: ' + Math.abs(diff).toLocaleString() + '원</span>';
+        } else {
+          resultHtml = '<span style="color:#fbbf24; font-weight:800;">⚖️ 차액 0원 (상계 완료)</span>';
+        }
+
+        return '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#09090b; border:1px solid #27272a; border-radius:8px; padding:8px 12px; margin-top:6px; font-size:13px;">' +
+          '<div><strong style="color:#ffffff;">👤 ' + escapeHTML(buyerKey) + '</strong> <span style="color:#a1a1aa; font-size:12px;">(총 ' + info.count + '건)</span></div>' +
+          '<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">' +
+            '<span style="color:#a1a1aa; font-size:12px;">구매 ' + info.buySum.toLocaleString() + '원 / 판매 ' + info.sellSum.toLocaleString() + '원</span>' +
+            resultHtml +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      summaryBox.className = '';
+      summaryBox.style.cssText = 'background:#18181b; border:1px solid #3f3f46; border-left:4px solid #c8a252; border-radius:8px; padding:12px 14px; margin-bottom:12px;';
+      summaryBox.innerHTML =
+        '<div style="font-size:13px; font-weight:800; color:#fbbf24; margin-bottom:4px;">🧮 [직원 전용] 진행 중인 신청자별 묶음 정산 (상계 자동 계산)</div>' +
+        cardsHtml;
+    }
+  }
+
+  const activeOrders = allPendingOrders.filter(ord => matchesFilter(ord, activeOrderFilter));
   const completedOrders = state.orders.filter(ord => ord.status === '거래완료' && matchesFilter(ord, completedOrderFilter));
 
   if (activeOrders.length === 0) {

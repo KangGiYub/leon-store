@@ -1057,7 +1057,7 @@ input, select, textarea {
 /* =========================================================
    [긴급 패치] 공지사항 & 모집공고 게시글 카드·본문 다크 가독성 복구
    ========================================================= */
-#noticeSection .card,
+#noticeBoardSection .card,
 #noticeListContainer > div,
 #noticeListContainer [style*="background"],
 .notice-item,
@@ -1068,9 +1068,9 @@ input, select, textarea {
 }
 
 /* 게시글 제목 및 강조 텍스트 */
-#noticeSection h3,
-#noticeSection h4,
-#noticeSection strong,
+#noticeBoardSection h3,
+#noticeBoardSection h4,
+#noticeBoardSection strong,
 #noticeListContainer h3,
 #noticeListContainer h4,
 #noticeListContainer strong {
@@ -1078,8 +1078,8 @@ input, select, textarea {
 }
 
 /* 게시글 본문 내용 및 작성자/날짜 텍스트 */
-#noticeSection p,
-#noticeSection div,
+#noticeBoardSection p,
+#noticeBoardSection div,
 #noticeListContainer p,
 #noticeListContainer div,
 #noticeListContainer span {
@@ -1087,11 +1087,11 @@ input, select, textarea {
 }
 
 /* 본문 내 어두운 인라인 글자색 강제 밝게 보정 */
-#noticeSection [style*="color:#0f172a"],
-#noticeSection [style*="color:#1e293b"],
-#noticeSection [style*="color:#334155"],
-#noticeSection [style*="color: #0f172a"],
-#noticeSection [style*="color: #1e293b"],
-#noticeSection [style*="color: #334155"] {
+#noticeBoardSection [style*="color:#0f172a"],
+#noticeBoardSection [style*="color:#1e293b"],
+#noticeBoardSection [style*="color:#334155"],
+#noticeBoardSection [style*="color: #0f172a"],
+#noticeBoardSection [style*="color: #1e293b"],
+#noticeBoardSection [style*="color: #334155"] {
   color: #f4f4f5 !important;
 }

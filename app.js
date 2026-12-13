@@ -1400,6 +1400,7 @@ function renderStaffPersonalSettlement() {
   const staffName = state.currentStaff.name.trim();
   const myCompletedSales = state.orders.filter(ord =>
     ord.status === '거래완료' &&
+    !ord.settled &&
     ord.type === '구매 신청' &&
     ord.handler_name &&
     ord.handler_name.includes(staffName)
@@ -1419,8 +1420,8 @@ function renderStaffPersonalSettlement() {
       '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
       '<td>' + escapeHTML(ord.buyer) + '</td>' +
       '<td><strong>' + amount.toLocaleString() + '원</strong></td>' +
-      '<td style="color:#1d4ed8; font-weight:700;">' + deposit.toLocaleString() + '원</td>' +
-      '<td><span class="badge badge-done">거래완료</span></td>' +
+      '<td style="color:#60a5fa; font-weight:700;">' + deposit.toLocaleString() + '원</td>' +
+      '<td><span class="badge badge-done">미정산(완료)</span></td>' +
       '</tr>';
   }).join('');
 
@@ -1437,9 +1438,10 @@ function renderStaffPersonalSettlement() {
   if (tbody) {
     tbody.innerHTML = myCompletedSales.length > 0
       ? rowsHtml
-      : '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:18px;">본인이 완료 처리한 판매 거래 내역이 아직 없습니다.</td></tr>';
+      : '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:18px;">정산 대기 중인 본인의 판매 완료 내역이 없습니다.</td></tr>';
   }
 }
+
 
 function copyStaffDepositReport() {
   if (!state.currentStaff) return;
@@ -1710,6 +1712,117 @@ function getStaffIncentiveRate(role, fallbackRate) {
   return fallbackRate;
 }
 
+let adminSettlementPeriodFilter = 'UNSETTLED';
+
+function setAdminSettlementPeriodFilter(periodKey) {
+  adminSettlementPeriodFilter = periodKey;
+  renderAdminDepositSummary();
+  renderAdminSettlementStats();
+}
+
+function getFilteredCompletedOrdersForAdmin() {
+  const completed = state.orders.filter(o => o.status === '거래완료');
+  const now = new Date();
+
+  if (adminSettlementPeriodFilter === 'UNSETTLED') {
+    return completed.filter(o => !o.settled);
+  }
+  if (adminSettlementPeriodFilter === 'LAST_7_DAYS') {
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    return completed.filter(o => o.created_at && new Date(o.created_at) >= sevenDaysAgo);
+  }
+  if (adminSettlementPeriodFilter === 'THIS_WEEK') {
+    const day = now.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday, 0, 0, 0);
+    return completed.filter(o => o.created_at && new Date(o.created_at) >= monday);
+  }
+  return completed;
+}
+
+function getSettlementPeriodLabel() {
+  switch (adminSettlementPeriodFilter) {
+    case 'UNSETTLED': return '미정산 주간 내역';
+    case 'LAST_7_DAYS': return '최근 7일 내역';
+    case 'THIS_WEEK': return '이번 주(월~일) 내역';
+    default: return '전체 누적 내역';
+  }
+}
+
+function ensureAdminSettlementFilterBar() {
+  const salesEl = document.getElementById('statTotalSales');
+  if (!salesEl) return;
+  const statsGrid = salesEl.closest('div[style*="display:grid"]') || salesEl.parentElement?.parentElement;
+  if (!statsGrid || !statsGrid.parentElement) return;
+
+  let bar = document.getElementById('adminSettlementPeriodBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'adminSettlementPeriodBar';
+    statsGrid.parentElement.insertBefore(bar, statsGrid);
+  }
+
+  const unsettledCount = state.orders.filter(o => o.status === '거래완료' && !o.settled).length;
+  const tabs = [
+    { key: 'UNSETTLED', label: '📌 미정산 내역만 (' + unsettledCount + '건)' },
+    { key: 'LAST_7_DAYS', label: '📅 최근 7일' },
+    { key: 'THIS_WEEK', label: '🗓️ 이번 주 (월~일)' },
+    { key: 'ALL', label: '📊 전체 누적' }
+  ];
+
+  const tabsHtml = tabs.map(t => {
+    const active = adminSettlementPeriodFilter === t.key;
+    return '<button type="button" class="' + (active ? 'btn btn-gold btn-sm' : 'btn btn-gray btn-sm') + '" onclick="setAdminSettlementPeriodFilter(\'' + t.key + '\')">' + t.label + '</button>';
+  }).join('');
+
+  const closeBtnHtml = unsettledCount > 0
+    ? '<button type="button" class="btn btn-green btn-sm" onclick="closeWeeklySettlement(this)">✅ 미정산 ' + unsettledCount + '건 정산 마감 (0원 초기화)</button>'
+    : '<button type="button" class="btn btn-gray btn-sm" disabled>✅ 마감할 미정산 건 없음</button>';
+
+  bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#09090b; border:1px solid #27272a; border-radius:8px; padding:10px 12px; margin-bottom:14px;';
+  bar.innerHTML =
+    '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' + tabsHtml + '</div>' +
+    '<div>' + closeBtnHtml + '</div>';
+}
+
+async function closeWeeklySettlement(btn) {
+  const unsettledOrders = state.orders.filter(o => o.status === '거래완료' && !o.settled);
+  if (unsettledOrders.length === 0) {
+    alert('현재 정산 마감할 미정산 거래완료 내역이 없습니다.');
+    return;
+  }
+
+  const msg =
+    '현재 미정산 거래완료 내역 총 [' + unsettledOrders.length + '건]을 정산 마감 처리하시겠습니까?\n\n' +
+    '• 관리자 정산판과 직원 단말기의 미정산 금액이 0원으로 초기화됩니다.\n' +
+    '• 외부 손님용 \'거래완료 현황\' 및 과거 매출 데이터는 삭제되지 않고 안전하게 유지됩니다.';
+
+  if (!confirm(msg)) return;
+
+  if (btn) btn.disabled = true;
+  try {
+    const ids = unsettledOrders.map(o => o.id);
+    const { error } = await db
+      .from('orders')
+      .update({ settled: true, settled_at: new Date().toISOString() })
+      .in('id', ids);
+
+    if (error) {
+      alert('정산 마감 처리 실패: ' + error.message);
+      return;
+    }
+
+    adminSettlementPeriodFilter = 'UNSETTLED';
+    await fetchSurfaceData();
+    showReceipt(
+      '주간 정산 마감 완료',
+      '총 <strong>' + unsettledOrders.length + '건</strong>의 거래가 정산 마감 처리되었습니다.<br>정산판이 0원부터 새롭게 시작되며, 과거 내역은 <strong>[최근 7일 / 전체 누적]</strong> 탭에서 언제든 다시 조회할 수 있습니다.'
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function renderAdminDepositSummary() {
   const filterSelect = document.getElementById('adminDepositStaffFilter');
   const rate = getCompanyDepositRate();
@@ -1718,7 +1831,7 @@ function renderAdminDepositSummary() {
   if (filterSelect) {
     const prevVal = filterSelect.value || 'ALL';
     const optionsHtml = ['<option value="ALL">전체 담당자 합산</option>']
-      .concat(state.managers.map(m => `<option value="${escapeHTML(m.name)}">[${escapeHTML(m.role)}] ${escapeHTML(m.name)}</option>`))
+      .concat(state.managers.map(m => '<option value="' + escapeHTML(m.name) + '">[' + escapeHTML(m.role) + '] ' + escapeHTML(m.name) + '</option>'))
       .join('');
     filterSelect.innerHTML = optionsHtml;
     filterSelect.value = [...filterSelect.options].some(o => o.value === prevVal) ? prevVal : 'ALL';
@@ -1733,8 +1846,9 @@ function renderAdminDepositSummary() {
     return unit * Number(ord.qty);
   };
 
-  const targetOrders = state.orders.filter(ord => {
-    if (ord.status !== '거래완료' || ord.type !== '구매 신청') return false;
+  const baseCompleted = getFilteredCompletedOrdersForAdmin();
+  const targetOrders = baseCompleted.filter(ord => {
+    if (ord.type !== '구매 신청') return false;
     if (selectedStaff === 'ALL') return true;
     return ord.handler_name && ord.handler_name.includes(selectedStaff);
   });
@@ -1748,12 +1862,12 @@ function renderAdminDepositSummary() {
   });
   const totalKeep = totalSales - totalDeposit;
 
-  if (document.getElementById('adminDepTotalSales')) document.getElementById('adminDepTotalSales').textContent = `${totalSales.toLocaleString()}원`;
-  if (document.getElementById('adminDepSalesCount')) document.getElementById('adminDepSalesCount').textContent = `완료 ${targetOrders.length}건`;
-  if (document.getElementById('adminDepCompanyLabel')) document.getElementById('adminDepCompanyLabel').textContent = `회사 계좌 입금액 (${rate}%)`;
-  if (document.getElementById('adminDepCompanyAmount')) document.getElementById('adminDepCompanyAmount').textContent = `${totalDeposit.toLocaleString()}원`;
-  if (document.getElementById('adminDepKeepLabel')) document.getElementById('adminDepKeepLabel').textContent = `직원 수수료 보유분 (${keepRate}%)`;
-  if (document.getElementById('adminDepKeepAmount')) document.getElementById('adminDepKeepAmount').textContent = `${totalKeep.toLocaleString()}원`;
+  if (document.getElementById('adminDepTotalSales')) document.getElementById('adminDepTotalSales').textContent = totalSales.toLocaleString() + '원';
+  if (document.getElementById('adminDepSalesCount')) document.getElementById('adminDepSalesCount').textContent = '완료 ' + targetOrders.length + '건';
+  if (document.getElementById('adminDepCompanyLabel')) document.getElementById('adminDepCompanyLabel').textContent = '회사 계좌 입금액 (' + rate + '%)';
+  if (document.getElementById('adminDepCompanyAmount')) document.getElementById('adminDepCompanyAmount').textContent = totalDeposit.toLocaleString() + '원';
+  if (document.getElementById('adminDepKeepLabel')) document.getElementById('adminDepKeepLabel').textContent = '직원 수수료 보유분 (' + keepRate + '%)';
+  if (document.getElementById('adminDepKeepAmount')) document.getElementById('adminDepKeepAmount').textContent = totalKeep.toLocaleString() + '원';
 }
 
 function copyAdminDepositReport() {
@@ -1767,21 +1881,23 @@ function copyAdminDepositReport() {
   const depositAmt = document.getElementById('adminDepCompanyAmount')?.textContent || '0원';
   const keepAmt = document.getElementById('adminDepKeepAmount')?.textContent || '0원';
   const dateStr = new Date().toLocaleDateString('ko-KR');
+  const periodLabel = getSettlementPeriodLabel();
 
   const text = [
-    `🏦 **[반타블랙 스토어] 회사 계좌 입금 정산 보고 (${dateStr})**`,
-    `• 정산 대상: ${targetLabel}`,
-    `• 판매 완료 총액: ${totalSales} (${countText})`,
-    `• 회사 계좌 입금액 (${rate}%): **${depositAmt}**`,
-    `• 직원 수수료 보유분 (${100 - rate}%): ${keepAmt}`
+    '🏦 **[반타블랙 스토어] 회사 계좌 입금 정산 보고 (' + dateStr + ' · ' + periodLabel + ')**',
+    '• 정산 대상: ' + targetLabel,
+    '• 판매 완료 총액: ' + totalSales + ' (' + countText + ')',
+    '• 회사 계좌 입금액 (' + rate + '%): **' + depositAmt + '**',
+    '• 직원 수수료 보유분 (' + (100 - rate) + '%): ' + keepAmt
   ].join('\n');
 
   navigator.clipboard.writeText(text).then(() => {
     showToastAlert('입금 정산 보고 복사 완료', '디스코드 채널에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.');
   });
 }
-
 function renderAdminSettlementStats() {
+  ensureAdminSettlementFilterBar();
+
   const salesEl = document.getElementById('statTotalSales');
   const purchasesEl = document.getElementById('statTotalPurchases');
   const netEl = document.getElementById('statNetProfit');
@@ -1800,7 +1916,7 @@ function renderAdminSettlementStats() {
     return unit * Number(ord.qty);
   };
 
-  const completed = state.orders.filter(o => o.status === '거래완료');
+  const completed = getFilteredCompletedOrdersForAdmin();
   let totalSales = 0, salesCount = 0, totalPurchases = 0, purchaseCount = 0;
   const staffMap = {};
 
@@ -1818,17 +1934,17 @@ function renderAdminSettlementStats() {
   });
 
   const netProfit = totalSales - totalPurchases;
-  salesEl.textContent = `${totalSales.toLocaleString()}원`;
-  document.getElementById('statSalesCount').textContent = `완료 ${salesCount}건`;
-  purchasesEl.textContent = `${totalPurchases.toLocaleString()}원`;
-  document.getElementById('statPurchaseCount').textContent = `완료 ${purchaseCount}건`;
-  netEl.textContent = `${netProfit >= 0 ? '+' : ''}${netProfit.toLocaleString()}원`;
-  netEl.style.color = netProfit >= 0 ? '#1d4ed8' : '#dc2626';
-  document.getElementById('statTotalCount').textContent = `총 완료 거래 ${completed.length}건`;
+  salesEl.textContent = totalSales.toLocaleString() + '원';
+  document.getElementById('statSalesCount').textContent = '완료 ' + salesCount + '건';
+  purchasesEl.textContent = totalPurchases.toLocaleString() + '원';
+  document.getElementById('statPurchaseCount').textContent = '완료 ' + purchaseCount + '건';
+  netEl.textContent = (netProfit >= 0 ? '+' : '') + netProfit.toLocaleString() + '원';
+  netEl.style.color = netProfit >= 0 ? '#60a5fa' : '#f87171';
+  document.getElementById('statTotalCount').textContent = '조회 완료 거래 ' + completed.length + '건';
 
   const staffEntries = Object.entries(staffMap).sort((a, b) => (b[1].sales + b[1].purchases) - (a[1].sales + a[1].purchases));
   if (staffEntries.length === 0) {
-    statsBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:16px;">아직 집계할 거래완료 내역이 없습니다.</td></tr>`;
+    statsBody.innerHTML = '<' + 'tr><' + 'td colspan="6" style="text-align:center; color:#64748b; padding:16px;">해당 조건에 집계할 거래완료 내역이 없습니다.<' + '/td><' + '/tr>';
     const payrollEl = document.getElementById('statTotalPayroll');
     if (payrollEl) payrollEl.textContent = '0원';
     initSettlementCopyButton();
@@ -1851,22 +1967,20 @@ function renderAdminSettlementStats() {
 
     const rankBadge = isUnassigned
       ? ''
-      : `<div style="font-size:11px; color:#b48a3e; font-weight:700; margin-top:2px;">${escapeHTML(staffRole || '직급 미지정')} (${appliedRate}%)</div>`;
+      : '<' + 'div style="font-size:11px; color:#b48a3e; font-weight:700; margin-top:2px;">' + escapeHTML(staffRole || '직급 미지정') + ' (' + appliedRate + '%)<' + '/div>';
 
-    return `
-      <tr>
-        <td><strong>${escapeHTML(name)}</strong>${rankBadge}</td>
-        <td>${data.count}건</td>
-        <td style="color:#15803d;">+${data.sales.toLocaleString()}원</td>
-        <td style="color:#dc2626;">-${data.purchases.toLocaleString()}원</td>
-        <td><strong>${totalHandled.toLocaleString()}원</strong></td>
-        <td style="background:#fefce8;"><strong style="color:#b45309;">${estimatedPay.toLocaleString()}원</strong></td>
-      </tr>
-    `;
+    return '<' + 'tr>' +
+      '<' + 'td><' + 'strong>' + escapeHTML(name) + '<' + '/strong>' + rankBadge + '<' + '/td>' +
+      '<' + 'td>' + data.count + '건<' + '/td>' +
+      '<' + 'td style="color:#34d399;">+' + data.sales.toLocaleString() + '원<' + '/td>' +
+      '<' + 'td style="color:#f87171;">-' + data.purchases.toLocaleString() + '원<' + '/td>' +
+      '<' + 'td><' + 'strong>' + totalHandled.toLocaleString() + '원<' + '/strong><' + '/td>' +
+      '<' + 'td style="background:rgba(250,204,21,0.12);"><' + 'strong style="color:#fbbf24;">' + estimatedPay.toLocaleString() + '원<' + '/strong><' + '/td>' +
+    '<' + '/tr>';
   }).join('');
 
   const payrollEl = document.getElementById('statTotalPayroll');
-  if (payrollEl) payrollEl.textContent = `${totalPayroll.toLocaleString()}원`;
+  if (payrollEl) payrollEl.textContent = totalPayroll.toLocaleString() + '원';
   initSettlementCopyButton();
 }
 
@@ -1903,6 +2017,7 @@ function copySettlementToClipboard() {
   const totalCount = document.getElementById('statTotalCount')?.textContent || '총 완료 거래 0건';
   const totalPayroll = document.getElementById('statTotalPayroll')?.textContent || '0원';
   const dateStr = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  const periodLabel = getSettlementPeriodLabel();
 
   const rows = document.querySelectorAll('#adminStaffStatsBody tr');
   const staffLines = [];
@@ -1914,20 +2029,20 @@ function copySettlementToClipboard() {
     const count = tds[1].textContent.trim();
     const totalHandled = tds[4].textContent.trim();
     const pay = tds[5].textContent.trim();
-    const label = rankInfo ? `${strongName} [${rankInfo}]` : strongName;
-    staffLines.push(`• ${label} : ${count} / 총 취급 ${totalHandled} ➔ 급여 ${pay}`);
+    const label = rankInfo ? strongName + ' [' + rankInfo + ']' : strongName;
+    staffLines.push('• ' + label + ' : ' + count + ' / 총 취급 ' + totalHandled + ' ➔ 급여 ' + pay);
   });
 
   const staffSection = staffLines.length > 0 ? staffLines.join('\n') : '• 집계된 완료 거래 내역이 없습니다.';
   const reportText = [
-    `📊 **[반타블랙 스토어] 정산 및 급여 내역 (${dateStr})**`,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    `💰 **총 판매 매출:** ${totalSales} (${salesCount})`,
-    `📦 **총 매입 지출:** ${totalPurchases} (${purchaseCount})`,
-    `📈 **스토어 순수익:** ${netProfit} (${totalCount})`,
-    `💵 **총 지급 예정 급여:** ${totalPayroll}`,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    `👤 **담당자별 실적 및 지급 급여**`,
+    '📊 **[반타블랙 스토어] 정산 및 급여 내역 (' + dateStr + ' · ' + periodLabel + ')**',
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '💰 **총 판매 매출:** ' + totalSales + ' (' + salesCount + ')',
+    '📦 **총 매입 지출:** ' + totalPurchases + ' (' + purchaseCount + ')',
+    '📈 **스토어 순수익:** ' + netProfit + ' (' + totalCount + ')',
+    '💵 **총 지급 예정 급여:** ' + totalPayroll,
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '👤 **담당자별 실적 및 지급 급여**',
     staffSection
   ].join('\n');
 
@@ -1935,6 +2050,7 @@ function copySettlementToClipboard() {
     showToastAlert('정산 내역 복사 완료', '디스코드나 공지창에 <strong>Ctrl + V</strong>로 바로 붙여넣기 하실 수 있습니다.');
   });
 }
+
 // =========================================================
 // 8. 관리자 패널 렌더링, 인사 발령, 시세 및 주문 처리
 // =========================================================

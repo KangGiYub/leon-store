@@ -838,11 +838,28 @@ function renderCartModal() {
   const countTextEl = document.getElementById('cartTotalCountText');
   if (!listEl) return;
 
+  let netRowEl = document.getElementById('cartNetDiffRow');
+  if (!netRowEl && countTextEl && countTextEl.parentElement) {
+    netRowEl = document.createElement('div');
+    netRowEl.id = 'cartNetDiffRow';
+    netRowEl.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px dashed #3f3f46; font-size:14px;';
+    netRowEl.innerHTML = '<strong id="cartNetDiffLabel" style="color:#fbbf24;">최종 정산 차액</strong><strong id="cartNetDiffValue" style="font-size:16px; color:#fbbf24;">0원</strong>';
+    countTextEl.parentElement.insertAdjacentElement('afterend', netRowEl);
+  }
+
+  const netLabelEl = document.getElementById('cartNetDiffLabel');
+  const netValEl = document.getElementById('cartNetDiffValue');
+
   if (state.cart.length === 0) {
     listEl.innerHTML = '<div style="text-align:center; color:#64748b; padding:24px 0;">장바구니에 담긴 품목이 없습니다.<br><span style="font-size:12px;">시세표에서 [🛒 담기] 버튼을 눌러 여러 품목을 추가해 보세요.</span></div>';
     if (buyTotalEl) buyTotalEl.textContent = '0원';
     if (sellTotalEl) sellTotalEl.textContent = '0원';
     if (countTextEl) countTextEl.textContent = '0종 (총 0개)';
+    if (netLabelEl) netLabelEl.textContent = '최종 정산 차액';
+    if (netValEl) {
+      netValEl.textContent = '0원';
+      netValEl.style.color = '#a1a1aa';
+    }
     return;
   }
 
@@ -861,10 +878,10 @@ function renderCartModal() {
     else sellSum += subTotal;
     totalQty += entry.qty;
 
-    return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:8px;">' +
+    return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#18181b; border:1px solid #3f3f46; border-radius:8px; padding:10px 12px; margin-bottom:8px;">' +
       '<div style="flex:1; min-width:140px;">' +
-        '<div style="font-weight:800; font-size:13.5px; color:#0f172a;">' + escapeHTML(item.name) + '</div>' +
-        '<div style="font-size:11.5px; color:#64748b;">[' + escapeHTML(item.shop) + '] 단가 ' + unitPrice.toLocaleString() + '원</div>' +
+        '<div style="font-weight:800; font-size:13.5px; color:#ffffff;">' + escapeHTML(item.name) + '</div>' +
+        '<div style="font-size:11.5px; color:#a1a1aa;">[' + escapeHTML(item.shop) + '] 단가 ' + unitPrice.toLocaleString() + '원</div>' +
       '</div>' +
       '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
         '<select style="padding:4px 6px; font-size:12px;" onchange="changeCartItemType(' + idx + ', this.value)">' +
@@ -872,7 +889,7 @@ function renderCartModal() {
           '<option value="판매 신청"' + (!isBuy ? ' selected' : '') + '>📦 판매</option>' +
         '</select>' +
         '<input type="number" min="1" value="' + entry.qty + '" style="width:62px; padding:4px 6px; font-size:12px; text-align:right;" onchange="changeCartItemQty(' + idx + ', this.value)" />개' +
-        '<strong style="font-size:13px; color:#0f172a; min-width:75px; text-align:right;">' + subTotal.toLocaleString() + '원</strong>' +
+        '<strong style="font-size:13px; color:#f4f4f5; min-width:75px; text-align:right;">' + subTotal.toLocaleString() + '원</strong>' +
         '<button type="button" class="btn btn-red btn-sm" style="padding:4px 8px;" onclick="removeCartItem(' + idx + ')">✕</button>' +
       '</div>' +
     '</div>';
@@ -881,6 +898,23 @@ function renderCartModal() {
   if (buyTotalEl) buyTotalEl.textContent = buySum.toLocaleString() + '원';
   if (sellTotalEl) sellTotalEl.textContent = sellSum.toLocaleString() + '원';
   if (countTextEl) countTextEl.textContent = state.cart.length + '종 (총 ' + totalQty.toLocaleString() + '개)';
+
+  const diff = buySum - sellSum;
+  if (netLabelEl && netValEl) {
+    if (diff > 0) {
+      netLabelEl.textContent = '💰 최종 손님 지불액 (구매 - 판매)';
+      netValEl.textContent = diff.toLocaleString() + '원';
+      netValEl.style.color = '#34d399';
+    } else if (diff < 0) {
+      netLabelEl.textContent = '💵 최종 손님 수령액 (판매 - 구매)';
+      netValEl.textContent = Math.abs(diff).toLocaleString() + '원';
+      netValEl.style.color = '#60a5fa';
+    } else {
+      netLabelEl.textContent = '⚖️ 최종 정산 차액 (상계 완료)';
+      netValEl.textContent = '0원';
+      netValEl.style.color = '#fbbf24';
+    }
+  }
 }
 
 async function confirmCartSubmit() {

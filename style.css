@@ -1095,3 +1095,18 @@ input, select, textarea {
 #noticeBoardSection [style*="color: #334155"] {
   color: #f4f4f5 !important;
 }
+/* =========================================================
+   [긴급 보정] 일반 품목 거래 예약 모달 내 '예상 총 정산 금액' 가독성 복구
+   ========================================================= */
+#orderModal #orderTotalAmount,
+#orderTotalAmount {
+  color: #34d399 !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+}
+
+#orderModal div[style*="background"] {
+  background: #18181b !important;
+  border-color: #3f3f46 !important;
+  color: #f4f4f5 !important;
+}

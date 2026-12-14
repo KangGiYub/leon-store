@@ -824,11 +824,59 @@ function changeCartItemType(index, newType) {
   renderCartModal();
 }
 
+function updateCartSummaryOnly() {
+  const buyTotalEl = document.getElementById('cartBuyTotal');
+  const sellTotalEl = document.getElementById('cartSellTotal');
+  const countTextEl = document.getElementById('cartTotalCountText');
+  const netLabelEl = document.getElementById('cartNetDiffLabel');
+  const netValEl = document.getElementById('cartNetDiffValue');
+
+  let buySum = 0;
+  let sellSum = 0;
+  let totalQty = 0;
+
+  state.cart.forEach((entry, idx) => {
+    const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
+    if (!item) return;
+    const isBuy = entry.type === '구매 신청';
+    const unitPrice = isBuy ? Number(item.sell_price) : Number(item.buy_price);
+    const subTotal = unitPrice * entry.qty;
+
+    if (isBuy) buySum += subTotal;
+    else sellSum += subTotal;
+    totalQty += entry.qty;
+
+    const subEl = document.getElementById('cart-item-subtotal-' + idx);
+    if (subEl) subEl.textContent = subTotal.toLocaleString() + '원';
+  });
+
+  if (buyTotalEl) buyTotalEl.textContent = buySum.toLocaleString() + '원';
+  if (sellTotalEl) sellTotalEl.textContent = sellSum.toLocaleString() + '원';
+  if (countTextEl) countTextEl.textContent = state.cart.length + '종 (총 ' + totalQty.toLocaleString() + '개)';
+
+  const diff = buySum - sellSum;
+  if (netLabelEl && netValEl) {
+    if (diff > 0) {
+      netLabelEl.textContent = '💰 최종 손님 지불액 (구매 - 판매)';
+      netValEl.textContent = diff.toLocaleString() + '원';
+      netValEl.style.color = '#34d399';
+    } else if (diff < 0) {
+      netLabelEl.textContent = '💵 최종 손님 수령액 (판매 - 구매)';
+      netValEl.textContent = Math.abs(diff).toLocaleString() + '원';
+      netValEl.style.color = '#60a5fa';
+    } else {
+      netLabelEl.textContent = '⚖️ 최종 정산 차액 (상계 완료)';
+      netValEl.textContent = '0원';
+      netValEl.style.color = '#fbbf24';
+    }
+  }
+}
+
 function changeCartItemQty(index, newQty) {
   if (!state.cart[index]) return;
   state.cart[index].qty = Math.max(1, parseInt(newQty, 10) || 1);
   saveCartStorage();
-  renderCartModal();
+  updateCartSummaryOnly();
 }
 
 function renderCartModal() {
@@ -863,20 +911,12 @@ function renderCartModal() {
     return;
   }
 
-  let buySum = 0;
-  let sellSum = 0;
-  let totalQty = 0;
-
   listEl.innerHTML = state.cart.map((entry, idx) => {
     const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
     if (!item) return '';
     const isBuy = entry.type === '구매 신청';
     const unitPrice = isBuy ? Number(item.sell_price) : Number(item.buy_price);
     const subTotal = unitPrice * entry.qty;
-
-    if (isBuy) buySum += subTotal;
-    else sellSum += subTotal;
-    totalQty += entry.qty;
 
     return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#18181b; border:1px solid #3f3f46; border-radius:8px; padding:10px 12px; margin-bottom:8px;">' +
       '<div style="flex:1; min-width:140px;">' +
@@ -889,32 +929,13 @@ function renderCartModal() {
           '<option value="판매 신청"' + (!isBuy ? ' selected' : '') + '>📦 판매</option>' +
         '</select>' +
         '<input type="number" min="1" value="' + entry.qty + '" style="width:62px; padding:4px 6px; font-size:12px; text-align:right;" onchange="changeCartItemQty(' + idx + ', this.value)" />개' +
-        '<strong style="font-size:13px; color:#f4f4f5; min-width:75px; text-align:right;">' + subTotal.toLocaleString() + '원</strong>' +
+        '<strong id="cart-item-subtotal-' + idx + '" style="font-size:13px; color:#f4f4f5; min-width:75px; text-align:right;">' + subTotal.toLocaleString() + '원</strong>' +
         '<button type="button" class="btn btn-red btn-sm" style="padding:4px 8px;" onclick="removeCartItem(' + idx + ')">✕</button>' +
       '</div>' +
     '</div>';
   }).join('');
 
-  if (buyTotalEl) buyTotalEl.textContent = buySum.toLocaleString() + '원';
-  if (sellTotalEl) sellTotalEl.textContent = sellSum.toLocaleString() + '원';
-  if (countTextEl) countTextEl.textContent = state.cart.length + '종 (총 ' + totalQty.toLocaleString() + '개)';
-
-  const diff = buySum - sellSum;
-  if (netLabelEl && netValEl) {
-    if (diff > 0) {
-      netLabelEl.textContent = '💰 최종 손님 지불액 (구매 - 판매)';
-      netValEl.textContent = diff.toLocaleString() + '원';
-      netValEl.style.color = '#34d399';
-    } else if (diff < 0) {
-      netLabelEl.textContent = '💵 최종 손님 수령액 (판매 - 구매)';
-      netValEl.textContent = Math.abs(diff).toLocaleString() + '원';
-      netValEl.style.color = '#60a5fa';
-    } else {
-      netLabelEl.textContent = '⚖️ 최종 정산 차액 (상계 완료)';
-      netValEl.textContent = '0원';
-      netValEl.style.color = '#fbbf24';
-    }
-  }
+  updateCartSummaryOnly();
 }
 
 async function confirmCartSubmit() {
@@ -2333,23 +2354,24 @@ function selectOrderType(type) {
 
   if (btnBuy && btnSell) {
     if (type === '구매 신청') {
-      btnBuy.style.border = '2px solid #16a34a';
-      btnBuy.style.background = '#ecfdf5';
-      btnBuy.style.color = '#065f46';
-      btnSell.style.border = '1px solid #cbd5e1';
-      btnSell.style.background = '#f8fafc';
-      btnSell.style.color = '#64748b';
+      btnBuy.style.border = '2px solid #22c55e';
+      btnBuy.style.background = 'rgba(34, 197, 94, 0.16)';
+      btnBuy.style.color = '#4ade80';
+      btnSell.style.border = '1px solid #3f3f46';
+      btnSell.style.background = '#18181b';
+      btnSell.style.color = '#a1a1aa';
     } else {
-      btnSell.style.border = '2px solid #ea580c';
-      btnSell.style.background = '#fff7ed';
-      btnSell.style.color = '#9a3412';
-      btnBuy.style.border = '1px solid #cbd5e1';
-      btnBuy.style.background = '#f8fafc';
-      btnBuy.style.color = '#64748b';
+      btnSell.style.border = '2px solid #f97316';
+      btnSell.style.background = 'rgba(249, 115, 22, 0.16)';
+      btnSell.style.color = '#fb923c';
+      btnBuy.style.border = '1px solid #3f3f46';
+      btnBuy.style.background = '#18181b';
+      btnBuy.style.color = '#a1a1aa';
     }
   }
   updateOrderTotal();
 }
+
 
 function updateOrderTotal() {
   if (!state.selectedOrderItem) return;
@@ -3043,5 +3065,11 @@ function showReceipt(title, htmlContent) {
 
 function closeModal(id) {
   const el = document.getElementById(id);
-  if (el) el.classList.remove('show');
+  if (!el) return;
+  el.classList.remove('show', 'open', 'active');
+  if (id === 'noticeWriteModal') {
+    state.editingNoticeId = null;
+    el.classList.add('hidden');
+    el.style.display = 'none';
+  }
 }

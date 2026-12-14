@@ -418,10 +418,14 @@ function bindEvents() {
 async function fetchSurfaceData() {
   const [itemsRes, ordersRes, managersRes, settingsRes] = await Promise.all([
     db.from('items').select('*').order('id', { ascending: true }),
-    db.from('orders').select('*').order('created_at', { ascending: false }),
+    db.rpc('get_public_orders_secure', {
+      p_admin_code: state.adminCodeToken || '',
+      p_staff_code: state.staffCodeToken || ''
+    }),
     db.from('managers').select('id, created_at, name, role, contact, is_working').order('id', { ascending: true }),
     db.from('store_settings').select('value').eq('key', 'company_deposit_rate').maybeSingle()
   ]);
+
 
   if (itemsRes.data) state.items = itemsRes.data;
   if (ordersRes.data) state.orders = ordersRes.data;
@@ -1056,61 +1060,46 @@ function saveMyOrderCode(orderCode) {
   }
 }
 
-function verifyAndRevealHandler(orderCode) {
-  const ord = state.orders.find(o => o.order_code === orderCode);
-  if (!ord) return;
-
-  const parts = String(ord.buyer || '').split('/');
-  const savedContact = (parts[1] || '').replace(/[^0-9]/g, '');
-
+async function verifyAndRevealHandler(orderCode) {
   const input = prompt('거래 신청 시 입력한 본인 연락처(인게임 번호)를 입력하세요:');
   if (!input) return;
 
-  const cleanInput = input.replace(/[^0-9]/g, '');
-  if (!savedContact || cleanInput !== savedContact) {
+  const { data: fullHandler, error } = await db.rpc('verify_and_get_handler_contact', {
+    p_order_code: orderCode,
+    p_contact: input
+  });
+
+  if (error || !fullHandler) {
     alert('신청 시 입력한 연락처와 일치하지 않습니다.');
     return;
   }
 
   saveMyOrderCode(orderCode);
-  renderOrders();
-  showToastAlert('본인 확인 완료', '신청하신 거래의 담당자 연락처가 표시됩니다.');
+  showReceipt('본인 확인 완료', '배정된 담당자 정보: <strong>' + escapeHTML(fullHandler) + '</strong>');
 }
 
 async function cancelMyOrder(orderCode) {
-  if (!confirm('[' + orderCode + '] 거래 신청을 취소하시겠습니까?')) return;
-  const { error } = await db
-    .from('orders')
-    .delete()
-    .eq('order_code', orderCode)
-    .eq('status', '심사대기');
+  await verifyAndCancelOrder(orderCode);
+}
 
-  if (error) {
-    alert('신청 취소 실패 (이미 담당자가 승인했거나 처리된 건입니다): ' + error.message);
+async function verifyAndCancelOrder(orderCode) {
+  const input = prompt('거래 신청 시 입력한 본인 연락처(인게임 번호)를 입력하면 신청이 취소됩니다:');
+  if (!input) return;
+
+  const { data: isDeleted, error } = await db.rpc('verify_and_cancel_order_secure', {
+    p_order_code: orderCode,
+    p_contact: input
+  });
+
+  if (error || !isDeleted) {
+    alert('연락처가 일치하지 않거나 이미 처리된 거래입니다.');
     return;
   }
+
   await fetchSurfaceData();
   showToastAlert('신청 취소 완료', '[' + escapeHTML(orderCode) + '] 거래 예약이 정상 취소되었습니다.');
 }
 
-async function verifyAndCancelOrder(orderCode) {
-  const ord = state.orders.find(o => o.order_code === orderCode);
-  if (!ord) return;
-
-  const parts = String(ord.buyer || '').split('/');
-  const savedContact = (parts[1] || '').replace(/[^0-9]/g, '');
-
-  const input = prompt('거래 신청 시 입력한 본인 연락처(인게임 번호)를 입력하면 신청이 취소됩니다:');
-  if (!input) return;
-
-  const cleanInput = input.replace(/[^0-9]/g, '');
-  if (!savedContact || cleanInput !== savedContact) {
-    alert('신청 시 입력한 연락처와 일치하지 않습니다.');
-    return;
-  }
-
-  await cancelMyOrder(orderCode);
-}
 
 let activeOrderFilter = 'ALL';
 let completedOrderFilter = 'ALL';
@@ -1190,14 +1179,13 @@ function renderOrders() {
 
   const formatBuyerDisplay = (rawBuyer, isMyOrder) => {
     const str = String(rawBuyer || '').trim();
-    if (isStaffOrAdmin || isMyOrder) return escapeHTML(str);
-    const parts = str.split('/');
-    const nicknameOnly = parts[0].trim();
-    if (nicknameOnly.startsWith('익명')) {
+    if (isStaffOrAdmin) return escapeHTML(str);
+    if (str === '익명 신청자') {
       return '<span style="color:#fbbf24; font-weight:700;">🕵️ 익명 신청자</span> <span style="color:#94a3b8; font-size:11px;">(비공개)</span>';
     }
-    return escapeHTML(nicknameOnly) + ' <span style="color:#94a3b8; font-size:11px;">(연락처 비공개)</span>';
+    return escapeHTML(str) + ' <span style="color:#94a3b8; font-size:11px;">(연락처 비공개)</span>';
   };
+
 
   const formatHandlerDisplay = (ord, isMyOrder, includeMgrLookup = false) => {
     let handlerText = ord.handler_name || '';
@@ -1898,10 +1886,12 @@ async function closeWeeklySettlement(btn) {
   if (btn) btn.disabled = true;
   try {
     const ids = unsettledOrders.map(o => o.id);
-    const { error } = await db
-      .from('orders')
-      .update({ settled: true, settled_at: new Date().toISOString() })
-      .in('id', ids);
+    const { error } = await db.rpc('manage_order_secure', {
+      p_admin_code: getHrAuthToken(),
+      p_staff_code: state.staffCodeToken || '',
+      p_action: 'SETTLE_WEEKLY',
+      p_order_ids: ids
+    });
 
     if (error) {
       alert('정산 마감 처리 실패: ' + error.message);
@@ -2563,11 +2553,18 @@ async function confirmOrderSubmit() {
 
 async function updateOrderStatus(orderCode, status) {
   const cleanCode = String(orderCode).trim();
+  const authAdmin = getHrAuthToken();
+  const authStaff = state.staffCodeToken || '';
 
-  // 1. 거절 처리 (DB에서 즉시 삭제 및 화면 갱신)
+  // 1. 거절 처리
   if (status === '거절') {
     if (!confirm(`[${cleanCode}] 거래 신청을 거절하고 목록에서 삭제하시겠습니까?`)) return;
-    const { error } = await db.from('orders').delete().eq('order_code', cleanCode);
+    const { error } = await db.rpc('manage_order_secure', {
+      p_admin_code: authAdmin,
+      p_staff_code: authStaff,
+      p_action: 'REJECT',
+      p_order_code: cleanCode
+    });
     if (error) {
       alert('거절(삭제) 처리 실패: ' + error.message);
       return;
@@ -2577,7 +2574,7 @@ async function updateOrderStatus(orderCode, status) {
     return;
   }
 
-  // 2. 거래완료 처리 (RPC 대신 직접 재고 반영 + 상태 업데이트)
+  // 2. 거래완료 처리
   if (status === '거래완료') {
     const targetOrder = state.orders.find(o => String(o.order_code).trim() === cleanCode);
     if (!targetOrder) {
@@ -2585,15 +2582,12 @@ async function updateOrderStatus(orderCode, status) {
       return;
     }
 
-    // 해당 품목 찾아서 재고 자동 반영 (구매 신청은 재고 차감, 납품 신청은 재고 증가)
     const targetItem = state.items.find(i => i.name === targetOrder.item_name && i.shop === targetOrder.shop);
     if (targetItem) {
       const qty = Number(targetOrder.qty) || 0;
       const currentStock = Number(targetItem.stock) || 0;
       const isSupply = targetOrder.type === '판매 신청' || targetOrder.type === '납품 신청';
-      const newStock = isSupply
-        ? currentStock + qty
-        : Math.max(0, currentStock - qty);
+      const newStock = isSupply ? currentStock + qty : Math.max(0, currentStock - qty);
 
       const { error: stockErr } = await db
         .from('items')
@@ -2607,11 +2601,12 @@ async function updateOrderStatus(orderCode, status) {
       }
     }
 
-    // 주문 상태를 '거래완료'로 변경
-    const { error: orderErr } = await db
-      .from('orders')
-      .update({ status: '거래완료' })
-      .eq('order_code', cleanCode);
+    const { error: orderErr } = await db.rpc('manage_order_secure', {
+      p_admin_code: authAdmin,
+      p_staff_code: authStaff,
+      p_action: 'COMPLETE',
+      p_order_code: cleanCode
+    });
 
     if (orderErr) {
       alert('거래완료 처리 실패: ' + orderErr.message);
@@ -2631,7 +2626,6 @@ async function updateOrderStatus(orderCode, status) {
     const targetOrder = state.orders.find(o => String(o.order_code).trim() === cleanCode);
     const modalEl = document.getElementById('assignManagerModal');
 
-    // 스토어 직영이고 담당자 배정 모달이 존재하는 경우 모달 오픈
     if (targetOrder && targetOrder.shop === '스토어 직영' && modalEl) {
       if (state.managers.length === 0) {
         alert('등록된 직원 담당자가 없습니다. 먼저 관리자 패널에서 담당자를 등록해 주세요.');
@@ -2651,17 +2645,22 @@ async function updateOrderStatus(orderCode, status) {
       return;
     }
 
-    // 그 외(입점 매장 또는 모달 없음) 즉시 거래승인 처리
-    const updatePayload = { status: '거래승인' };
+    let handlerStr = '';
     if (state.currentMerchant) {
-      updatePayload.handler_name = state.currentMerchant.shop_name;
+      handlerStr = state.currentMerchant.shop_name;
     } else if (state.currentStaff) {
       const mgrInfo = state.managers.find(m => Number(m.id) === Number(state.currentStaff.id));
       const contactStr = mgrInfo?.contact ? ` (${mgrInfo.contact})` : '';
-      updatePayload.handler_name = `${state.currentStaff.name}${contactStr}`;
+      handlerStr = `${state.currentStaff.name}${contactStr}`;
     }
 
-    const { error } = await db.from('orders').update(updatePayload).eq('order_code', cleanCode);
+    const { error } = await db.rpc('manage_order_secure', {
+      p_admin_code: authAdmin,
+      p_staff_code: authStaff,
+      p_action: 'APPROVE',
+      p_order_code: cleanCode,
+      p_handler_name: handlerStr
+    });
     if (error) {
       alert('상태 변경 실패: ' + error.message);
       return;
@@ -2669,7 +2668,6 @@ async function updateOrderStatus(orderCode, status) {
     await fetchSurfaceData();
   }
 }
-
 
 async function confirmAssignManager() {
   if (!pendingAssignOrderCode) return;
@@ -2681,10 +2679,13 @@ async function confirmAssignManager() {
     : selectEl.options[selectEl.selectedIndex]?.text || '';
   if (!selectedHandler) return;
 
-  const { error } = await db
-    .from('orders')
-    .update({ status: '거래승인', handler_name: selectedHandler })
-    .eq('order_code', pendingAssignOrderCode);
+  const { error } = await db.rpc('manage_order_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_staff_code: state.staffCodeToken || '',
+    p_action: 'APPROVE',
+    p_order_code: pendingAssignOrderCode,
+    p_handler_name: selectedHandler
+  });
 
   if (error) { alert('담당자 배정 실패: ' + error.message); return; }
 
@@ -2695,17 +2696,24 @@ async function confirmAssignManager() {
 
 async function clearAllOrders() {
   if (!confirm('진행 중인 거래 신청 내역을 모두 삭제하시겠습니까?')) return;
-  const { error } = await db.from('orders').delete().neq('status', '거래완료');
+  const { error } = await db.rpc('manage_order_secure', {
+    p_admin_code: state.adminCodeToken || '',
+    p_action: 'CLEAR_ACTIVE'
+  });
   if (error) throw error;
   await fetchSurfaceData();
 }
 
 async function clearCompletedOrders() {
   if (!confirm('거래완료 현황 내역을 모두 삭제하시겠습니까?')) return;
-  const { error } = await db.from('orders').delete().eq('status', '거래완료');
+  const { error } = await db.rpc('manage_order_secure', {
+    p_admin_code: state.adminCodeToken || '',
+    p_action: 'CLEAR_COMPLETED'
+  });
   if (error) throw error;
   await fetchSurfaceData();
 }
+
 
 function openAddItemModal(targetShop) {
   state.addItemTargetShop = targetShop;

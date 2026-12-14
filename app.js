@@ -798,10 +798,40 @@ function addToCart(itemId) {
   );
 }
 
+function ensureCartAnonCheckbox() {
+  const nameInput = document.getElementById('cartBuyerName');
+  if (!nameInput || document.getElementById('cartAnonWrap')) return;
+
+  const wrap = document.createElement('label');
+  wrap.id = 'cartAnonWrap';
+  wrap.style.cssText = 'display:flex; align-items:center; gap:8px; margin:8px 0 12px; padding:8px 10px; background:#18181b; border:1px solid #3f3f46; border-radius:6px; font-size:12.5px; color:#e4e4e7; cursor:pointer;';
+  wrap.innerHTML =
+    '<input type="checkbox" id="cartBuyerAnon" style="width:16px; height:16px; accent-color:#c8a252; cursor:pointer;" />' +
+    '<span>🕵️ <strong>익명 신청</strong> (다른 손님에게 닉네임·연락처 비공개 / 담당자만 확인 가능)</span>';
+
+  const targetGroup = nameInput.closest('.form-group') || nameInput;
+  targetGroup.parentNode.insertBefore(wrap, targetGroup);
+
+  const chk = document.getElementById('cartBuyerAnon');
+  chk.addEventListener('change', () => {
+    nameInput.required = !chk.checked;
+    nameInput.placeholder = chk.checked ? '미입력 시 자동 익명 처리 (선택)' : '인게임 닉네임 입력';
+  });
+}
+
 function openCartModal() {
+  ensureCartAnonCheckbox();
+  const chk = document.getElementById('cartBuyerAnon');
+  const nameInput = document.getElementById('cartBuyerName');
+  if (chk) chk.checked = false;
+  if (nameInput) {
+    nameInput.required = true;
+    nameInput.placeholder = '인게임 닉네임 입력';
+  }
   renderCartModal();
   document.getElementById('cartModal').classList.add('show');
 }
+
 
 function clearCartItems() {
   if (state.cart.length === 0) return;
@@ -943,12 +973,16 @@ async function confirmCartSubmit() {
     alert('장바구니에 담긴 품목이 없습니다.');
     return;
   }
-  const name = document.getElementById('cartBuyerName').value.trim();
+  const isAnon = Boolean(document.getElementById('cartBuyerAnon')?.checked);
+  const rawName = document.getElementById('cartBuyerName').value.trim();
   const contact = document.getElementById('cartBuyerContact').value.trim();
-  if (!name || !contact) {
-    alert('신청자 닉네임과 연락처를 모두 입력해 주세요.');
+
+  if ((!isAnon && !rawName) || !contact) {
+    alert(isAnon ? '연락처를 입력해 주세요.' : '신청자 닉네임과 연락처를 모두 입력해 주세요.');
     return;
   }
+
+  const displayName = isAnon ? (rawName ? '익명(' + rawName + ')' : '익명') : rawName;
 
   const rowsToInsert = [];
   const summaryLines = [];
@@ -972,11 +1006,11 @@ async function confirmCartSubmit() {
       item_name: item.name,
       qty: entry.qty,
       total_price: totalAmount,
-      buyer: name + ' / ' + contact,
+      buyer: displayName + ' / ' + contact,
       status: '심사대기'
     });
     addedCodes.push(orderCode);
-    summaryLines.push('• [' + entry.type + '] ' + escapeHTML(item.name) + ' ' + entry.qty + '개 (' + totalAmount.toLocaleString() + '원 / ' + orderCode + ')');
+    summaryLines.push('• [' + entry.type + '] ' + escapeHTML(item.name) + ' ' + entry.qty + '개 (개당 ' + unitPrice.toLocaleString() + '원 / 총 ' + totalAmount.toLocaleString() + '원)');
   }
 
   if (rowsToInsert.length === 0) return;
@@ -995,11 +1029,12 @@ async function confirmCartSubmit() {
 
   showReceipt(
     '장바구니 일괄 거래 예약 접수 완료 (' + rowsToInsert.length + '건)',
-    '신청자: <strong>' + escapeHTML(name) + '</strong> (' + escapeHTML(contact) + ')<br>' +
+    '신청자: <strong>' + escapeHTML(displayName) + '</strong> (' + escapeHTML(contact) + ')<br>' +
     '<div style="margin:8px 0; line-height:1.6;">' + summaryLines.join('<br>') + '</div>' +
     '* 조직 디스코드 및 근무 담당자에게 실시간 알림이 전송되었습니다.'
   );
 }
+
 
 // =========================================================
 // 5-2. 거래 신청 현황 & 본인 확인 연락처 보호 & 주문 취소
@@ -1056,6 +1091,25 @@ async function cancelMyOrder(orderCode) {
   }
   await fetchSurfaceData();
   showToastAlert('신청 취소 완료', '[' + escapeHTML(orderCode) + '] 거래 예약이 정상 취소되었습니다.');
+}
+
+async function verifyAndCancelOrder(orderCode) {
+  const ord = state.orders.find(o => o.order_code === orderCode);
+  if (!ord) return;
+
+  const parts = String(ord.buyer || '').split('/');
+  const savedContact = (parts[1] || '').replace(/[^0-9]/g, '');
+
+  const input = prompt('거래 신청 시 입력한 본인 연락처(인게임 번호)를 입력하면 신청이 취소됩니다:');
+  if (!input) return;
+
+  const cleanInput = input.replace(/[^0-9]/g, '');
+  if (!savedContact || cleanInput !== savedContact) {
+    alert('신청 시 입력한 연락처와 일치하지 않습니다.');
+    return;
+  }
+
+  await cancelMyOrder(orderCode);
 }
 
 let activeOrderFilter = 'ALL';
@@ -1139,6 +1193,9 @@ function renderOrders() {
     if (isStaffOrAdmin || isMyOrder) return escapeHTML(str);
     const parts = str.split('/');
     const nicknameOnly = parts[0].trim();
+    if (nicknameOnly.startsWith('익명')) {
+      return '<span style="color:#fbbf24; font-weight:700;">🕵️ 익명 신청자</span> <span style="color:#94a3b8; font-size:11px;">(비공개)</span>';
+    }
     return escapeHTML(nicknameOnly) + ' <span style="color:#94a3b8; font-size:11px;">(연락처 비공개)</span>';
   };
 
@@ -1183,13 +1240,24 @@ function renderOrders() {
     return unit * Number(ord.qty);
   };
 
+  const formatPriceWithUnitHtml = (ord, totalAmt) => {
+    const qty = Math.max(1, Number(ord.qty) || 1);
+    const unitPrice = Math.round(totalAmt / qty);
+    const isBuy = ord.type === '구매 신청';
+    const unitLabel = isBuy
+      ? '개당 ' + unitPrice.toLocaleString() + '원 (손님 구매가)'
+      : '개당 ' + unitPrice.toLocaleString() + '원 (손님 판매가)';
+    const subColor = isBuy ? '#34d399' : '#60a5fa';
+
+    return '<div><strong style="color:#ffffff; font-size:14px;">' + totalAmt.toLocaleString() + '원</strong></div>' +
+      '<div style="font-size:11.5px; color:' + subColor + '; margin-top:2px;">' + unitLabel + '</div>';
+  };
   const matchesFilter = (ord, filterVal) => {
     if (filterVal === 'ALL') return true;
     if (filterVal === '판매 신청') return ord.type === '판매 신청' || ord.type === '납품 신청';
     return ord.type === filterVal;
   };
 
-  // 직원·관리자용 신청자별 상계 정산 요약 렌더링
   const allPendingOrders = state.orders.filter(ord => ord.status !== '거래완료');
   const filterBar = document.getElementById('activeOrderFilterBar');
   if (filterBar) {
@@ -1266,6 +1334,12 @@ function renderOrders() {
             '<button class="btn btn-blue btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거래완료\')">거래완료</button>' +
             '<button class="btn btn-red btn-sm" onclick="updateOrderStatus(\'' + safeId + '\', \'거절\')">거절</button>' +
           '</div>';
+      } else if (ord.status === '심사대기') {
+        if (isMyOrder) {
+          actionBtns = '<button type="button" class="btn btn-red btn-sm" onclick="cancelMyOrder(\'' + safeId + '\')">신청 취소</button>';
+        } else {
+          actionBtns = '<button type="button" class="btn btn-gray btn-sm" onclick="verifyAndCancelOrder(\'' + safeId + '\')">신청 취소</button>';
+        }
       }
 
       const displayTotal = getOrderTotal(ord);
@@ -1276,12 +1350,12 @@ function renderOrders() {
         '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
         '<td>' + formatTypeBadge(ord.type) + '</td>' +
         '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
-        '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
+        '<td>' + formatPriceWithUnitHtml(ord, displayTotal) + '</td>' +
         '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
         '<td>' + formatHandlerDisplay(ord, isMyOrder, false) + '</td>' +
         '<td>' + statusBadge + '</td>' +
         '<td>' + actionBtns + '</td>' +
-        '</tr>';
+      '</tr>';
     }).join('');
   }
 
@@ -1299,15 +1373,16 @@ function renderOrders() {
           '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(ord.shop) + '</span></td>' +
           '<td>' + formatTypeBadge(ord.type) + '</td>' +
           '<td><strong>' + escapeHTML(ord.item_name) + '</strong> (' + Number(ord.qty) + '개)</td>' +
-          '<td><strong style="color:#059669;">' + displayTotal.toLocaleString() + '원</strong></td>' +
+          '<td>' + formatPriceWithUnitHtml(ord, displayTotal) + '</td>' +
           '<td>' + formatBuyerDisplay(ord.buyer, isMyOrder) + '</td>' +
           '<td>' + formatHandlerDisplay(ord, isMyOrder, true) + '</td>' +
           '<td><span class="badge badge-done">거래완료</span></td>' +
-          '</tr>';
+        '</tr>';
       }).join('');
     }
   }
 }
+
 
 // =========================================================
 // 6. 직원 근무 단말기 & 회사 계좌 입금 정산
@@ -2385,9 +2460,32 @@ function updateOrderTotal() {
   if (el) el.textContent = total.toLocaleString() + '원';
 }
 
+function ensureOrderAnonCheckbox() {
+  const nameInput = document.getElementById('orderBuyerName');
+  if (!nameInput || document.getElementById('orderAnonWrap')) return;
+
+  const wrap = document.createElement('label');
+  wrap.id = 'orderAnonWrap';
+  wrap.style.cssText = 'display:flex; align-items:center; gap:8px; margin:8px 0 12px; padding:8px 10px; background:#18181b; border:1px solid #3f3f46; border-radius:6px; font-size:12.5px; color:#e4e4e7; cursor:pointer;';
+  wrap.innerHTML =
+    '<input type="checkbox" id="orderBuyerAnon" style="width:16px; height:16px; accent-color:#c8a252; cursor:pointer;" />' +
+    '<span>🕵️ <strong>익명 신청</strong> (다른 손님에게 닉네임·연락처 비공개 / 담당자만 확인 가능)</span>';
+
+  const targetGroup = nameInput.closest('.form-group') || nameInput;
+  targetGroup.parentNode.insertBefore(wrap, targetGroup);
+
+  const chk = document.getElementById('orderBuyerAnon');
+  chk.addEventListener('change', () => {
+    nameInput.required = !chk.checked;
+    nameInput.placeholder = chk.checked ? '미입력 시 자동 익명 처리 (선택)' : '인게임 닉네임 입력';
+  });
+}
+
 function openOrderModal(itemId, defaultType = '구매 신청') {
   state.selectedOrderItem = state.items.find(i => Number(i.id) === Number(itemId));
   if (!state.selectedOrderItem) return;
+
+  ensureOrderAnonCheckbox();
 
   const isSoldOut = Number(state.selectedOrderItem.stock) <= 0;
   const initialType = (isSoldOut && defaultType === '구매 신청') ? '판매 신청' : defaultType;
@@ -2395,7 +2493,15 @@ function openOrderModal(itemId, defaultType = '구매 신청') {
   document.getElementById('orderModalItemInfo').textContent =
     '[' + state.selectedOrderItem.shop + '] ' + state.selectedOrderItem.name + ' — 매입가 ' + Number(state.selectedOrderItem.buy_price).toLocaleString() + '원 / 판매가 ' + Number(state.selectedOrderItem.sell_price).toLocaleString() + '원';
   document.getElementById('orderQty').value = 1;
-  document.getElementById('orderBuyerName').value = '';
+
+  const chk = document.getElementById('orderBuyerAnon');
+  const nameInput = document.getElementById('orderBuyerName');
+  if (chk) chk.checked = false;
+  if (nameInput) {
+    nameInput.value = '';
+    nameInput.required = true;
+    nameInput.placeholder = '인게임 닉네임 입력';
+  }
   document.getElementById('orderBuyerContact').value = '';
   selectOrderType(initialType);
   document.getElementById('orderModal').classList.add('show');
@@ -2410,9 +2516,17 @@ async function confirmOrderSubmit() {
     return;
   }
 
-  const buyerName = document.getElementById('orderBuyerName').value.trim();
+  const isAnon = Boolean(document.getElementById('orderBuyerAnon')?.checked);
+  const rawName = document.getElementById('orderBuyerName').value.trim();
   const buyerContact = document.getElementById('orderBuyerContact').value.trim();
-  const buyer = buyerName + ' / ' + buyerContact;
+
+  if ((!isAnon && !rawName) || !buyerContact) {
+    alert(isAnon ? '연락처를 입력해 주세요.' : '신청자 닉네임과 연락처를 모두 입력해 주세요.');
+    return;
+  }
+
+  const displayName = isAnon ? (rawName ? '익명(' + rawName + ')' : '익명') : rawName;
+  const buyer = displayName + ' / ' + buyerContact;
   const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
 
   const unitPrice = type === '구매 신청'
@@ -2438,9 +2552,14 @@ async function confirmOrderSubmit() {
 
   showReceipt(
     '일반 품목 거래 예약 완료',
-    '거래번호: <strong>' + escapeHTML(orderCode) + '</strong><br>대상 매장: <strong>' + escapeHTML(state.selectedOrderItem.shop) + '</strong><br>품목/수량: <strong>' + escapeHTML(state.selectedOrderItem.name) + ' (' + qty + '개)</strong><br>총 정산 금액: <strong style="color:#16a34a;">' + totalAmount.toLocaleString() + '원</strong>'
+    '거래번호: <strong>' + escapeHTML(orderCode) + '</strong><br>' +
+    '신청자: <strong>' + escapeHTML(displayName) + '</strong><br>' +
+    '대상 매장: <strong>' + escapeHTML(state.selectedOrderItem.shop) + '</strong><br>' +
+    '품목/수량: <strong>' + escapeHTML(state.selectedOrderItem.name) + ' (' + qty + '개 · 개당 ' + unitPrice.toLocaleString() + '원)</strong><br>' +
+    '총 정산 금액: <strong style="color:#16a34a;">' + totalAmount.toLocaleString() + '원</strong>'
   );
 }
+
 
 async function updateOrderStatus(orderCode, status) {
   const cleanCode = String(orderCode).trim();

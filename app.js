@@ -3665,4 +3665,192 @@ renderAdminPanel = function () {
   }
   updateApplyRecBtnCount();
 };
+// =========================================================
+// 16. 품목별 1세트(인벤토리 1칸) 퀵 수량 선택 & 거래내역 세트 환산 표시
+// =========================================================
+function getItemSetSize(itemName, floor) {
+  const cleanName = String(itemName || '').trim();
+  if (cleanName === '화약') return 100;
+  if (cleanName === '천') return 50;
+  if (
+    cleanName === '금주괴' ||
+    cleanName === '알루미늄' ||
+    cleanName === '나무' ||
+    cleanName === '유황' ||
+    cleanName.includes('철주괴')
+  ) {
+    return 15;
+  }
+  if (cleanName === '전자제어부품' || cleanName === '드릴 부품') return 5;
+  if (floor === '1F 원자재관') return 15;
+  if (floor === '2F 정밀부품관') return 5;
+  return 5;
+}
+
+function formatQtyWithSet(qty, itemName, floor) {
+  const numQty = Number(qty) || 0;
+  const setSize = getItemSetSize(itemName, floor);
+  if (numQty <= 0 || setSize <= 1) return numQty.toLocaleString() + '개';
+
+  const sets = Math.floor(numQty / setSize);
+  const rem = numQty % setSize;
+
+  if (sets > 0 && rem === 0) {
+    return numQty.toLocaleString() + '개 <span style="color:#fbbf24; font-size:11.5px; font-weight:700;">(' + sets + '세트)</span>';
+  }
+  if (sets > 0 && rem > 0) {
+    return numQty.toLocaleString() + '개 <span style="color:#a1a1aa; font-size:11px;">(' + sets + '세트+' + rem + '개)</span>';
+  }
+  return numQty.toLocaleString() + '개 <span style="color:#71717a; font-size:11px;">(1세트=' + setSize + '개)</span>';
+}
+
+function setOrderModalSetQty(deltaSets, isExact = false) {
+  const qtyInput = document.getElementById('orderQty');
+  if (!qtyInput || !state.selectedOrderItem) return;
+
+  const setSize = getItemSetSize(state.selectedOrderItem.name, state.selectedOrderItem.floor);
+  const curQty = Math.max(0, parseInt(qtyInput.value, 10) || 0);
+  const nextQty = isExact ? (deltaSets * setSize) : (curQty + deltaSets * setSize);
+
+  qtyInput.value = Math.max(1, nextQty);
+  qtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+  updateOrderModalSetHint();
+}
+
+function updateOrderModalSetHint() {
+  const hintEl = document.getElementById('orderModalSetHint');
+  const qtyInput = document.getElementById('orderQty');
+  if (!hintEl || !qtyInput || !state.selectedOrderItem) return;
+
+  const setSize = getItemSetSize(state.selectedOrderItem.name, state.selectedOrderItem.floor);
+  const numQty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
+  const sets = Math.floor(numQty / setSize);
+  const rem = numQty % setSize;
+
+  let setText = '';
+  if (sets > 0 && rem === 0) setText = '총 ' + sets + '세트';
+  else if (sets > 0) setText = sets + '세트 + ' + rem + '개';
+  else setText = '1세트 미만 (1세트 = ' + setSize + '개)';
+
+  hintEl.innerHTML = '1세트 기준: <strong>' + setSize + '개</strong> · 현재 선택: <strong style="color:#fbbf24;">' + setText + '</strong>';
+}
+
+// 1) 일반 품목 거래 예약 모달 확장 (세트 퀵 버튼 추가)
+const _origOpenOrderModalSet = openOrderModal;
+openOrderModal = function (itemId, defaultType = '구매 신청') {
+  _origOpenOrderModalSet(itemId, defaultType);
+
+  const item = state.selectedOrderItem;
+  const qtyInput = document.getElementById('orderQty');
+  if (!item || !qtyInput) return;
+
+  const setSize = getItemSetSize(item.name, item.floor);
+
+  let bar = document.getElementById('orderModalSetQuickBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'orderModalSetQuickBar';
+    bar.style.cssText = 'margin-top:8px; display:flex; flex-direction:column; gap:6px;';
+    qtyInput.parentNode.appendChild(bar);
+
+    qtyInput.addEventListener('input', updateOrderModalSetHint);
+  }
+
+  bar.innerHTML =
+    '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-dark btn-sm" onclick="setOrderModalSetQty(1, true)">1세트 (' + setSize + '개)</button>' +
+      '<button type="button" class="btn btn-gold btn-sm" onclick="setOrderModalSetQty(1, false)">+1세트</button>' +
+      '<button type="button" class="btn btn-gold btn-sm" onclick="setOrderModalSetQty(5, false)">+5세트 (' + (setSize * 5) + '개)</button>' +
+      '<button type="button" class="btn btn-gray btn-sm" onclick="document.getElementById(\'orderQty\').value=1; updateOrderModalSetHint(); document.getElementById(\'orderQty\').dispatchEvent(new Event(\'input\'));">1개 초기화</button>' +
+    '</div>' +
+    '<div id="orderModalSetHint" style="font-size:12px; color:#a1a1aa;"></div>';
+
+  updateOrderModalSetHint();
+};
+
+// 2) 거래 장바구니 모달 확장 (품목별 +1세트 퀵 버튼 & 세트 환산 표시)
+function addCartItemSet(idx, deltaSets) {
+  const entry = state.cart[idx];
+  if (!entry) return;
+  const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
+  if (!item) return;
+
+  const setSize = getItemSetSize(item.name, item.floor);
+  const curQty = Number(entry.qty) || 0;
+  const nextQty = curQty === 1 && deltaSets === 1 ? setSize : curQty + setSize * deltaSets;
+
+  changeCartItemQty(idx, nextQty);
+}
+
+const _origRenderCartModalSet = renderCartModal;
+renderCartModal = function () {
+  _origRenderCartModalSet();
+
+  const listEl = document.getElementById('cartItemsList');
+  if (!listEl || state.cart.length === 0) return;
+
+  const rows = listEl.children;
+  state.cart.forEach((entry, idx) => {
+    const rowEl = rows[idx];
+    if (!rowEl) return;
+
+    const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
+    if (!item) return;
+
+    const setSize = getItemSetSize(item.name, item.floor);
+    const numQty = Number(entry.qty) || 0;
+    const sets = Math.floor(numQty / setSize);
+    const rem = numQty % setSize;
+    const setLabel = sets > 0
+      ? (rem === 0 ? sets + '세트' : sets + '세트+' + rem + '개')
+      : '1세트=' + setSize + '개';
+
+    const existingQuick = rowEl.querySelector('.cart-set-quick-wrap');
+    if (existingQuick) existingQuick.remove();
+
+    const quickWrap = document.createElement('div');
+    quickWrap.className = 'cart-set-quick-wrap';
+    quickWrap.style.cssText = 'display:flex; align-items:center; gap:5px; margin-top:4px;';
+    quickWrap.innerHTML =
+      '<span style="font-size:11px; color:#fbbf24; font-weight:700;">[' + setLabel + ']</span>' +
+      '<button type="button" class="btn btn-gold btn-sm" style="padding:2px 7px; font-size:11px;" onclick="addCartItemSet(' + idx + ', 1)">+1세트(' + setSize + '개)</button>' +
+      '<button type="button" class="btn btn-dark btn-sm" style="padding:2px 7px; font-size:11px;" onclick="addCartItemSet(' + idx + ', 5)">+5세트</button>';
+
+    const infoCol = rowEl.firstElementChild;
+    if (infoCol) {
+      infoCol.appendChild(quickWrap);
+    }
+  });
+};
+
+// 3) 실시간 거래 신청 현황 & 거래완료 내역 수량 칸 세트 환산 표시
+const _origRenderOrdersSet = renderOrders;
+renderOrders = function () {
+  _origRenderOrdersSet();
+
+  const itemFloorMap = {};
+  state.items.forEach(it => {
+    itemFloorMap[String(it.name || '').trim()] = it.floor;
+  });
+
+  ['activeOrderTableBody', 'completedOrderTableBody'].forEach(tbodyId => {
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return;
+
+    Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+      const tds = tr.querySelectorAll('td');
+      // 컬럼 구조: [0]거래번호 [1]대상매장 [2]거래구분 [3]품목명 [4]수량 ...
+      if (tds.length < 6) return;
+
+      const itemName = (tds[3].textContent || '').trim();
+      const rawQtyText = (tds[4].textContent || '').trim();
+      const numMatch = rawQtyText.replace(/,/g, '').match(/^(\d+)\s*개/);
+      if (!numMatch) return;
+
+      const numQty = parseInt(numMatch[1], 10);
+      const floor = itemFloorMap[itemName] || '';
+      tds[4].innerHTML = formatQtyWithSet(numQty, itemName, floor);
+    });
+  });
+};
 

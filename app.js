@@ -3432,3 +3432,211 @@ async function toggleItemStopBuying(itemId, nextVal) {
     '손님 화면 시세표 및 서버 주문 필터에 즉시 반영되었습니다.'
   );
 }
+// =========================================================
+// 15. F12 비공개 서버 RPC 기반 반자동 시세 갱신 (4단계 완료)
+// =========================================================
+let recommendedPricesMap = {};
+
+async function calculateRecommendedPrices(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const { data, error } = await db.rpc('admin_calc_recommended_prices', {
+      p_admin_code: getHrAuthToken()
+    });
+
+    if (error) {
+      alert('추천 시세 계산 실패: ' + error.message);
+      return;
+    }
+
+    recommendedPricesMap = data || {};
+    const changedCount = Object.values(recommendedPricesMap).filter(r => !r.fixed && r.checked).length;
+
+    renderAdminPanel();
+    showToastAlert(
+      '추천 시세 산출 완료',
+      '인벤토리 칸 수와 회사 수수료(10%)를 반영해 <strong>' + changedCount + '개 품목</strong>의 추천 시세가 계산되었습니다.'
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function toggleRecommendedItemCheck(itemId, isChecked) {
+  const key = String(itemId);
+  if (recommendedPricesMap[key]) {
+    recommendedPricesMap[key].checked = Boolean(isChecked);
+    updateApplyRecBtnCount();
+  }
+}
+
+function updateApplyRecBtnCount() {
+  const applyBtn = document.getElementById('btnApplyRecommendedPrices');
+  if (!applyBtn) return;
+  const checkedCount = Object.values(recommendedPricesMap).filter(r => !r.fixed && r.checked).length;
+  applyBtn.textContent = '✅ 선택 시세 일괄 반영 (' + checkedCount + '개)';
+  applyBtn.disabled = checkedCount === 0;
+}
+
+async function applyRecommendedPrices(btn) {
+  const updates = Object.entries(recommendedPricesMap)
+    .filter(([, rec]) => !rec.fixed && rec.checked)
+    .map(([idStr, rec]) => ({
+      id: Number(idStr),
+      buy: Number(rec.buy),
+      sell: Number(rec.sell),
+      stopBuying: Boolean(rec.stopBuying)
+    }));
+
+  if (updates.length === 0) {
+    alert('반영할 추천 시세 품목을 선택해 주세요.');
+    return;
+  }
+
+  if (!confirm('선택한 ' + updates.length + '개 품목의 매입가·판매가 및 매입중단 상태를 즉시 적용하시겠습니까?')) return;
+
+  if (btn) btn.disabled = true;
+  try {
+    const { data: updatedCount, error } = await db.rpc('admin_apply_recommended_prices', {
+      p_admin_code: getHrAuthToken(),
+      p_updates: updates
+    });
+
+    if (error) {
+      alert('시세 일괄 반영 실패: ' + error.message);
+      return;
+    }
+
+    recommendedPricesMap = {};
+    await fetchSurfaceData();
+    showReceipt(
+      '반자동 시세 일괄 반영 완료',
+      '총 <strong>' + Number(updatedCount || updates.length) + '개 품목</strong>의 시세가 매장 전체에 즉시 반영되었습니다.'
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+const _origRenderAdminPanelStep4 = renderAdminPanel;
+renderAdminPanel = function () {
+  _origRenderAdminPanelStep4();
+
+  const isMasterAdmin = Boolean(state.adminCodeToken);
+  const canManageItems = isMasterAdmin || canManageTopHr();
+  const itemsCard = document.getElementById('adminMasterItemsCard');
+  if (!canManageItems || !itemsCard) return;
+
+  const headerEl = itemsCard.querySelector('.card-header');
+  const addBtn = document.getElementById('adminAddItemBtn');
+
+  if (headerEl && addBtn && !document.getElementById('btnCalcRecommendedPrices')) {
+    const btnGroup = document.createElement('div');
+    btnGroup.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; align-items:center;';
+
+    const calcBtn = document.createElement('button');
+    calcBtn.id = 'btnCalcRecommendedPrices';
+    calcBtn.type = 'button';
+    calcBtn.className = 'btn btn-gold btn-sm';
+    calcBtn.innerHTML = '🔄 추천 시세 계산';
+    calcBtn.onclick = function () { calculateRecommendedPrices(this); };
+
+    const applyBtn = document.createElement('button');
+    applyBtn.id = 'btnApplyRecommendedPrices';
+    applyBtn.type = 'button';
+    applyBtn.className = 'btn btn-green btn-sm';
+    applyBtn.innerHTML = '✅ 선택 시세 일괄 반영 (0개)';
+    applyBtn.disabled = true;
+    applyBtn.onclick = function () { applyRecommendedPrices(this); };
+
+    addBtn.parentNode.insertBefore(btnGroup, addBtn);
+    btnGroup.appendChild(calcBtn);
+    btnGroup.appendChild(applyBtn);
+    btnGroup.appendChild(addBtn);
+  }
+
+  const tableEl = document.getElementById('adminItemTableBody')?.closest('table');
+  const theadRow = tableEl?.querySelector('thead tr');
+  if (theadRow && !theadRow.dataset.enhancedStep4) {
+    theadRow.dataset.enhancedStep4 = 'true';
+    theadRow.innerHTML =
+      '<th style="width:42px; text-align:center;">선택</th>' +
+      '<th>소속</th>' +
+      '<th>층/구분</th>' +
+      '<th>품목명</th>' +
+      '<th>설명</th>' +
+      '<th>매입가(원) / 추천</th>' +
+      '<th>판매가(원) / 추천</th>' +
+      '<th>재고 (점유칸)</th>' +
+      '<th>마진율 · 상태</th>' +
+      '<th>관리</th>';
+  }
+
+  const itemTbody = document.getElementById('adminItemTableBody');
+  if (itemTbody) {
+    itemTbody.innerHTML = state.items.map(item => {
+      const id = Number(item.id);
+      const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
+      const rec = recommendedPricesMap[String(id)];
+      const curBuy = Number(item.buy_price) || 0;
+      const curSell = Number(item.sell_price) || 0;
+      const stock = Number(item.stock) || 0;
+      const isIron = String(item.name || '').includes('철주괴');
+      const curMargin = curSell > 0 ? (((curSell - curBuy) / curSell) * 100).toFixed(1) : '0.0';
+      const isStopBuying = Boolean(item.stop_buying);
+
+      const checkCol = (isIron || (rec && rec.fixed))
+        ? '<span title="철주괴 고정 잠금">🔒</span>'
+        : rec
+          ? '<input type="checkbox" style="width:16px; height:16px; accent-color:#c8a252; cursor:pointer;" ' + (rec.checked ? 'checked' : '') + ' onchange="toggleRecommendedItemCheck(' + id + ', this.checked)" />'
+          : '<span style="color:#64748b;">-</span>';
+
+      const buyRecHtml = rec
+        ? (rec.fixed
+            ? '<span class="price-rec-badge" style="color:#94a3b8;">고정 잠금</span>'
+            : '<span class="price-rec-badge">→ ' + Number(rec.buy).toLocaleString() + '원</span>')
+        : '';
+
+      const sellRecHtml = rec
+        ? (rec.fixed
+            ? '<span class="price-rec-badge" style="color:#94a3b8;">고정 잠금</span>'
+            : '<span class="price-rec-badge">→ ' + Number(rec.sell).toLocaleString() + '원</span>')
+        : '';
+
+      const slotSubHtml = rec && rec.usedSlots !== undefined
+        ? '<div style="font-size:11px; color:' + (rec.usedSlots > rec.targetSlots * 1.5 ? '#f87171' : '#a1a1aa') + '; margin-top:3px;">약 ' + rec.usedSlots + '칸 / 적정 ' + rec.targetSlots + '칸</div>'
+        : '';
+
+      let statusHtml = '';
+      if (isIron || (rec && rec.fixed)) {
+        statusHtml = '<span class="margin-pill-lock">🔒 고정 (' + curMargin + '%)</span>';
+      } else if (rec) {
+        const pillCls = Number(rec.marginRate) >= 10 ? 'margin-pill-safe' : 'margin-pill-warn';
+        statusHtml =
+          '<span class="' + pillCls + '">추천 ' + rec.marginRate + '%</span>' +
+          '<div style="font-size:11px; color:#d4d4d8; margin-top:3px;">' + escapeHTML(rec.statusLabel) + '</div>';
+      } else {
+        const pillCls = Number(curMargin) >= 10 ? 'margin-pill-safe' : 'margin-pill-warn';
+        statusHtml = '<span class="' + pillCls + '">현재 ' + curMargin + '%</span>';
+      }
+
+      const stopBuyBtn = isStopBuying
+        ? '<button type="button" class="btn btn-green btn-sm" onclick="toggleItemStopBuying(' + id + ', false)">매입재개</button>'
+        : '<button type="button" class="btn btn-gold btn-sm" onclick="toggleItemStopBuying(' + id + ', true)">매입중단</button>';
+
+      return '<tr>' +
+        '<td style="text-align:center;">' + checkCol + '</td>' +
+        '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
+        '<td>' + escapeHTML(item.floor) + '</td>' +
+        '<td><strong>' + escapeHTML(item.name) + '</strong>' + (isStopBuying ? ' <span class="badge badge-rejected" style="font-size:10px;">매입중단</span>' : '') + '</td>' +
+        '<td>' + escapeHTML(item.description) + '</td>' +
+        '<td><input type="number" class="inline-input" value="' + curBuy + '" onchange="editItemField(' + id + ', \'buy_price\', this.value)" />' + buyRecHtml + '</td>' +
+        '<td><input type="number" class="inline-input" value="' + curSell + '" onchange="editItemField(' + id + ', \'sell_price\', this.value)" />' + sellRecHtml + '</td>' +
+        '<td><input type="number" class="inline-input" value="' + stock + '" onchange="editItemField(' + id + ', \'stock\', this.value)" />' + slotSubHtml + '</td>' +
+        '<td>' + statusHtml + '</td>' +
+        '<td><div style="display:flex; gap:4px; flex-wrap:wrap;">' + stopBuyBtn + '<button class="btn btn-red btn-sm" onclick="deleteItem(' + id + ')">삭제</button></div></td>' +
+      '</tr>';
+    }).join('');
+  }
+  updateApplyRecBtnCount();
+};

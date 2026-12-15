@@ -3433,7 +3433,7 @@ async function toggleItemStopBuying(itemId, nextVal) {
   );
 }
 // =========================================================
-// 15. F12 비공개 서버 RPC 기반 반자동 시세 갱신 (4단계 완료)
+// 15. F12 비공개 서버 RPC 기반 반자동 시세 갱신 (계산 취소 버튼 포함)
 // =========================================================
 let recommendedPricesMap = {};
 
@@ -3462,6 +3462,15 @@ async function calculateRecommendedPrices(btn) {
   }
 }
 
+function cancelRecommendedPrices() {
+  recommendedPricesMap = {};
+  renderAdminPanel();
+  showToastAlert(
+    '시세 계산 취소',
+    '추천 시세 미리보기가 초기화되었습니다. 기존 시세가 그대로 유지됩니다.'
+  );
+}
+
 function toggleRecommendedItemCheck(itemId, isChecked) {
   const key = String(itemId);
   if (recommendedPricesMap[key]) {
@@ -3472,10 +3481,18 @@ function toggleRecommendedItemCheck(itemId, isChecked) {
 
 function updateApplyRecBtnCount() {
   const applyBtn = document.getElementById('btnApplyRecommendedPrices');
-  if (!applyBtn) return;
-  const checkedCount = Object.values(recommendedPricesMap).filter(r => !r.fixed && r.checked).length;
-  applyBtn.textContent = '✅ 선택 시세 일괄 반영 (' + checkedCount + '개)';
-  applyBtn.disabled = checkedCount === 0;
+  const cancelBtn = document.getElementById('btnCancelRecommendedPrices');
+  const hasRecData = Object.keys(recommendedPricesMap).length > 0;
+
+  if (applyBtn) {
+    const checkedCount = Object.values(recommendedPricesMap).filter(r => !r.fixed && r.checked).length;
+    applyBtn.textContent = '✅ 선택 시세 일괄 반영 (' + checkedCount + '개)';
+    applyBtn.disabled = checkedCount === 0;
+  }
+
+  if (cancelBtn) {
+    cancelBtn.classList.toggle('hidden', !hasRecData);
+  }
 }
 
 async function applyRecommendedPrices(btn) {
@@ -3549,9 +3566,17 @@ renderAdminPanel = function () {
     applyBtn.disabled = true;
     applyBtn.onclick = function () { applyRecommendedPrices(this); };
 
+    const cancelBtn = document.createElement('button');
+    cancelBtn.id = 'btnCancelRecommendedPrices';
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-gray btn-sm hidden';
+    cancelBtn.innerHTML = '✖ 계산 취소';
+    cancelBtn.onclick = cancelRecommendedPrices;
+
     addBtn.parentNode.insertBefore(btnGroup, addBtn);
     btnGroup.appendChild(calcBtn);
     btnGroup.appendChild(applyBtn);
+    btnGroup.appendChild(cancelBtn);
     btnGroup.appendChild(addBtn);
   }
 
@@ -3640,3 +3665,4 @@ renderAdminPanel = function () {
   }
   updateApplyRecBtnCount();
 };
+

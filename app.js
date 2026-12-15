@@ -999,6 +999,9 @@ async function confirmCartSubmit() {
   const rowsToInsert = [];
   const summaryLines = [];
   const addedCodes = [];
+  const isGroupOrder = state.cart.length > 1;
+  const groupPrefix = 'GRP-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+  let groupSeq = 1;
 
   for (const entry of state.cart) {
     const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
@@ -1007,9 +1010,12 @@ async function confirmCartSubmit() {
       alert('[' + item.name + '] 품목의 현재 재고(' + item.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
       return;
     }
-    const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+    const orderCode = isGroupOrder
+      ? (groupPrefix + '-' + (groupSeq++))
+      : ('TR-' + Math.floor(1000 + Math.random() * 9000));
     const unitPrice = entry.type === '구매 신청' ? Number(item.sell_price) : Number(item.buy_price);
     const totalAmount = unitPrice * entry.qty;
+
 
     rowsToInsert.push({
       order_code: orderCode,
@@ -3875,6 +3881,200 @@ renderOrders = function () {
       const numQty = parseInt(numMatch[1], 10);
       const floor = itemFloorMap[itemName] || '';
       tds[4].innerHTML = formatQtyWithSet(numQty, itemName, floor);
+    });
+  });
+};
+// =========================================================
+// 17. 장바구니 묶음 주문(GRP-) 1줄 통합 표시 & 상세 펼치기 & 일괄 처리
+// =========================================================
+const expandedOrderGroups = {};
+
+function getOrderGroupKey(orderCode) {
+  const code = String(orderCode || '').trim();
+  const match = code.match(/^(GRP-[A-Z0-9]+)-\d+$/i);
+  return match ? match[1] : null;
+}
+
+function toggleOrderGroupDetail(groupKey) {
+  expandedOrderGroups[groupKey] = !expandedOrderGroups[groupKey];
+  renderOrders();
+}
+
+async function processOrderGroupAction(groupKey, actionType, btn) {
+  const targets = state.orders.filter(o => getOrderGroupKey(o.order_code) === groupKey);
+  if (targets.length === 0) return;
+
+  const labelMap = {
+    approve: '일괄 승인',
+    complete: '일괄 거래완료',
+    reject: '일괄 거절'
+  };
+  const actionLabel = labelMap[actionType] || actionType;
+
+  if (!confirm('묶음 주문 총 ' + targets.length + '건을 한 번에 [' + actionLabel + '] 처리하시겠습니까?')) {
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    for (const ord of targets) {
+      if (actionType === 'approve' && ord.status === '접수대기') {
+        await updateOrderStatus(ord.order_code, '승인완료', true);
+      } else if (actionType === 'complete' && ord.status !== '거래완료' && ord.status !== '거절됨') {
+        await updateOrderStatus(ord.order_code, '거래완료', true);
+      } else if (actionType === 'reject' && ord.status === '접수대기') {
+        await updateOrderStatus(ord.order_code, '거절됨', true);
+      }
+    }
+    await fetchSurfaceData();
+    showToastAlert(
+      '묶음 ' + actionLabel + ' 완료',
+      '묶음 주문 <strong>' + targets.length + '건</strong>이 일괄 처리되었습니다.'
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+const _origRenderOrdersGroup = renderOrders;
+renderOrders = function () {
+  _origRenderOrdersGroup();
+
+  const isStaffOrAdmin = Boolean(state.adminCodeToken || state.currentStaff);
+  const itemFloorMap = {};
+  state.items.forEach(it => {
+    itemFloorMap[String(it.name || '').trim()] = it.floor;
+  });
+
+  ['activeOrderTableBody', 'completedOrderTableBody'].forEach(tbodyId => {
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return;
+
+    const isCompletedTable = (tbodyId === 'completedOrderTableBody');
+    const sourceOrders = state.orders.filter(o =>
+      isCompletedTable ? o.status === '거래완료' : o.status !== '거래완료'
+    );
+
+    const groupMap = {};
+    sourceOrders.forEach(o => {
+      const gKey = getOrderGroupKey(o.order_code);
+      if (gKey) {
+        if (!groupMap[gKey]) groupMap[gKey] = [];
+        groupMap[gKey].push(o);
+      }
+    });
+
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const renderedGroups = new Set();
+
+    rows.forEach(tr => {
+      const tds = tr.querySelectorAll('td');
+      if (tds.length < 7) return;
+
+      const rawCode = (tds[0].textContent || '').trim();
+      const gKey = getOrderGroupKey(rawCode);
+      if (!gKey || !groupMap[gKey] || groupMap[gKey].length <= 1) return;
+
+      // 이미 대표 1줄로 묶어서 그린 그룹이면 나머지 중복 행 숨김
+      if (renderedGroups.has(gKey)) {
+        tr.remove();
+        return;
+      }
+      renderedGroups.add(gKey);
+
+      const members = groupMap[gKey];
+      const first = members[0];
+      const isExpanded = Boolean(expandedOrderGroups[gKey]);
+
+      let buySum = 0;
+      let sellSum = 0;
+      let totalQty = 0;
+      members.forEach(m => {
+        const amt = Number(m.total_price) || 0;
+        totalQty += Number(m.qty) || 0;
+        if (m.type === '구매 신청') buySum += amt;
+        else sellSum += amt;
+      });
+
+      const typeSummary = (buySum > 0 && sellSum > 0)
+        ? '<span class="badge badge-approved">구매</span> + <span class="badge badge-direct">판매</span>'
+        : (buySum > 0
+            ? '<span class="badge badge-approved">구매 신청</span>'
+            : '<span class="badge badge-direct">판매 신청</span>');
+
+      let priceSummaryHtml = '';
+      if (buySum > 0 && sellSum > 0) {
+        const net = buySum - sellSum;
+        priceSummaryHtml =
+          '<div style="font-size:12px; color:#34d399;">구매 ' + buySum.toLocaleString() + '원</div>' +
+          '<div style="font-size:12px; color:#60a5fa;">판매 ' + sellSum.toLocaleString() + '원</div>' +
+          '<div style="font-weight:800; color:#fbbf24; font-size:12.5px;">순차액 ' + (net >= 0 ? '+' : '') + net.toLocaleString() + '원</div>';
+      } else {
+        const singleSum = buySum > 0 ? buySum : sellSum;
+        priceSummaryHtml = '<strong style="color:#fbbf24;">' + singleSum.toLocaleString() + '원</strong>';
+      }
+
+      const toggleBtnText = isExpanded ? '▲ 접기' : '▼ 상세 (' + members.length + '건)';
+      tds[0].innerHTML =
+        '<div style="font-weight:800; color:#fbbf24;">' + escapeHTML(gKey) + '</div>' +
+        '<button type="button" class="btn btn-dark btn-sm" style="margin-top:4px; padding:2px 7px; font-size:11px;" onclick="toggleOrderGroupDetail(\'' + escapeHTML(gKey) + '\')">' + toggleBtnText + '</button>';
+
+      tds[2].innerHTML = typeSummary;
+      tds[3].innerHTML =
+        '<span class="badge badge-shop" style="margin-right:5px;">묶음 ' + members.length + '건</span>' +
+        '<strong>' + escapeHTML(first.item_name) + '</strong> 외 ' + (members.length - 1) + '건';
+      tds[4].innerHTML = '<strong>총 ' + totalQty.toLocaleString() + '개</strong> <span style="color:#a1a1aa; font-size:11px;">(' + members.length + '종)</span>';
+      tds[5].innerHTML = priceSummaryHtml;
+
+      // 담당자 일괄 처리 버튼 (진행 중인 거래 표일 때)
+      if (!isCompletedTable && isStaffOrAdmin && tds.length >= 9) {
+        const actionCell = tds[tds.length - 1];
+        const hasPending = members.some(m => m.status === '접수대기');
+        const hasActive = members.some(m => m.status !== '거래완료' && m.status !== '거절됨');
+
+        let batchBtns = '<div style="display:flex; gap:4px; flex-wrap:wrap;">';
+        if (hasPending) {
+          batchBtns += '<button type="button" class="btn btn-blue btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'approve\', this)">일괄승인</button>';
+        }
+        if (hasActive) {
+          batchBtns += '<button type="button" class="btn btn-green btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'complete\', this)">일괄완료</button>';
+        }
+        if (hasPending) {
+          batchBtns += '<button type="button" class="btn btn-red btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'reject\', this)">일괄거절</button>';
+        }
+        batchBtns += '</div>';
+        actionCell.innerHTML = batchBtns;
+      }
+
+      // 상세 펼치기 서브 행 삽입
+      if (isExpanded) {
+        const detailTr = document.createElement('tr');
+        detailTr.style.background = '#09090b';
+        const colSpan = tds.length;
+
+        const detailListHtml = members.map(m => {
+          const fl = itemFloorMap[String(m.item_name || '').trim()] || '';
+          const qtyFormatted = typeof formatQtyWithSet === 'function'
+            ? formatQtyWithSet(m.qty, m.item_name, fl)
+            : (Number(m.qty).toLocaleString() + '개');
+          const typeBadge = m.type === '구매 신청'
+            ? '<span class="badge badge-approved" style="font-size:10.5px;">구매</span>'
+            : '<span class="badge badge-direct" style="font-size:10.5px;">판매</span>';
+
+          return '<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-bottom:1px solid #27272a; font-size:12.5px; gap:10px; flex-wrap:wrap;">' +
+            '<div>' + typeBadge + ' <strong>' + escapeHTML(m.item_name) + '</strong> · ' + qtyFormatted + ' <span style="color:#71717a;">(' + escapeHTML(m.order_code) + ')</span></div>' +
+            '<div style="color:#e4e4e7; font-weight:700;">' + Number(m.total_price).toLocaleString() + '원 <span style="color:#a1a1aa; font-weight:400;">[' + escapeHTML(m.status) + ']</span></div>' +
+          '</div>';
+        }).join('');
+
+        detailTr.innerHTML =
+          '<td colspan="' + colSpan + '" style="padding:10px 16px; background:#09090b; border-left:3px solid #c8a252;">' +
+            '<div style="font-size:11.5px; color:#fbbf24; font-weight:800; margin-bottom:6px;">📦 장바구니 묶음 상세 내역 (' + escapeHTML(gKey) + ')</div>' +
+            detailListHtml +
+          '</td>';
+
+        tr.parentNode.insertBefore(detailTr, tr.nextSibling);
+      }
     });
   });
 };

@@ -1025,3 +1025,50 @@ body.secret-mode header {
     transform: translateY(0);
   }
 }
+/* =========================================================
+   11. 관리자 패널 3개 서브 탭 UI (스크롤 압박 해소)
+   ========================================================= */
+.admin-sub-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+  background: #09090b;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.admin-sub-tab-btn {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  color: var(--muted);
+  padding: 11px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.15s;
+}
+
+.admin-sub-tab-btn:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.admin-sub-tab-btn.active {
+  background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+  border-color: var(--gold);
+  color: #fbbf24;
+  box-shadow: 0 0 12px rgba(200, 162, 82, 0.2);
+}
+
+@media (max-width: 768px) {
+  .admin-sub-tabs {
+    grid-template-columns: 1fr;
+  }
+}

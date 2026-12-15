@@ -3444,9 +3444,31 @@ async function toggleItemStopBuying(itemId, nextVal) {
   );
 }
 // =========================================================
-// 15. F12 비공개 서버 RPC 기반 반자동 시세 갱신 (계산 취소 버튼 포함)
+// 15. F12 비공개 서버 RPC 기반 반자동 시세 갱신 (고정잠금 토글 & 계산 취소 포함)
 // =========================================================
 let recommendedPricesMap = {};
+
+async function toggleItemPriceLock(itemId, nextLocked) {
+  const { error } = await db.rpc('admin_toggle_item_price_lock', {
+    p_admin_code: getHrAuthToken(),
+    p_item_id: Number(itemId),
+    p_price_locked: Boolean(nextLocked)
+  });
+
+  if (error) {
+    alert('시세 고정 상태 변경 실패: ' + error.message);
+    return;
+  }
+
+  delete recommendedPricesMap[String(itemId)];
+  await fetchSurfaceData();
+  showToastAlert(
+    nextLocked ? '🔒 시세 고정 잠금 설정' : '🔓 시세 고정 잠금 해제',
+    nextLocked
+      ? '해당 품목이 반자동 시세 갱신에서 제외되었습니다.'
+      : '해당 품목이 반자동 시세 갱신 대상에 포함되었습니다.'
+  );
+}
 
 async function calculateRecommendedPrices(btn) {
   if (btn) btn.disabled = true;
@@ -3617,12 +3639,12 @@ renderAdminPanel = function () {
       const curBuy = Number(item.buy_price) || 0;
       const curSell = Number(item.sell_price) || 0;
       const stock = Number(item.stock) || 0;
-      const isIron = String(item.name || '').includes('철주괴');
+      const isLocked = Boolean(item.price_locked);
       const curMargin = curSell > 0 ? (((curSell - curBuy) / curSell) * 100).toFixed(1) : '0.0';
       const isStopBuying = Boolean(item.stop_buying);
 
-      const checkCol = (isIron || (rec && rec.fixed))
-        ? '<span title="철주괴 고정 잠금">🔒</span>'
+      const checkCol = (isLocked || (rec && rec.fixed))
+        ? '<span title="시세 고정 잠금됨">🔒</span>'
         : rec
           ? '<input type="checkbox" style="width:16px; height:16px; accent-color:#c8a252; cursor:pointer;" ' + (rec.checked ? 'checked' : '') + ' onchange="toggleRecommendedItemCheck(' + id + ', this.checked)" />'
           : '<span style="color:#64748b;">-</span>';
@@ -3644,7 +3666,7 @@ renderAdminPanel = function () {
         : '';
 
       let statusHtml = '';
-      if (isIron || (rec && rec.fixed)) {
+      if (isLocked || (rec && rec.fixed)) {
         statusHtml = '<span class="margin-pill-lock">🔒 고정 (' + curMargin + '%)</span>';
       } else if (rec) {
         const pillCls = Number(rec.marginRate) >= 10 ? 'margin-pill-safe' : 'margin-pill-warn';
@@ -3656,9 +3678,15 @@ renderAdminPanel = function () {
         statusHtml = '<span class="' + pillCls + '">현재 ' + curMargin + '%</span>';
       }
 
+      const lockBtn = isLocked
+        ? '<button type="button" class="btn btn-dark btn-sm" onclick="toggleItemPriceLock(' + id + ', false)" title="시세 고정 잠금 해제">🔒 고정해제</button>'
+        : '<button type="button" class="btn btn-gray btn-sm" onclick="toggleItemPriceLock(' + id + ', true)" title="자동 시세 계산에서 제외">🔓 시세고정</button>';
+
       const stopBuyBtn = isStopBuying
         ? '<button type="button" class="btn btn-green btn-sm" onclick="toggleItemStopBuying(' + id + ', false)">매입재개</button>'
         : '<button type="button" class="btn btn-gold btn-sm" onclick="toggleItemStopBuying(' + id + ', true)">매입중단</button>';
+
+      const actionWrap = '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + lockBtn + stopBuyBtn + '<button type="button" class="btn btn-red btn-sm" onclick="deleteItem(' + id + ')">삭제</button></div>';
 
       return '<tr>' +
         '<td style="text-align:center;">' + checkCol + '</td>' +
@@ -3667,11 +3695,11 @@ renderAdminPanel = function () {
         '<td><strong>' + escapeHTML(item.name) + '</strong>' + (isStopBuying ? ' <span class="badge badge-rejected" style="font-size:10px;">매입중단</span>' : '') + '</td>' +
         '<td>' + escapeHTML(item.description) + '</td>' +
         '<td><input type="number" class="inline-input" value="' + curBuy + '" onchange="editItemField(' + id + ', \'buy_price\', this.value)" />' + buyRecHtml + '</td>' +
-        '<td><input type="number" class="inline-input" value="' + curSell + '" onchange="editItemField(' + id + ', \'sell_price\', this.value)" />' + sellRecHtml + '</td>' +
-        '<td><input type="number" class="inline-input" value="' + stock + '" onchange="editItemField(' + id + ', \'stock\', this.value)" />' + slotSubHtml + '</td>' +
-        '<td>' + statusHtml + '</td>' +
-        '<td><div style="display:flex; gap:4px; flex-wrap:wrap;">' + stopBuyBtn + '<button class="btn btn-red btn-sm" onclick="deleteItem(' + id + ')">삭제</button></div></td>' +
-      '</tr>';
+        '<' + 'td><input type="number" class="inline-input" value="' + curSell + '" onchange="editItemField(' + id + ', \'sell_price\', this.value)" />' + sellRecHtml + '<' + '/td>' +
+        '<' + 'td><input type="number" class="inline-input" value="' + stock + '" onchange="editItemField(' + id + ', \'stock\', this.value)" />' + slotSubHtml + '<' + '/td>' +
+        '<' + 'td>' + statusHtml + '<' + '/td>' +
+        '<' + 'td>' + actionWrap + '<' + '/td>' +
+      '<' + '/tr>';
     }).join('');
   }
   updateApplyRecBtnCount();

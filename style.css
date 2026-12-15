@@ -1072,3 +1072,47 @@ body.secret-mode header {
     grid-template-columns: 1fr;
   }
 }
+/* =========================================================
+   12. 반자동 시세 추천가 뱃지 & 마진율 상태 알약 스타일 (4단계)
+   ========================================================= */
+.price-rec-badge {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fbbf24;
+  font-family: monospace;
+}
+
+.margin-pill-safe {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.margin-pill-lock {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(200, 162, 82, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(200, 162, 82, 0.35);
+}
+
+.margin-pill-warn {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}

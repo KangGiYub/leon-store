@@ -3736,7 +3736,7 @@ function updateOrderModalSetHint() {
   hintEl.innerHTML = '1세트 기준: <strong>' + setSize + '개</strong> · 현재 선택: <strong style="color:#fbbf24;">' + setText + '</strong>';
 }
 
-// 1) 일반 품목 거래 예약 모달 확장 (세트 퀵 버튼 추가)
+// 1) 일반 품목 거래 예약 모달 확장
 const _origOpenOrderModalSet = openOrderModal;
 openOrderModal = function (itemId, defaultType = '구매 신청') {
   _origOpenOrderModalSet(itemId, defaultType);
@@ -3769,24 +3769,8 @@ openOrderModal = function (itemId, defaultType = '구매 신청') {
   updateOrderModalSetHint();
 };
 
-// 2) 거래 장바구니 모달 확장 (가로 2줄 배치로 수량 입력칸이 가려지지 않게 정리)
-function addCartItemSet(idx, deltaSets) {
-  const entry = state.cart[idx];
-  if (!entry) return;
-  const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
-  if (!item) return;
-
-  const setSize = getItemSetSize(item.name, item.floor);
-  const curQty = Number(entry.qty) || 0;
-  const nextQty = curQty === 1 && deltaSets === 1 ? setSize : curQty + setSize * deltaSets;
-
-  changeCartItemQty(idx, nextQty);
-}
-
-const _origRenderCartModalSet = renderCartModal;
-renderCartModal = function () {
-  _origRenderCartModalSet();
-
+// 2) 거래 장바구니 모달 확장 (버튼 클릭 즉시 수량 칸 & 하단 세트 줄 동시 갱신)
+function enhanceCartModalRows() {
   const listEl = document.getElementById('cartItemsList');
   if (!listEl || state.cart.length === 0) return;
 
@@ -3806,7 +3790,6 @@ renderCartModal = function () {
       ? (rem === 0 ? sets + '세트' : sets + '세트+' + rem + '개')
       : '1세트=' + setSize + '개';
 
-    // 수량 입력칸(input)이 좁아지지 않도록 최소 너비 확보
     const qtyInputEl = rowEl.querySelector('input[type="number"]');
     if (qtyInputEl) {
       qtyInputEl.style.width = '72px';
@@ -3814,7 +3797,6 @@ renderCartModal = function () {
       qtyInputEl.style.textAlign = 'center';
     }
 
-    // 기존 행을 세로 래퍼로 감싸서 하단 전용 줄에 세트 퀵 버튼 배치
     rowEl.style.flexWrap = 'wrap';
 
     const existingQuick = rowEl.querySelector('.cart-set-quick-wrap');
@@ -3832,6 +3814,38 @@ renderCartModal = function () {
 
     rowEl.appendChild(quickWrap);
   });
+}
+
+function addCartItemSet(idx, deltaSets) {
+  const entry = state.cart[idx];
+  if (!entry) return;
+  const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
+  if (!item) return;
+
+  const setSize = getItemSetSize(item.name, item.floor);
+  const curQty = Number(entry.qty) || 0;
+  const nextQty = (curQty === 1 && deltaSets === 1) ? setSize : (curQty + setSize * deltaSets);
+
+  changeCartItemQty(idx, nextQty);
+  enhanceCartModalRows();
+}
+
+const _origRenderCartModalSet = renderCartModal;
+renderCartModal = function () {
+  _origRenderCartModalSet();
+  enhanceCartModalRows();
+};
+
+const _origChangeCartItemQtySet = changeCartItemQty;
+changeCartItemQty = function (idx, val) {
+  _origChangeCartItemQtySet(idx, val);
+  enhanceCartModalRows();
+};
+
+const _origChangeCartItemTypeSet = changeCartItemType;
+changeCartItemType = function (idx, val) {
+  _origChangeCartItemTypeSet(idx, val);
+  enhanceCartModalRows();
 };
 
 // 3) 실시간 거래 신청 현황 & 거래완료 내역 수량 칸 세트 환산 표시
@@ -3863,5 +3877,3 @@ renderOrders = function () {
     });
   });
 };
-
-

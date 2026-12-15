@@ -742,13 +742,21 @@ function renderPublicItems() {
   tbody.innerHTML = filtered.map(item => {
     const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
     const isSoldOut = Number(item.stock) <= 0;
+    const isStopBuying = Boolean(item.stop_buying);
+
     const stockText = isSoldOut
       ? '<span style="color:#f87171; font-weight:700;">매진 (판매만 가능)</span>'
-      : '<span style="color:#4ade80; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>';
+      : isStopBuying
+        ? '<span style="color:#fbbf24; font-weight:700;">' + Number(item.stock).toLocaleString() + '개 (재고과잉 · 매입중단)</span>'
+        : '<span style="color:#4ade80; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>';
 
     const buyBtnHtml = isSoldOut
       ? '<button type="button" class="btn btn-gray btn-sm" disabled style="opacity:0.45; cursor:not-allowed;">품절</button>'
       : '<button type="button" class="btn btn-green btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'구매 신청\')">🛒 구매</button>';
+
+    const sellBtnHtml = isStopBuying
+      ? '<button type="button" class="btn btn-gray btn-sm" disabled style="opacity:0.45; cursor:not-allowed;" title="현재 재고 과잉으로 매입이 중단되었습니다.">🚫 매입중단</button>'
+      : '<button type="button" class="btn btn-blue btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'판매 신청\')">📦 판매</button>';
 
     return '<tr>' +
       '<td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></td>' +
@@ -761,7 +769,7 @@ function renderPublicItems() {
       '<td>' +
         '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
           buyBtnHtml +
-          '<button type="button" class="btn btn-blue btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'판매 신청\')">📦 판매</button>' +
+          sellBtnHtml +
           '<button type="button" class="btn btn-gold btn-sm" onclick="addToCart(' + Number(item.id) + ')">+ 담기</button>' +
         '</div>' +
       '</td>' +
@@ -2280,16 +2288,25 @@ function renderAdminPanel() {
     const itemTbody = document.getElementById('adminItemTableBody');
     if (itemTbody) {
       itemTbody.innerHTML = state.items.map(item => {
+        const id = Number(item.id);
         const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
+        const isStopBuying = Boolean(item.stop_buying);
+        const stopBadge = isStopBuying
+          ? ' <span class="badge badge-rejected" style="font-size:10px;">매입중단</span>'
+          : '';
+        const stopBuyBtn = isStopBuying
+          ? '<button type="button" class="btn btn-green btn-sm" onclick="toggleItemStopBuying(' + id + ', false)">매입재개</button>'
+          : '<button type="button" class="btn btn-gold btn-sm" onclick="toggleItemStopBuying(' + id + ', true)">매입중단</button>';
+
         return '<tr>' +
           '<td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></td>' +
           '<td>' + escapeHTML(item.floor) + '</td>' +
-          '<td><strong>' + escapeHTML(item.name) + '</strong></td>' +
+          '<td><strong>' + escapeHTML(item.name) + '</strong>' + stopBadge + '</td>' +
           '<td>' + escapeHTML(item.description) + '</td>' +
-          '<td><input type="number" class="inline-input" value="' + Number(item.buy_price) + '" onchange="editItemField(' + Number(item.id) + ', \'buy_price\', this.value)" /></td>' +
-          '<td><input type="number" class="inline-input" value="' + Number(item.sell_price) + '" onchange="editItemField(' + Number(item.id) + ', \'sell_price\', this.value)" /></td>' +
-          '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="editItemField(' + Number(item.id) + ', \'stock\', this.value)" /></td>' +
-          '<td><button class="btn btn-red btn-sm" onclick="deleteItem(' + Number(item.id) + ')">삭제</button></td>' +
+          '<td><input type="number" class="inline-input" value="' + Number(item.buy_price) + '" onchange="editItemField(' + id + ', \'buy_price\', this.value)" /></td>' +
+          '<td><input type="number" class="inline-input" value="' + Number(item.sell_price) + '" onchange="editItemField(' + id + ', \'sell_price\', this.value)" /></td>' +
+          '<td><input type="number" class="inline-input" value="' + Number(item.stock) + '" onchange="editItemField(' + id + ', \'stock\', this.value)" /></td>' +
+          '<td><div style="display:flex; gap:4px; flex-wrap:wrap;">' + stopBuyBtn + '<button class="btn btn-red btn-sm" onclick="deleteItem(' + id + ')">삭제</button></div></td>' +
           '</tr>';
       }).join('');
     }
@@ -2485,14 +2502,27 @@ function openOrderModal(itemId, defaultType = '구매 신청') {
   state.selectedOrderItem = state.items.find(i => Number(i.id) === Number(itemId));
   if (!state.selectedOrderItem) return;
 
+  const isSoldOut = Number(state.selectedOrderItem.stock) <= 0;
+  const isStopBuying = Boolean(state.selectedOrderItem.stop_buying);
+
+  if (isStopBuying && defaultType === '판매 신청') {
+    alert('[' + state.selectedOrderItem.name + '] 품목은 현재 재고 과잉으로 매입이 중단된 상태입니다.');
+    return;
+  }
+
   ensureOrderAnonCheckbox();
 
-  const isSoldOut = Number(state.selectedOrderItem.stock) <= 0;
-  const initialType = (isSoldOut && defaultType === '구매 신청') ? '판매 신청' : defaultType;
+  const initialType = (isSoldOut && !isStopBuying && defaultType === '구매 신청') ? '판매 신청' : '구매 신청';
 
   document.getElementById('orderModalItemInfo').textContent =
     '[' + state.selectedOrderItem.shop + '] ' + state.selectedOrderItem.name + ' — 매입가 ' + Number(state.selectedOrderItem.buy_price).toLocaleString() + '원 / 판매가 ' + Number(state.selectedOrderItem.sell_price).toLocaleString() + '원';
   document.getElementById('orderQty').value = 1;
+
+  const btnSell = document.getElementById('btnOrderSell');
+  if (btnSell) {
+    btnSell.disabled = isStopBuying;
+    btnSell.style.opacity = isStopBuying ? '0.45' : '1';
+  }
 
   const chk = document.getElementById('orderBuyerAnon');
   const nameInput = document.getElementById('orderBuyerName');
@@ -3379,5 +3409,26 @@ async function confirmReassignHandler() {
     '거래번호: <strong>' + escapeHTML(changedCode) + '</strong><br>' +
     '변경된 담당자: <strong>' + escapeHTML(newHandler) + '</strong><br>' +
     '이후 완료 처리 시 새 담당자 실적으로 집계됩니다.'
+  );
+}
+// =========================================================
+// 14. 매입 중단 / 재개 서버 보안 토글 함수 (3단계)
+// =========================================================
+async function toggleItemStopBuying(itemId, nextVal) {
+  const { error } = await db.rpc('admin_toggle_item_stop_buying', {
+    p_admin_code: getHrAuthToken(),
+    p_item_id: Number(itemId),
+    p_stop_buying: Boolean(nextVal)
+  });
+
+  if (error) {
+    alert('매입 상태 변경 실패: ' + error.message);
+    return;
+  }
+
+  await fetchSurfaceData();
+  showToastAlert(
+    nextVal ? '🚫 매입 중단 설정 완료' : '✅ 매입 재개 설정 완료',
+    '손님 화면 시세표 및 서버 주문 필터에 즉시 반영되었습니다.'
   );
 }

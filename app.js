@@ -3769,7 +3769,7 @@ openOrderModal = function (itemId, defaultType = '구매 신청') {
   updateOrderModalSetHint();
 };
 
-// 2) 거래 장바구니 모달 확장 (버튼 클릭 즉시 수량 칸 & 하단 세트 줄 동시 갱신)
+// 2) 거래 장바구니 모달 확장 (상단 숫자 입력칸 .value 즉시 동기화 + 하단 세트 퀵 버튼)
 function enhanceCartModalRows() {
   const listEl = document.getElementById('cartItemsList');
   if (!listEl || state.cart.length === 0) return;
@@ -3790,10 +3790,12 @@ function enhanceCartModalRows() {
       ? (rem === 0 ? sets + '세트' : sets + '세트+' + rem + '개')
       : '1세트=' + setSize + '개';
 
+    // 상단 수량 입력칸 숫자(.value) 및 너비 즉시 동기화
     const qtyInputEl = rowEl.querySelector('input[type="number"]');
     if (qtyInputEl) {
-      qtyInputEl.style.width = '72px';
-      qtyInputEl.style.minWidth = '72px';
+      qtyInputEl.value = numQty;
+      qtyInputEl.style.width = '76px';
+      qtyInputEl.style.minWidth = '76px';
       qtyInputEl.style.textAlign = 'center';
     }
 
@@ -3827,7 +3829,6 @@ function addCartItemSet(idx, deltaSets) {
   const nextQty = (curQty === 1 && deltaSets === 1) ? setSize : (curQty + setSize * deltaSets);
 
   changeCartItemQty(idx, nextQty);
-  enhanceCartModalRows();
 }
 
 const _origRenderCartModalSet = renderCartModal;
@@ -3877,3 +3878,4 @@ renderOrders = function () {
     });
   });
 };
+

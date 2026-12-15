@@ -3681,7 +3681,8 @@ function getItemSetSize(itemName, floor) {
   ) {
     return 15;
   }
-  if (cleanName === '전자제어부품' || cleanName === '드릴 부품') return 5;
+  if (cleanName === '드릴 부품' || cleanName === '드릴부품') return 10;
+  if (cleanName === '전자제어부품') return 5;
   if (floor === '1F 원자재관') return 15;
   if (floor === '2F 정밀부품관') return 5;
   return 5;
@@ -3768,7 +3769,7 @@ openOrderModal = function (itemId, defaultType = '구매 신청') {
   updateOrderModalSetHint();
 };
 
-// 2) 거래 장바구니 모달 확장 (품목별 +1세트 퀵 버튼 & 세트 환산 표시)
+// 2) 거래 장바구니 모달 확장 (가로 2줄 배치로 수량 입력칸이 가려지지 않게 정리)
 function addCartItemSet(idx, deltaSets) {
   const entry = state.cart[idx];
   if (!entry) return;
@@ -3805,21 +3806,31 @@ renderCartModal = function () {
       ? (rem === 0 ? sets + '세트' : sets + '세트+' + rem + '개')
       : '1세트=' + setSize + '개';
 
+    // 수량 입력칸(input)이 좁아지지 않도록 최소 너비 확보
+    const qtyInputEl = rowEl.querySelector('input[type="number"]');
+    if (qtyInputEl) {
+      qtyInputEl.style.width = '72px';
+      qtyInputEl.style.minWidth = '72px';
+      qtyInputEl.style.textAlign = 'center';
+    }
+
+    // 기존 행을 세로 래퍼로 감싸서 하단 전용 줄에 세트 퀵 버튼 배치
+    rowEl.style.flexWrap = 'wrap';
+
     const existingQuick = rowEl.querySelector('.cart-set-quick-wrap');
     if (existingQuick) existingQuick.remove();
 
     const quickWrap = document.createElement('div');
     quickWrap.className = 'cart-set-quick-wrap';
-    quickWrap.style.cssText = 'display:flex; align-items:center; gap:5px; margin-top:4px;';
+    quickWrap.style.cssText = 'width:100%; display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:8px; padding-top:8px; border-top:1px dashed #27272a;';
     quickWrap.innerHTML =
-      '<span style="font-size:11px; color:#fbbf24; font-weight:700;">[' + setLabel + ']</span>' +
-      '<button type="button" class="btn btn-gold btn-sm" style="padding:2px 7px; font-size:11px;" onclick="addCartItemSet(' + idx + ', 1)">+1세트(' + setSize + '개)</button>' +
-      '<button type="button" class="btn btn-dark btn-sm" style="padding:2px 7px; font-size:11px;" onclick="addCartItemSet(' + idx + ', 5)">+5세트</button>';
+      '<span style="font-size:11.5px; color:#fbbf24; font-weight:700; white-space:nowrap;">📦 현재: ' + numQty.toLocaleString() + '개 (' + setLabel + ')</span>' +
+      '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-gold btn-sm" style="padding:3px 8px; font-size:11px;" onclick="addCartItemSet(' + idx + ', 1)">+1세트(' + setSize + '개)</button>' +
+        '<button type="button" class="btn btn-dark btn-sm" style="padding:3px 8px; font-size:11px;" onclick="addCartItemSet(' + idx + ', 5)">+5세트</button>' +
+      '</div>';
 
-    const infoCol = rowEl.firstElementChild;
-    if (infoCol) {
-      infoCol.appendChild(quickWrap);
-    }
+    rowEl.appendChild(quickWrap);
   });
 };
 
@@ -3839,7 +3850,6 @@ renderOrders = function () {
 
     Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
       const tds = tr.querySelectorAll('td');
-      // 컬럼 구조: [0]거래번호 [1]대상매장 [2]거래구분 [3]품목명 [4]수량 ...
       if (tds.length < 6) return;
 
       const itemName = (tds[3].textContent || '').trim();
@@ -3853,4 +3863,5 @@ renderOrders = function () {
     });
   });
 };
+
 

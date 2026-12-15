@@ -3200,3 +3200,82 @@ function closeModal(id) {
     el.style.display = 'none';
   }
 }
+// =========================================================
+// 12. 관리자 패널 3개 서브 탭 분리 (정산·급여 / 시세·재고 / 인사·출퇴근)
+// =========================================================
+let activeAdminSubTab = 'settlement';
+
+function switchAdminSubTab(tabKey) {
+  activeAdminSubTab = tabKey;
+
+  const adminSec = document.getElementById('adminSection');
+  if (!adminSec) return;
+
+  const itemsCard = document.getElementById('adminMasterItemsCard');
+  const managersCard = document.getElementById('adminMasterManagersCard');
+  const settlementCard = document.getElementById('statTotalSales')?.closest('.card');
+
+  const canManageItems = Boolean(state.adminCodeToken) || canManageTopHr();
+
+  if (settlementCard) settlementCard.classList.toggle('hidden', tabKey !== 'settlement');
+  if (itemsCard) itemsCard.classList.toggle('hidden', tabKey !== 'items' || !canManageItems);
+  if (managersCard) managersCard.classList.toggle('hidden', tabKey !== 'managers');
+
+  document.querySelectorAll('.admin-sub-tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.subtab === tabKey);
+  });
+}
+
+function ensureAdminSubTabsUI() {
+  const adminSec = document.getElementById('adminSection');
+  if (!adminSec) return;
+
+  const canManageItems = Boolean(state.adminCodeToken) || canManageTopHr();
+  const mgrCount = (state.adminManagers.length > 0 ? state.adminManagers : state.managers).length;
+
+  let tabBar = document.getElementById('adminSubTabsBar');
+  if (!tabBar) {
+    tabBar = document.createElement('div');
+    tabBar.id = 'adminSubTabsBar';
+    tabBar.className = 'admin-sub-tabs';
+
+    const firstCard = adminSec.querySelector('.card');
+    if (firstCard) {
+      adminSec.insertBefore(tabBar, firstCard);
+    } else {
+      adminSec.appendChild(tabBar);
+    }
+  }
+
+  tabBar.innerHTML =
+    '<button type="button" class="admin-sub-tab-btn ' + (activeAdminSubTab === 'settlement' ? 'active' : '') + '" data-subtab="settlement" onclick="switchAdminSubTab(\'settlement\')">' +
+      '💰 스토어 실시간 정산 및 급여' +
+    '</button>' +
+    (canManageItems
+      ? '<button type="button" class="admin-sub-tab-btn ' + (activeAdminSubTab === 'items' ? 'active' : '') + '" data-subtab="items" onclick="switchAdminSubTab(\'items\')">' +
+          '📦 전체 시세 및 재고 관리' +
+        '</button>'
+      : '') +
+    '<button type="button" class="admin-sub-tab-btn ' + (activeAdminSubTab === 'managers' ? 'active' : '') + '" data-subtab="managers" onclick="switchAdminSubTab(\'managers\')">' +
+      '👥 담당자 인사 및 출퇴근 관리 <span class="badge badge-floor" style="font-size:10px; padding:2px 6px;">' + mgrCount + '명</span>' +
+    '</button>';
+
+  if (activeAdminSubTab === 'items' && !canManageItems) {
+    activeAdminSubTab = 'settlement';
+  }
+  switchAdminSubTab(activeAdminSubTab);
+}
+
+const _origRenderAdminPanelStep1 = renderAdminPanel;
+renderAdminPanel = function () {
+  _origRenderAdminPanelStep1();
+
+  const isMasterAdmin = Boolean(state.adminCodeToken);
+  const isHrManager = Boolean(
+    state.currentStaff && state.currentStaff.role &&
+    (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'))
+  );
+  if (!isMasterAdmin && !isHrManager) return;
+
+  ensureAdminSubTabsUI();
+};

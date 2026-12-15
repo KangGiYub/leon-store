@@ -796,6 +796,11 @@ function addToCart(itemId) {
   const item = state.items.find(i => Number(i.id) === Number(itemId));
   if (!item) return;
 
+  if (Number(item.stock) <= 0 && item.stop_buying) {
+    alert('[' + item.name + '] 품목은 현재 품절 및 매입 중단 상태입니다.');
+    return;
+  }
+
   const defaultType = Number(item.stock) > 0 ? '구매 신청' : '판매 신청';
   const existing = state.cart.find(c => Number(c.itemId) === Number(itemId) && c.type === defaultType);
   if (existing) {
@@ -3742,7 +3747,6 @@ function updateOrderModalSetHint() {
   hintEl.innerHTML = '1세트 기준: <strong>' + setSize + '개</strong> · 현재 선택: <strong style="color:#fbbf24;">' + setText + '</strong>';
 }
 
-// 1) 일반 품목 거래 예약 모달 확장
 const _origOpenOrderModalSet = openOrderModal;
 openOrderModal = function (itemId, defaultType = '구매 신청') {
   _origOpenOrderModalSet(itemId, defaultType);
@@ -3775,7 +3779,6 @@ openOrderModal = function (itemId, defaultType = '구매 신청') {
   updateOrderModalSetHint();
 };
 
-// 2) 거래 장바구니 모달 확장 (상단 숫자 입력칸 .value 즉시 동기화 + 하단 세트 퀵 버튼)
 function enhanceCartModalRows() {
   const listEl = document.getElementById('cartItemsList');
   if (!listEl || state.cart.length === 0) return;
@@ -3796,7 +3799,6 @@ function enhanceCartModalRows() {
       ? (rem === 0 ? sets + '세트' : sets + '세트+' + rem + '개')
       : '1세트=' + setSize + '개';
 
-    // 상단 수량 입력칸 숫자(.value) 및 너비 즉시 동기화
     const qtyInputEl = rowEl.querySelector('input[type="number"]');
     if (qtyInputEl) {
       qtyInputEl.value = numQty;
@@ -3854,38 +3856,8 @@ changeCartItemType = function (idx, val) {
   _origChangeCartItemTypeSet(idx, val);
   enhanceCartModalRows();
 };
-
-// 3) 실시간 거래 신청 현황 & 거래완료 내역 수량 칸 세트 환산 표시
-const _origRenderOrdersSet = renderOrders;
-renderOrders = function () {
-  _origRenderOrdersSet();
-
-  const itemFloorMap = {};
-  state.items.forEach(it => {
-    itemFloorMap[String(it.name || '').trim()] = it.floor;
-  });
-
-  ['activeOrderTableBody', 'completedOrderTableBody'].forEach(tbodyId => {
-    const tbody = document.getElementById(tbodyId);
-    if (!tbody) return;
-
-    Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
-      const tds = tr.querySelectorAll('td');
-      if (tds.length < 6) return;
-
-      const itemName = (tds[3].textContent || '').trim();
-      const rawQtyText = (tds[4].textContent || '').trim();
-      const numMatch = rawQtyText.replace(/,/g, '').match(/^(\d+)\s*개/);
-      if (!numMatch) return;
-
-      const numQty = parseInt(numMatch[1], 10);
-      const floor = itemFloorMap[itemName] || '';
-      tds[4].innerHTML = formatQtyWithSet(numQty, itemName, floor);
-    });
-  });
-};
 // =========================================================
-// 17. 장바구니 묶음 주문(GRP-) 1줄 통합 표시 & 상세 펼치기 & 일괄 처리
+// 17. 거래내역 세트 환산 표시 & 장바구니 묶음 주문(GRP-) 1줄 통합 처리
 // =========================================================
 const expandedOrderGroups = {};
 
@@ -3905,7 +3877,7 @@ async function processOrderGroupAction(groupKey, actionType, btn) {
   if (targets.length === 0) return;
 
   const labelMap = {
-    approve: '일괄 승인',
+    approve: '일괄 거래승인',
     complete: '일괄 거래완료',
     reject: '일괄 거절'
   };
@@ -3915,17 +3887,69 @@ async function processOrderGroupAction(groupKey, actionType, btn) {
     return;
   }
 
+  const authAdmin = getHrAuthToken();
+  const authStaff = state.staffCodeToken || '';
+
+  let handlerStr = '';
+  if (state.currentStaff) {
+    const mgrInfo = state.managers.find(m => Number(m.id) === Number(state.currentStaff.id));
+    const contactStr = mgrInfo?.contact ? ' (' + mgrInfo.contact + ')' : '';
+    handlerStr = state.currentStaff.name + contactStr;
+  } else if (state.adminCodeToken) {
+    handlerStr = '총괄 관리자';
+  }
+
   if (btn) btn.disabled = true;
   try {
     for (const ord of targets) {
-      if (actionType === 'approve' && ord.status === '접수대기') {
-        await updateOrderStatus(ord.order_code, '승인완료', true);
-      } else if (actionType === 'complete' && ord.status !== '거래완료' && ord.status !== '거절됨') {
-        await updateOrderStatus(ord.order_code, '거래완료', true);
-      } else if (actionType === 'reject' && ord.status === '접수대기') {
-        await updateOrderStatus(ord.order_code, '거절됨', true);
+      const code = String(ord.order_code).trim();
+
+      if (actionType === 'approve' && ord.status === '심사대기') {
+        const { error } = await db.rpc('manage_order_secure', {
+          p_admin_code: authAdmin,
+          p_staff_code: authStaff,
+          p_action: 'APPROVE',
+          p_order_code: code,
+          p_handler_name: handlerStr
+        });
+        if (error) {
+          alert('일괄 승인 중 오류: ' + error.message);
+          return;
+        }
+      } else if (actionType === 'complete' && ord.status !== '거래완료' && ord.status !== '거절') {
+        const targetItem = state.items.find(i => i.name === ord.item_name && i.shop === ord.shop);
+        if (targetItem) {
+          const qty = Number(ord.qty) || 0;
+          const currentStock = Number(targetItem.stock) || 0;
+          const isSupply = ord.type === '판매 신청' || ord.type === '납품 신청';
+          const newStock = isSupply ? currentStock + qty : Math.max(0, currentStock - qty);
+          await db.from('items').update({ stock: newStock }).eq('id', Number(targetItem.id));
+        }
+
+        const { error } = await db.rpc('manage_order_secure', {
+          p_admin_code: authAdmin,
+          p_staff_code: authStaff,
+          p_action: 'COMPLETE',
+          p_order_code: code
+        });
+        if (error) {
+          alert('일괄 완료 중 오류: ' + error.message);
+          return;
+        }
+      } else if (actionType === 'reject' && ord.status === '심사대기') {
+        const { error } = await db.rpc('manage_order_secure', {
+          p_admin_code: authAdmin,
+          p_staff_code: authStaff,
+          p_action: 'REJECT',
+          p_order_code: code
+        });
+        if (error) {
+          alert('일괄 거절 중 오류: ' + error.message);
+          return;
+        }
       }
     }
+
     await fetchSurfaceData();
     showToastAlert(
       '묶음 ' + actionLabel + ' 완료',
@@ -3936,9 +3960,9 @@ async function processOrderGroupAction(groupKey, actionType, btn) {
   }
 }
 
-const _origRenderOrdersGroup = renderOrders;
+const _origRenderOrdersFinal = renderOrders;
 renderOrders = function () {
-  _origRenderOrdersGroup();
+  _origRenderOrdersFinal();
 
   const isStaffOrAdmin = Boolean(state.adminCodeToken || state.currentStaff);
   const itemFloorMap = {};
@@ -3946,7 +3970,7 @@ renderOrders = function () {
     itemFloorMap[String(it.name || '').trim()] = it.floor;
   });
 
-  ['activeOrderTableBody', 'completedOrderTableBody'].forEach(tbodyId => {
+  ['orderTableBody', 'completedOrderTableBody'].forEach(tbodyId => {
     const tbody = document.getElementById(tbodyId);
     if (!tbody) return;
 
@@ -3971,11 +3995,21 @@ renderOrders = function () {
       const tds = tr.querySelectorAll('td');
       if (tds.length < 7) return;
 
-      const rawCode = (tds[0].textContent || '').trim();
+      // 1) 단건 행도 품목 및 수량 칸(tds[3])에 세트 환산 표시 적용
+      const itemCellText = (tds[3].textContent || '').trim();
+      const singleMatch = itemCellText.match(/^(.+?)\s*\((\d[\d,]*)\s*개\)$/);
+      if (singleMatch) {
+        const iName = singleMatch[1].trim();
+        const iQty = parseInt(singleMatch[2].replace(/,/g, ''), 10);
+        const fl = itemFloorMap[iName] || '';
+        tds[3].innerHTML = '<strong>' + escapeHTML(iName) + '</strong> (' + formatQtyWithSet(iQty, iName, fl) + ')';
+      }
+
+      // 2) 장바구니 묶음 주문(GRP-) 1줄 통합 표시
+      const rawCode = (tds[0].querySelector('strong')?.textContent || tds[0].textContent || '').trim();
       const gKey = getOrderGroupKey(rawCode);
       if (!gKey || !groupMap[gKey] || groupMap[gKey].length <= 1) return;
 
-      // 이미 대표 1줄로 묶어서 그린 그룹이면 나머지 중복 행 숨김
       if (renderedGroups.has(gKey)) {
         tr.remove();
         return;
@@ -3997,10 +4031,10 @@ renderOrders = function () {
       });
 
       const typeSummary = (buySum > 0 && sellSum > 0)
-        ? '<span class="badge badge-approved">구매</span> + <span class="badge badge-direct">판매</span>'
+        ? '<span class="badge badge-approved">🛒 구매</span> + <span class="badge badge-wait">📦 판매</span>'
         : (buySum > 0
-            ? '<span class="badge badge-approved">구매 신청</span>'
-            : '<span class="badge badge-direct">판매 신청</span>');
+            ? '<span class="badge badge-approved">🛒 구매 신청</span>'
+            : '<span class="badge badge-wait">📦 판매 신청</span>');
 
       let priceSummaryHtml = '';
       if (buySum > 0 && sellSum > 0) {
@@ -4022,22 +4056,22 @@ renderOrders = function () {
       tds[2].innerHTML = typeSummary;
       tds[3].innerHTML =
         '<span class="badge badge-shop" style="margin-right:5px;">묶음 ' + members.length + '건</span>' +
-        '<strong>' + escapeHTML(first.item_name) + '</strong> 외 ' + (members.length - 1) + '건';
-      tds[4].innerHTML = '<strong>총 ' + totalQty.toLocaleString() + '개</strong> <span style="color:#a1a1aa; font-size:11px;">(' + members.length + '종)</span>';
-      tds[5].innerHTML = priceSummaryHtml;
+        '<strong>' + escapeHTML(first.item_name) + '</strong> 외 ' + (members.length - 1) + '건 ' +
+        '<span style="color:#a1a1aa; font-size:12px;">(총 ' + totalQty.toLocaleString() + '개)</span>';
+      tds[4].innerHTML = priceSummaryHtml;
 
       // 담당자 일괄 처리 버튼 (진행 중인 거래 표일 때)
       if (!isCompletedTable && isStaffOrAdmin && tds.length >= 9) {
-        const actionCell = tds[tds.length - 1];
-        const hasPending = members.some(m => m.status === '접수대기');
-        const hasActive = members.some(m => m.status !== '거래완료' && m.status !== '거절됨');
+        const actionCell = tds[8];
+        const hasPending = members.some(m => m.status === '심사대기');
+        const hasActive = members.some(m => m.status !== '거래완료' && m.status !== '거절');
 
         let batchBtns = '<div style="display:flex; gap:4px; flex-wrap:wrap;">';
         if (hasPending) {
-          batchBtns += '<button type="button" class="btn btn-blue btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'approve\', this)">일괄승인</button>';
+          batchBtns += '<button type="button" class="btn btn-green btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'approve\', this)">일괄승인</button>';
         }
         if (hasActive) {
-          batchBtns += '<button type="button" class="btn btn-green btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'complete\', this)">일괄완료</button>';
+          batchBtns += '<button type="button" class="btn btn-blue btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'complete\', this)">일괄완료</button>';
         }
         if (hasPending) {
           batchBtns += '<button type="button" class="btn btn-red btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'reject\', this)">일괄거절</button>';
@@ -4049,17 +4083,14 @@ renderOrders = function () {
       // 상세 펼치기 서브 행 삽입
       if (isExpanded) {
         const detailTr = document.createElement('tr');
-        detailTr.style.background = '#09090b';
         const colSpan = tds.length;
 
         const detailListHtml = members.map(m => {
           const fl = itemFloorMap[String(m.item_name || '').trim()] || '';
-          const qtyFormatted = typeof formatQtyWithSet === 'function'
-            ? formatQtyWithSet(m.qty, m.item_name, fl)
-            : (Number(m.qty).toLocaleString() + '개');
+          const qtyFormatted = formatQtyWithSet(m.qty, m.item_name, fl);
           const typeBadge = m.type === '구매 신청'
             ? '<span class="badge badge-approved" style="font-size:10.5px;">구매</span>'
-            : '<span class="badge badge-direct" style="font-size:10.5px;">판매</span>';
+            : '<span class="badge badge-wait" style="font-size:10.5px;">판매</span>';
 
           return '<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-bottom:1px solid #27272a; font-size:12.5px; gap:10px; flex-wrap:wrap;">' +
             '<div>' + typeBadge + ' <strong>' + escapeHTML(m.item_name) + '</strong> · ' + qtyFormatted + ' <span style="color:#71717a;">(' + escapeHTML(m.order_code) + ')</span></div>' +
@@ -4078,4 +4109,5 @@ renderOrders = function () {
     });
   });
 };
+
 

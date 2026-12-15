@@ -3936,7 +3936,7 @@ async function processOrderGroupAction(groupKey, actionType, btn) {
           alert('일괄 완료 중 오류: ' + error.message);
           return;
         }
-      } else if (actionType === 'reject' && ord.status === '심사대기') {
+      } else if (actionType === 'reject' && ord.status !== '거래완료') {
         const { error } = await db.rpc('manage_order_secure', {
           p_admin_code: authAdmin,
           p_staff_code: authStaff,
@@ -4072,8 +4072,6 @@ renderOrders = function () {
         }
         if (hasActive) {
           batchBtns += '<button type="button" class="btn btn-blue btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'complete\', this)">일괄완료</button>';
-        }
-        if (hasPending) {
           batchBtns += '<button type="button" class="btn btn-red btn-sm" onclick="processOrderGroupAction(\'' + escapeHTML(gKey) + '\', \'reject\', this)">일괄거절</button>';
         }
         batchBtns += '</div>';

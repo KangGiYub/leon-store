@@ -1198,17 +1198,27 @@ function renderOrders() {
       }
     }
 
-    if (isStaffOrAdmin || isMyOrder) {
+    const safeCode = escapeHTML(ord.order_code);
+    const canReassign = isStaffOrAdmin && ord.status !== '거래완료';
+
+    if (isStaffOrAdmin) {
+      const reassignBtn = canReassign
+        ? ' <button type="button" class="btn btn-gold btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="openReassignHandlerModal(\'' + safeCode + '\')">🔄 변경</button>'
+        : '';
+      return '<span class="badge badge-direct">' + escapeHTML(handlerText) + '</span>' + reassignBtn;
+    }
+
+    if (isMyOrder) {
       return '<span class="badge badge-direct">' + escapeHTML(handlerText) + '</span>';
     }
 
     const nameOnly = handlerText.split('(')[0].trim();
-    const safeCode = escapeHTML(ord.order_code);
     return (
       '<span class="badge badge-direct">' + escapeHTML(nameOnly) + '</span> ' +
       '<button type="button" class="btn btn-gray btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="verifyAndRevealHandler(\'' + safeCode + '\')">📞 번호확인</button>'
     );
   };
+
 
   const formatTypeBadge = (typeStr) => {
     if (typeStr === '구매 신청') {
@@ -3279,3 +3289,95 @@ renderAdminPanel = function () {
 
   ensureAdminSubTabsUI();
 };
+// =========================================================
+// 13. 진행 중인 거래 처리 담당자 변경 모달 로직 (2단계)
+// =========================================================
+let pendingReassignOrderCode = null;
+
+function ensureReassignHandlerModal() {
+  if (document.getElementById('reassignHandlerModal')) return;
+
+  const modal = document.createElement('div');
+  modal.id = 'reassignHandlerModal';
+  modal.className = 'modal-backdrop';
+  modal.innerHTML =
+    '<div class="modal-box">' +
+      '<h3>🔄 처리 담당자 변경</h3>' +
+      '<p id="reassignOrderInfo" class="card-sub" style="margin-bottom:14px;"></p>' +
+      '<div class="form-group" style="margin-bottom:16px;">' +
+        '<label>새로 인계받을 공식 담당자 선택</label>' +
+        '<select id="reassignManagerSelect"></select>' +
+      '</div>' +
+      '<div style="display:flex; justify-content:flex-end; gap:8px;">' +
+        '<button type="button" class="btn btn-gray" onclick="closeModal(\'reassignHandlerModal\')">취소</button>' +
+        '<button type="button" id="confirmReassignBtn" class="btn btn-gold">담당자 변경 확정</button>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(modal);
+  document.getElementById('confirmReassignBtn').addEventListener('click', (e) => {
+    withLock(e.target, confirmReassignHandler);
+  });
+}
+
+function openReassignHandlerModal(orderCode) {
+  const cleanCode = String(orderCode).trim();
+  const targetOrder = state.orders.find(o => String(o.order_code).trim() === cleanCode);
+  if (!targetOrder) return;
+
+  if (state.managers.length === 0) {
+    alert('등록된 담당자 목록이 없습니다.');
+    return;
+  }
+
+  ensureReassignHandlerModal();
+  pendingReassignOrderCode = cleanCode;
+
+  document.getElementById('reassignOrderInfo').textContent =
+    '거래번호: ' + targetOrder.order_code + ' | ' + targetOrder.item_name + ' (' + targetOrder.qty + '개) — 기존 담당자: ' + (targetOrder.handler_name || '미배정');
+
+  const selectEl = document.getElementById('reassignManagerSelect');
+  selectEl.innerHTML = state.managers.map(m => {
+    const selectedAttr = (state.currentStaff && Number(m.id) === Number(state.currentStaff.id)) ? 'selected' : '';
+    return '<option value="' + Number(m.id) + '" ' + selectedAttr + '>[' + escapeHTML(m.role) + '] ' + escapeHTML(m.name) + ' (' + escapeHTML(m.contact) + ')</option>';
+  }).join('');
+
+  document.getElementById('reassignHandlerModal').classList.add('show');
+}
+
+async function confirmReassignHandler() {
+  if (!pendingReassignOrderCode) return;
+
+  const selectEl = document.getElementById('reassignManagerSelect');
+  const selectedId = Number(selectEl.value);
+  const picked = state.managers.find(m => Number(m.id) === selectedId);
+  const newHandler = picked
+    ? picked.name + ' (' + picked.contact + ')'
+    : selectEl.options[selectEl.selectedIndex]?.text || '';
+
+  if (!newHandler) return;
+
+  const { error } = await db.rpc('reassign_order_handler_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_staff_code: state.staffCodeToken || '',
+    p_order_code: pendingReassignOrderCode,
+    p_new_handler_name: newHandler
+  });
+
+  if (error) {
+    alert('담당자 변경 실패: ' + error.message);
+    return;
+  }
+
+  const changedCode = pendingReassignOrderCode;
+  pendingReassignOrderCode = null;
+  closeModal('reassignHandlerModal');
+  await fetchSurfaceData();
+
+  showReceipt(
+    '처리 담당자 변경 완료',
+    '거래번호: <strong>' + escapeHTML(changedCode) + '</strong><br>' +
+    '변경된 담당자: <strong>' + escapeHTML(newHandler) + '</strong><br>' +
+    '이후 완료 처리 시 새 담당자 실적으로 집계됩니다.'
+  );
+}

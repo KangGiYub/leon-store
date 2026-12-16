@@ -4240,3 +4240,324 @@ submitNewItem = async function () {
     '<' + 'strong>' + escapeHTML(name) + '<' + '/strong> (1세트=' + stack_size + '개 · 적정 ' + target_slots + '칸)이 등록되었습니다.'
   );
 };
+// =========================================================
+// 19. DB 연동 동적 가공 원가 계산기 (+레시피 추가/삭제) & 거래완료 개별 삭제
+// =========================================================
+state.craftRecipes = [];
+
+async function fetchCraftRecipes() {
+  const { data, error } = await db
+    .from('craft_recipes')
+    .select('*')
+    .order('id', { ascending: true });
+
+  if (!error && data) {
+    state.craftRecipes = data;
+    renderStaffCraftCalculator();
+  }
+}
+
+function getItemBuyPriceByName(name) {
+  const found = state.items.find(i => String(i.name || '').trim() === name);
+  return found ? Number(found.buy_price) || 0 : 0;
+}
+
+function getItemSellPriceByName(name) {
+  const found = state.items.find(i => String(i.name || '').trim() === name);
+  return found ? Number(found.sell_price) || 0 : 0;
+}
+
+async function openAddCraftRecipePrompt() {
+  const productName = prompt('새로 추가할 제작 완제품 이름을 입력하세요 (예: 고급 총기 부품):');
+  if (!productName || !productName.trim()) return;
+
+  const outputQty = Math.max(1, parseInt(prompt('1회 제작 시 완성되는 수량 (기본 1개):', '1'), 10) || 1);
+  const rawIng = prompt(
+    '필요한 재료를 "품목명:개수" 형태로 쉼표(,)로 구분해 입력하세요.\n' +
+    '예시) 철주괴:5, 알루미늄:2, 화약:1'
+  );
+  if (!rawIng || !rawIng.trim()) return;
+
+  const ingredients = [];
+  rawIng.split(',').forEach(part => {
+    const seg = part.trim().split(':');
+    const iName = (seg[0] || '').trim();
+    const iQty = Math.max(1, parseInt(seg[1], 10) || 1);
+    if (iName) {
+      ingredients.push({ itemName: iName, qty: iQty });
+    }
+  });
+
+  if (ingredients.length === 0) {
+    alert('올바른 재료 형식으로 입력해 주세요. (예: 철주괴:5, 알루미늄:2)');
+    return;
+  }
+
+  const { error } = await db.rpc('manage_craft_recipe_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_staff_code: state.staffCodeToken || '',
+    p_action: 'ADD',
+    p_product_name: productName.trim(),
+    p_output_qty: outputQty,
+    p_ingredients: ingredients
+  });
+
+  if (error) {
+    alert('레시피 등록 실패: ' + error.message);
+    return;
+  }
+
+  await fetchCraftRecipes();
+  showToastAlert('신규 레시피 등록 완료', '[' + escapeHTML(productName.trim()) + '] 제작 원가 계산기가 추가되었습니다.');
+}
+
+async function deleteCraftRecipe(recipeId, productName) {
+  if (!confirm('[' + productName + '] 제작 레시피를 삭제하시겠습니까?')) return;
+
+  const { error } = await db.rpc('manage_craft_recipe_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_staff_code: state.staffCodeToken || '',
+    p_action: 'DELETE',
+    p_recipe_id: Number(recipeId)
+  });
+
+  if (error) {
+    alert('레시피 삭제 실패: ' + error.message);
+    return;
+  }
+
+  await fetchCraftRecipes();
+  showToastAlert('레시피 삭제 완료', '[' + escapeHTML(productName) + '] 레시피가 삭제되었습니다.');
+}
+
+function renderStaffCraftCalculator() {
+  const listWrap = document.getElementById('staffCraftRecipeList');
+  if (!listWrap) return;
+
+  const craftCount = Math.max(1, parseInt(document.getElementById('staffCraftBatchInput')?.value, 10) || 1);
+  const depositRate = getCompanyDepositRate();
+  const netFactor = Math.max(0, (100 - depositRate) / 100);
+
+  if (!state.craftRecipes || state.craftRecipes.length === 0) {
+    listWrap.innerHTML = '<div style="text-align:center; color:#64748b; padding:24px;">등록된 제작 레시피가 없습니다. 상단 [+ 신규 제작 레시피 추가] 버튼을 눌러 등록하세요.</div>';
+    return;
+  }
+
+  listWrap.innerHTML = state.craftRecipes.map(recipe => {
+    const ings = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+    const outQty = Math.max(1, Number(recipe.output_qty) || 1);
+    let batchCost = 0;
+
+    const ingLines = ings.map(ing => {
+      const unitBuy = getItemBuyPriceByName(ing.itemName);
+      const subCost = unitBuy * Number(ing.qty || 0);
+      batchCost += subCost;
+      const totalNeed = Number(ing.qty || 0) * craftCount;
+      const noteText = ing.note ? ' <span style="color:#71717a;">(' + escapeHTML(ing.note) + ')</span>' : '';
+
+      return '<div style="display:flex; justify-content:space-between; font-size:12.5px; color:#d4d4d8; padding:3px 0;">' +
+        '<span>• ' + escapeHTML(ing.itemName) + ' ' + ing.qty + '개 (총 <strong>' + totalNeed.toLocaleString() + '개</strong>)' + noteText + '</span>' +
+        '<span style="color:#a1a1aa;">' + subCost.toLocaleString() + '원</span>' +
+      '</div>';
+    }).join('');
+
+    const unitCost = Math.round(batchCost / outQty);
+    const sellPrice = getItemSellPriceByName(recipe.product_name);
+    const afterDeposit = Math.floor(sellPrice * netFactor);
+    const unitProfit = afterDeposit - unitCost;
+    const totalProduced = outQty * craftCount;
+    const totalProfit = unitProfit * totalProduced;
+    const profitColor = unitProfit >= 0 ? '#34d399' : '#f87171';
+    const safeName = escapeHTML(recipe.product_name);
+
+    return '<div style="background:#09090b; border:1px solid #27272a; border-radius:10px; padding:14px 16px;">' +
+      '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid #27272a; gap:8px;">' +
+        '<div>' +
+          '<strong style="font-size:15px; color:#fbbf24;">⚙️ ' + safeName + '</strong>' +
+          (outQty > 1 ? ' <span style="font-size:11px; color:#a1a1aa;">(1회 ' + outQty + '개 생산)</span>' : '') +
+        '</div>' +
+        '<div style="display:flex; align-items:center; gap:6px;">' +
+          '<span style="font-size:12px; color:#a1a1aa;">판매가 <strong style="color:#ffffff;">' + sellPrice.toLocaleString() + '원</strong></span>' +
+          '<button type="button" class="btn btn-red btn-sm" style="padding:2px 6px; font-size:11px;" onclick="deleteCraftRecipe(' + Number(recipe.id) + ', \'' + safeName + '\')">✕</button>' +
+        '</div>' +
+      '</div>' +
+      '<div style="margin-bottom:10px;">' + ingLines + '</div>' +
+      '<div style="background:#18181b; border-radius:8px; padding:10px 12px; font-size:12.5px; display:flex; flex-direction:column; gap:4px;">' +
+        '<div style="display:flex; justify-content:space-between;">' +
+          '<span style="color:#a1a1aa;">개당 제작 원가 (매입가 기준)</span>' +
+          '<strong style="color:#60a5fa;">' + unitCost.toLocaleString() + '원</strong>' +
+        '</div>' +
+        '<div style="display:flex; justify-content:space-between;">' +
+          '<span style="color:#a1a1aa;">회사 입금(' + depositRate + '%) 제외 실수령</span>' +
+          '<span style="color:#e4e4e7;">' + afterDeposit.toLocaleString() + '원</span>' +
+        '</div>' +
+        '<div style="display:flex; justify-content:space-between; border-top:1px dashed #3f3f46; padding-top:5px; margin-top:2px;">' +
+          '<strong style="color:#ffffff;">' + craftCount + '회(' + totalProduced + '개) 제작 순이익</strong>' +
+          '<strong style="color:' + profitColor + '; font-size:14px;">' + (totalProfit >= 0 ? '+' : '') + totalProfit.toLocaleString() + '원</strong>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function ensureStaffCraftCalculatorUI() {
+  const settlementBtn = document.getElementById('staffTabSettlementBtn');
+  const settlementContent = document.getElementById('staffSettlementTabContent');
+  if (!settlementBtn || !settlementContent) return;
+
+  if (!document.getElementById('staffTabCraftBtn')) {
+    const craftBtn = document.createElement('button');
+    craftBtn.id = 'staffTabCraftBtn';
+    craftBtn.type = 'button';
+    craftBtn.className = 'btn btn-gray btn-sm';
+    craftBtn.textContent = '🧮 가공 원가 계산기';
+    craftBtn.onclick = () => switchStaffTerminalTab('craft');
+    settlementBtn.parentNode.insertBefore(craftBtn, settlementBtn.nextSibling);
+  }
+
+  if (!document.getElementById('staffCraftTabContent')) {
+    const craftDiv = document.createElement('div');
+    craftDiv.id = 'staffCraftTabContent';
+    craftDiv.className = 'hidden';
+    craftDiv.innerHTML =
+      '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; background:#09090b; border:1px solid #27272a; border-radius:8px; padding:12px 14px;">' +
+        '<div>' +
+          '<strong style="color:#fbbf24; font-size:14px;">🧮 실시간 시세 연동 가공 원가 및 순이익 계산기</strong>' +
+          '<div style="font-size:12px; color:#a1a1aa; margin-top:2px;">신규 제작 아이템이 업데이트되면 우측 버튼으로 레시피를 바로 추가할 수 있습니다.</div>' +
+        '</div>' +
+        '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+          '<label style="font-size:12.5px; color:#e4e4e7; font-weight:700;">제작 횟수:</label>' +
+          '<input type="number" id="staffCraftBatchInput" min="1" value="10" style="width:72px; padding:6px 8px; text-align:center;" oninput="renderStaffCraftCalculator()" />회' +
+          '<button type="button" class="btn btn-gold btn-sm" onclick="openAddCraftRecipePrompt()">+ 신규 제작 레시피 추가</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="staffCraftRecipeList" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px;"></div>';
+
+    settlementContent.parentNode.insertBefore(craftDiv, settlementContent.nextSibling);
+  }
+}
+
+const _origSwitchStaffTerminalTab = switchStaffTerminalTab;
+switchStaffTerminalTab = function (tabName) {
+  ensureStaffCraftCalculatorUI();
+  const craftContent = document.getElementById('staffCraftTabContent');
+  const craftBtn = document.getElementById('staffTabCraftBtn');
+
+  if (tabName === 'craft') {
+    activeStaffTab = 'craft';
+    const stockContent = document.getElementById('staffStockTabContent');
+    const settlementContent = document.getElementById('staffSettlementTabContent');
+    const stockBtn = document.getElementById('staffTabStockBtn');
+    const settlementBtn = document.getElementById('staffTabSettlementBtn');
+
+    if (stockContent) stockContent.classList.add('hidden');
+    if (settlementContent) settlementContent.classList.add('hidden');
+    if (craftContent) craftContent.classList.remove('hidden');
+
+    if (stockBtn) stockBtn.className = 'btn btn-gray btn-sm';
+    if (settlementBtn) settlementBtn.className = 'btn btn-gray btn-sm';
+    if (craftBtn) craftBtn.className = 'btn btn-dark btn-sm';
+
+    if (state.craftRecipes.length === 0) {
+      fetchCraftRecipes();
+    } else {
+      renderStaffCraftCalculator();
+    }
+    return;
+  }
+
+  if (craftContent) craftContent.classList.add('hidden');
+  if (craftBtn) craftBtn.className = 'btn btn-gray btn-sm';
+  _origSwitchStaffTerminalTab(tabName);
+};
+
+// 소속 직원 & 관리자 전용 거래완료 내역 개별 삭제
+async function deleteSingleCompletedOrder(orderCode) {
+  const cleanCode = String(orderCode || '').trim();
+  if (!cleanCode) return;
+
+  const gKey = typeof getOrderGroupKey === 'function' ? getOrderGroupKey(cleanCode) : null;
+  const targets = gKey
+    ? state.orders.filter(o => o.status === '거래완료' && getOrderGroupKey(o.order_code) === gKey)
+    : state.orders.filter(o => o.status === '거래완료' && String(o.order_code).trim() === cleanCode);
+
+  if (targets.length === 0) return;
+
+  const confirmMsg = targets.length > 1
+    ? '[' + gKey + '] 묶음 완료 내역 총 ' + targets.length + '건을 기록에서 삭제하시겠습니까?\n(※ 이미 반영된 재고는 되돌려지지 않습니다.)'
+    : '[' + cleanCode + '] 거래완료 내역을 기록에서 삭제하시겠습니까?\n(※ 이미 반영된 재고는 되돌려지지 않습니다.)';
+
+  if (!confirm(confirmMsg)) return;
+
+  const authAdmin = getHrAuthToken();
+  const authStaff = state.staffCodeToken || '';
+
+  for (const ord of targets) {
+    const { error } = await db.rpc('staff_delete_completed_order', {
+      p_admin_code: authAdmin,
+      p_staff_code: authStaff,
+      p_order_code: String(ord.order_code).trim()
+    });
+    if (error) {
+      alert('삭제 실패: ' + error.message);
+      return;
+    }
+  }
+
+  await fetchSurfaceData();
+  showToastAlert('완료 내역 삭제됨', '선택한 거래완료 기록이 깔끔하게 삭제되었습니다.');
+}
+
+const _origRenderOrdersStep19 = renderOrders;
+renderOrders = function () {
+  _origRenderOrdersStep19();
+
+  const isStaffOrAdmin = Boolean(state.adminCodeToken || state.currentStaff);
+  const completedTbody = document.getElementById('completedOrderTableBody');
+  const completedTable = completedTbody?.closest('table');
+  const theadRow = completedTable?.querySelector('thead tr');
+
+  if (theadRow) {
+    let manageTh = document.getElementById('completedOrderManageTh');
+    if (isStaffOrAdmin && !manageTh) {
+      manageTh = document.createElement('th');
+      manageTh.id = 'completedOrderManageTh';
+      manageTh.textContent = '관리';
+      theadRow.appendChild(manageTh);
+    } else if (!isStaffOrAdmin && manageTh) {
+      manageTh.remove();
+    }
+  }
+
+  if (!completedTbody) return;
+  Array.from(completedTbody.querySelectorAll('tr')).forEach(tr => {
+    const tds = tr.querySelectorAll('td');
+    if (tds.length === 1 && tds[0].hasAttribute('colspan')) {
+      tds[0].setAttribute('colspan', isStaffOrAdmin ? '9' : '8');
+      return;
+    }
+    if (tds.length < 8) return;
+
+    const existingCell = tr.querySelector('.completed-del-cell');
+    if (!isStaffOrAdmin) {
+      if (existingCell) existingCell.remove();
+      return;
+    }
+
+    if (!existingCell) {
+      const firstCell = tds[0];
+      const firstLine = (firstCell.querySelector('div')?.textContent || firstCell.querySelector('strong')?.textContent || firstCell.textContent || '').trim();
+      const targetCode = firstLine.startsWith('GRP-') ? (firstLine + '-1') : firstLine;
+
+      const delTd = document.createElement('td');
+      delTd.className = 'completed-del-cell';
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-red btn-sm';
+      delBtn.textContent = '삭제';
+      delBtn.onclick = function () { deleteSingleCompletedOrder(targetCode); };
+      delTd.appendChild(delBtn);
+      tr.appendChild(delTd);
+    }
+  });
+};

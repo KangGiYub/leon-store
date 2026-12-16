@@ -4135,5 +4135,108 @@ renderOrders = function () {
     });
   });
 };
+// =========================================================
+// 18. 신규 품목 등록 시 1칸(1세트) 수량 & 적정 칸 수 입력 및 전체 연동
+// =========================================================
+const _origGetItemSetSize = getItemSetSize;
+getItemSetSize = function (itemName, floor) {
+  const cleanName = String(itemName || '').trim();
+  const matched = state.items.find(it => String(it.name || '').trim() === cleanName);
+  if (matched && Number(matched.stack_size) > 0) {
+    return Number(matched.stack_size);
+  }
+  return _origGetItemSetSize(itemName, floor);
+};
 
+function ensureNewItemSlotInputs() {
+  const stockInput = document.getElementById('newItemStock');
+  if (!stockInput || document.getElementById('newItemStackSizeWrap')) return;
 
+  const parentGroup = stockInput.closest('.form-group') || stockInput.parentNode;
+  if (!parentGroup || !parentGroup.parentNode) return;
+
+  const wrap = document.createElement('div');
+  wrap.id = 'newItemStackSizeWrap';
+  wrap.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; margin-bottom:12px; padding:12px; background:#09090b; border:1px solid #3f3f46; border-radius:8px;';
+
+  const col1 =
+    '<' + 'div class="form-group" style="margin:0;">' +
+      '<' + 'label style="color:#fbbf24;">📦 1칸(1세트) 최대 수량<' + '/label>' +
+      '<' + 'input type="number" id="newItemStackSize" min="1" value="15" required placeholder="예: 15, 50, 100" />' +
+      '<' + 'span style="font-size:11px; color:#a1a1aa; margin-top:3px;">인벤토리 1슬롯당 들어가는 개수<' + '/span>' +
+    '<' + '/div>';
+
+  const col2 =
+    '<' + 'div class="form-group" style="margin:0;">' +
+      '<' + 'label style="color:#34d399;">🗄️ 창고 적정 보유 칸 수<' + '/label>' +
+      '<' + 'input type="number" id="newItemTargetSlots" min="1" value="20" required placeholder="예: 20" />' +
+      '<' + 'span style="font-size:11px; color:#a1a1aa; margin-top:3px;">적정 칸 수 초과 시 할인·매입중단 판단<' + '/span>' +
+    '<' + '/div>';
+
+  wrap.innerHTML = col1 + col2;
+  parentGroup.parentNode.insertBefore(wrap, parentGroup.nextSibling);
+
+  const floorSelect = document.getElementById('newItemFloor');
+  if (floorSelect) {
+    floorSelect.addEventListener('change', () => {
+      const stackEl = document.getElementById('newItemStackSize');
+      const slotEl = document.getElementById('newItemTargetSlots');
+      if (!stackEl || !slotEl) return;
+      if (floorSelect.value === '1F 원자재관') {
+        stackEl.value = 15;
+        slotEl.value = 20;
+      } else if (floorSelect.value === '2F 정밀부품관') {
+        stackEl.value = 5;
+        slotEl.value = 20;
+      } else {
+        stackEl.value = 5;
+        slotEl.value = 10;
+      }
+    });
+  }
+}
+
+const _origOpenAddItemModalSlot = openAddItemModal;
+openAddItemModal = function (targetShop) {
+  _origOpenAddItemModalSlot(targetShop);
+  ensureNewItemSlotInputs();
+
+  const floorSelect = document.getElementById('newItemFloor');
+  const stackEl = document.getElementById('newItemStackSize');
+  const slotEl = document.getElementById('newItemTargetSlots');
+  if (stackEl && slotEl) {
+    const is1F = !floorSelect || floorSelect.value === '1F 원자재관';
+    stackEl.value = is1F ? 15 : 5;
+    slotEl.value = is1F ? 20 : 15;
+  }
+};
+
+submitNewItem = async function () {
+  const floor = document.getElementById('newItemFloor').value;
+  const name = document.getElementById('newItemName').value.trim();
+  const description = document.getElementById('newItemDesc').value.trim();
+  const buy_price = parseInt(document.getElementById('newItemBuy').value, 10);
+  const sell_price = parseInt(document.getElementById('newItemSell').value, 10);
+  const stock = parseInt(document.getElementById('newItemStock').value, 10);
+  const stack_size = Math.max(1, parseInt(document.getElementById('newItemStackSize')?.value, 10) || 15);
+  const target_slots = Math.max(1, parseInt(document.getElementById('newItemTargetSlots')?.value, 10) || 20);
+
+  const { error } = await db.from('items').insert([{
+    shop: state.addItemTargetShop,
+    floor,
+    name,
+    description,
+    buy_price,
+    sell_price,
+    stock,
+    stack_size,
+    target_slots
+  }]);
+  if (error) throw error;
+  closeModal('addItemModal');
+  await fetchSurfaceData();
+  showToastAlert(
+    '신규 품목 등록 완료',
+    '<' + 'strong>' + escapeHTML(name) + '<' + '/strong> (1세트=' + stack_size + '개 · 적정 ' + target_slots + '칸)이 등록되었습니다.'
+  );
+};

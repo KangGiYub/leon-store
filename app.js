@@ -6364,25 +6364,17 @@ renderAll = function () {
   setupTradeHistoryTabNavigation();
 };
 // =========================================================
-// 27. 상단 탭별 단독 화면 전환 & 상단 배너·층별안내 카드 통합 숨김 (수정본)
+// 27. 상단 탭별 단독 화면 전환 & 히어로 배너·층별안내 정확한 ID 제어
 // =========================================================
 function syncExclusiveViewMode() {
+  const heroWrap = document.querySelector('.hero-wrap');
+  const floorGrid = document.querySelector('.floor-guide-grid');
+  const noticeStrip = document.querySelector('.notice-strip');
   const publicItemCard = document.getElementById('publicItemTableBody')?.closest('section, .card');
   const noticeSec = document.getElementById('noticeBoardSection');
   const recruitSec = document.getElementById('recruitBoardSection');
   const historySecs = getTradeHistorySections();
   const histBtn = document.getElementById('navTradeHistoryBtn');
-
-  // 상단 배너(품격 있는 거래의 시작...), 1F~3F 층별 카드, 이용 안내 바 탐색
-  const topBannerEl = Array.from(document.querySelectorAll('#surfaceView section, #surfaceView div')).find(
-    el => (el.textContent || '').includes('품격 있는 거래의 시작, 반타블랙 스토어') && el.offsetHeight > 200 && el.offsetHeight < 700
-  );
-  const floorCardsWrap = Array.from(document.querySelectorAll('#surfaceView .grid, #surfaceView div')).find(
-    el => (el.textContent || '').includes('1ST FLOOR · RAW MATERIALS') && (el.textContent || '').includes('3RD FLOOR · LUXURY & VIP') && el.offsetHeight < 350
-  );
-  const infoBarEl = Array.from(document.querySelectorAll('#surfaceView div, #surfaceView p')).find(
-    el => (el.textContent || '').includes('이용 안내: 거래 신청 후 좌측 근무 가능 담당자') && el.offsetHeight < 100
-  );
 
   const isNoticeOpen = noticeSec && !noticeSec.classList.contains('hidden');
   const isRecruitOpen = recruitSec && !recruitSec.classList.contains('hidden');
@@ -6404,9 +6396,9 @@ function syncExclusiveViewMode() {
   }
 
   const hideTopElements = Boolean(isHistoryOpen || isNoticeOpen || isRecruitOpen || isMerchantOpen);
-  if (topBannerEl) topBannerEl.style.display = hideTopElements ? 'none' : '';
-  if (floorCardsWrap) floorCardsWrap.style.display = hideTopElements ? 'none' : '';
-  if (infoBarEl) infoBarEl.style.display = hideTopElements ? 'none' : '';
+  if (heroWrap) heroWrap.classList.toggle('hidden', hideTopElements);
+  if (floorGrid) floorGrid.classList.toggle('hidden', hideTopElements);
+  if (noticeStrip) noticeStrip.classList.toggle('hidden', hideTopElements);
 }
 
 toggleTradeHistoryTab = function (openHistory) {
@@ -6431,4 +6423,3 @@ renderAll = function () {
   _origRenderAllStep27();
   syncExclusiveViewMode();
 };
-

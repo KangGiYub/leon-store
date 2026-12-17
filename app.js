@@ -5946,4 +5946,174 @@ renderAdminPanel = function () {
     }
   });
 };
+// =========================================================
+// 25. 보안 강화 패치 연결 (RLS 차단 대응 RPC 전환 & 중복 수령 방지 & 대표 위임 이름)
+// =========================================================
+
+// 1) 개인 분산 재고 증감 -> 보안 RPC 호출로 전환
+adjustPersonalStaffStock = async function (staffName, itemId, itemName, delta) {
+  const cleanName = String(staffName || '').split('(')[0].trim();
+  if (!cleanName || !itemId || !delta) return;
+
+  const authCode = state.staffCodeToken || getHrAuthToken() || '';
+  if (!authCode) return;
+
+  await db.rpc('adjust_personal_staff_stock_secure', {
+    p_auth_code: authCode,
+    p_staff_name: cleanName,
+    p_item_id: Number(itemId),
+    p_item_name: itemName,
+    p_delta: Number(delta)
+  });
+};
+
+// 2) 도매 장부 조회 -> 타 업체 열람 차단 보안 RPC로 전환
+fetchWholesaleData = async function () {
+  const isWholesaleMgr = Boolean(state.adminCodeToken) || Boolean(
+    state.currentStaff && state.currentStaff.role &&
+    (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'))
+  );
+
+  if (isWholesaleMgr) {
+    const [mrcRes, ordRes] = await Promise.all([
+      db.rpc('admin_get_merchants_secure', {
+        p_admin_code: state.adminCodeToken || '',
+        p_staff_code: state.staffCodeToken || ''
+      }),
+      db.rpc('get_wholesale_orders_secure', {
+        p_admin_code: state.adminCodeToken || '',
+        p_staff_code: state.staffCodeToken || '',
+        p_merchant_code: ''
+      })
+    ]);
+    if (mrcRes.data) state.merchants = mrcRes.data;
+    if (ordRes.data) state.wholesaleOrders = ordRes.data;
+  } else if (state.currentMerchant && state.merchantCodeToken) {
+    const [ordRes, stfRes] = await Promise.all([
+      db.rpc('get_wholesale_orders_secure', {
+        p_admin_code: '',
+        p_staff_code: '',
+        p_merchant_code: state.merchantCodeToken
+      }),
+      state.currentMerchant.biz_type === 'CORP'
+        ? db.rpc('merchant_manage_staff_secure', { p_login_code: state.merchantCodeToken, p_action: 'LIST' })
+        : Promise.resolve({ data: null })
+    ]);
+    state.wholesaleOrders = ordRes.data || [];
+    state.merchantStaffList = stfRes?.data?.list || [];
+  } else {
+    state.merchants = [];
+    state.wholesaleOrders = [];
+    state.merchantStaffList = [];
+  }
+};
+
+// 3) 도매 납품 신청 -> 서버 단가·합계 검증 보안 RPC로 전환
+submitWholesaleOrder = async function (btn) {
+  if (!state.currentMerchant || !state.merchantCodeToken) return;
+  const mrc = state.currentMerchant;
+  const sel = document.getElementById('wholesaleItemSelect');
+  const setInput = document.getElementById('wholesaleSetInput');
+  const priceInput = document.getElementById('wholesaleOfferPriceInput');
+  const memoInput = document.getElementById('wholesaleMemoInput');
+  if (!sel || sel.selectedIndex < 0) return;
+
+  const itemId = Number(sel.value);
+  const item = state.items.find(i => Number(i.id) === itemId);
+  if (!item) return;
+
+  const sets = Math.max(1, parseInt(setInput.value, 10) || 1);
+  const setSize = getItemSetSize(item.name, item.floor);
+  const qty = sets * setSize;
+  const defaultPrice = getWholesaleDefaultUnitPrice(item, mrc.bonus_rate);
+  const offerPrice = Math.max(1, parseInt(priceInput.value, 10) || defaultPrice);
+  const totalPrice = qty * offerPrice;
+  const memo = (memoInput?.value || '').trim();
+  const orderCode = 'WS-' + Math.floor(1000 + Math.random() * 9000);
+  const isCustomPrice = offerPrice !== defaultPrice;
+
+  await withLock(btn, async () => {
+    const { error } = await db.rpc('submit_wholesale_order_secure', {
+      p_login_code: state.merchantCodeToken,
+      p_order_code: orderCode,
+      p_item_id: itemId,
+      p_item_name: item.name,
+      p_qty: qty,
+      p_unit_price: offerPrice,
+      p_memo: memo
+    });
+    if (error) throw error;
+    await fetchSurfaceData();
+    showReceipt(
+      isCustomPrice ? '단가 협상 제안 전송 완료' : '도매 납품 신청 완료',
+      '납품번호: <strong>' + escapeHTML(orderCode) + '</strong><br>' +
+      '품목: <strong>' + escapeHTML(item.name) + '</strong> ' + qty.toLocaleString() + '개<br>' +
+      '제안 단가: <strong>' + offerPrice.toLocaleString() + '원</strong> (총 ' + totalPrice.toLocaleString() + '원)'
+    );
+  });
+};
+
+// 4) 도매 현장 수령 처리 -> 단일 트랜잭션 RPC 호출 (재고 중복 합산 방지)
+receiveWholesaleOrder = async function (orderCode) {
+  const ord = state.wholesaleOrders.find(o => o.order_code === orderCode);
+  if (!ord) return;
+
+  const defaultReceiver = state.currentStaff ? state.currentStaff.name : (state.managers[0]?.name || '');
+  const receiverName = prompt(
+    '인게임에서 물건을 수령해 개인 창고/가방에 보관할 담당자 이름을 입력하세요:\n(등록된 직원: ' + state.managers.map(m => m.name).join(', ') + ')',
+    defaultReceiver
+  );
+  if (!receiverName || !receiverName.trim()) return;
+
+  const payChoice = prompt(
+    '결제 및 정산 방식을 번호(1, 2, 3)로 입력하세요:\n\n' +
+    '1 = 회사 공금 계좌에서 즉시 송금함 (즉시 정산 완료)\n' +
+    '2 = 수령 담당자가 사비로 먼저 입금함 (업체 정산완료 + 직원 공금환급 대기)\n' +
+    '3 = 물건만 먼저 수령하고 주간 정산 때 일괄 송금함 (외상/주간정산)',
+    '1'
+  );
+  if (!payChoice || !['1', '2', '3'].includes(payChoice.trim())) return;
+
+  const actionMap = { '1': 'RECEIVE_DIRECT', '2': 'RECEIVE_PREPAID', '3': 'RECEIVE_CREDIT' };
+
+  const { error } = await db.rpc('manage_wholesale_order_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_staff_code: state.staffCodeToken || '',
+    p_action: actionMap[payChoice.trim()],
+    p_order_code: orderCode,
+    p_receiver_name: receiverName.trim()
+  });
+
+  if (error) { alert('수령 처리 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+  showToastAlert('도매 수령 및 분산 재고 반영 완료', receiverName.trim() + ' 님의 보유 재고에 +' + ord.qty + '개 반영되었습니다.');
+};
+
+// 5) 대표 권한 위임 시 전임 대표 닉네임 입력 지원
+transferMerchantOwner = async function (staffId, staffName) {
+  if (!confirm(
+    '⚠️ [대표 권한 위임 확인]\n\n' +
+    '[' + staffName + '] 님에게 회사 대표 권한을 완전히 위임하시겠습니까?\n\n' +
+    '• 위임 즉시 새 대표 코드가 발급되며, 현재 로그인된 대표 계정은 자동 로그아웃됩니다.'
+  )) return;
+
+  const oldOwnerName = prompt('전임 대표(본인)가 부대표 직급으로 남을 닉네임을 입력하세요:', '전임 대표');
+  if (oldOwnerName === null) return;
+
+  const { data: newOwnerCode, error } = await db.rpc('merchant_transfer_owner_secure', {
+    p_login_code: state.merchantCodeToken,
+    p_target_staff_id: Number(staffId),
+    p_old_owner_name: oldOwnerName.trim() || '전임 대표'
+  });
+
+  if (error) { alert('대표 위임 실패: ' + error.message); return; }
+
+  alert(
+    '✅ 대표 권한 위임 완료!\n\n' +
+    '새 대표(' + staffName + ') 전용 접속 코드:\n' +
+    newOwnerCode + '\n\n' +
+    '위 코드를 새 대표님께 전달해 주세요. 현재 창은 로그아웃됩니다.'
+  );
+  logoutMerchant();
+};
 

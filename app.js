@@ -5773,3 +5773,58 @@ renderAll = function () {
   renderMerchantDashboard();
   renderAdminWholesaleTab();
 };
+// =========================================================
+// 21. 도매 거래처 우대 할증률 및 정보 수정 기능 추가
+// =========================================================
+async function editMerchantPrompt(id) {
+  const m = state.merchants.find(x => Number(x.id) === Number(id));
+  if (!m) return;
+
+  const rateStr = prompt('[' + m.company_name + '] 변경할 기본 우대 할증률 (%)을 입력하세요:', String(m.bonus_rate ?? 0));
+  if (rateStr === null) return;
+  const newRate = parseFloat(rateStr);
+  if (isNaN(newRate) || newRate < 0) { alert('올바른 숫자를 입력해 주세요.'); return; }
+
+  const newAccount = prompt('변경할 인게임 고정 정산 계좌번호:', m.bank_account || '');
+  if (newAccount === null) return;
+
+  const newContact = prompt('변경할 연락처:', m.contact || '');
+  if (newContact === null) return;
+
+  const { error } = await db.rpc('admin_update_merchant_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_staff_code: state.staffCodeToken || '',
+    p_merchant_id: Number(id),
+    p_bonus_rate: newRate,
+    p_bank_account: newAccount.trim(),
+    p_contact: newContact.trim()
+  });
+
+  if (error) { alert('수정 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+  showToastAlert('도매 거래처 정보 수정 완료', m.company_name + ' 기본 우대율: +' + newRate + '%');
+}
+
+const _origBuildAdminMerchantsRowsStep21 = buildAdminMerchantsRows;
+buildAdminMerchantsRows = function () {
+  const html = _origBuildAdminMerchantsRowsStep21();
+  if (state.merchants.length === 0) return html;
+
+  return state.merchants.map(m => {
+    const safeCode = escapeHTML(m.merchant_code);
+    const safeName = escapeHTML(m.company_name);
+    const typeTag = m.biz_type === 'SOLO'
+      ? '<span class="badge badge-floor">👤 개인사업자</span>'
+      : '<span class="badge badge-direct">🏢 납품회사</span>';
+    const cells = [
+      typeTag,
+      '<strong>' + safeName + '</strong>',
+      escapeHTML(m.contact),
+      escapeHTML(m.bank_account || '-'),
+      '<strong style="color:#34d399;">+' + Number(m.bonus_rate) + '%</strong>',
+      '<code style="color:#fbbf24;">' + safeCode + '</code> <button type="button" class="btn btn-dark btn-sm" onclick="navigator.clipboard.writeText(\'' + safeCode + '\'); showToastAlert(\'코드 복사됨\', \'' + safeName + '\');">복사</button>',
+      '<div style="display:flex; gap:4px;"><button type="button" class="btn btn-gold btn-sm" onclick="editMerchantPrompt(' + Number(m.id) + ')">수정</button><button type="button" class="btn btn-red btn-sm" onclick="removeMerchant(' + Number(m.id) + ', \'' + safeName + '\')">삭제</button></div>'
+    ];
+    return '<' + 'tr>' + cells.map(c => '<' + 'td>' + c + '</' + 'td>').join('') + '</' + 'tr>';
+  }).join('');
+};

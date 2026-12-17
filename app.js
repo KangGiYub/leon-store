@@ -6269,8 +6269,8 @@ function syncExclusiveViewMode() {
     if (histBtn) histBtn.classList.remove('active');
   }
 
-  // 거래내역, 공지사항, 모집공고, 도매상 포털 중 하나라도 열려 있으면 상단 히어로 배너 숨김
-  const hideTopHero = Boolean(isHistoryOpen || isBoardVisible || isMerchantOpen);
+  // 첫 로비('ALL')가 아닌 층별 시세표(1F~3F), 검색, 거래내역, 공지, 모집공고, 도매상 포털에서는 상단 배너 숨김
+  const hideTopHero = Boolean(isHistoryOpen || isBoardVisible || isMerchantOpen || state.currentFloor !== 'ALL');
   if (heroBanner) heroBanner.classList.toggle('hidden', hideTopHero);
 }
 

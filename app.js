@@ -6233,7 +6233,7 @@ renderAll = function () {
   setupTradeHistoryTabNavigation();
 };
 // =========================================================
-// [JS 26-1 & 27 통합 완성본] 거래내역 전용 탭 · 10건 페이징 · 단독 화면 전환
+// [JS 26-1 & 27 최종 수정본] 시세표 복구 + 공지·모집·거래내역 상단 배너 완전 숨김
 // =========================================================
 state.completedPage = 1;
 state.completedSearch = '';
@@ -6253,7 +6253,8 @@ function syncExclusiveViewMode() {
   const historySecs = getTradeHistorySections();
   const histBtn = document.getElementById('navTradeHistoryBtn');
 
-  const isNoticeOrRecruit = (state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT');
+  // 공지사항 또는 모집공고 게시판이 실제로 열려 있는지 직접 확인
+  const isBoardVisible = noticeSec && !noticeSec.classList.contains('hidden');
   const isHistoryOpen = Boolean(state.isTradeHistoryTabActive);
   const isMerchantOpen = Boolean(state.currentMerchant);
 
@@ -6268,7 +6269,8 @@ function syncExclusiveViewMode() {
     if (histBtn) histBtn.classList.remove('active');
   }
 
-  const hideTopHero = Boolean(isHistoryOpen || isNoticeOrRecruit || isMerchantOpen);
+  // 거래내역, 공지사항, 모집공고, 도매상 포털 중 하나라도 열려 있으면 상단 히어로 배너 숨김
+  const hideTopHero = Boolean(isHistoryOpen || isBoardVisible || isMerchantOpen);
   if (heroBanner) heroBanner.classList.toggle('hidden', hideTopHero);
 }
 
@@ -6305,24 +6307,70 @@ function setupTradeHistoryTabNavigation() {
     surfaceNav.querySelectorAll('.nav-btn[data-floor]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.isTradeHistoryTabActive = false;
-        syncExclusiveViewMode();
-      }, true);
+        setTimeout(syncExclusiveViewMode, 0);
+      });
     });
 
     document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
       card.addEventListener('click', () => {
         state.isTradeHistoryTabActive = false;
-        syncExclusiveViewMode();
-      }, true);
+        setTimeout(syncExclusiveViewMode, 0);
+      });
     });
   }
 
   syncExclusiveViewMode();
 }
 
-const _origRenderPublicItemsStep27Fix = renderPublicItems;
+// 시세표 행이 비어있을 경우 즉시 복구 + 상단 배너 상태 동기화
+const _origRenderPublicItemsStep27Safe = renderPublicItems;
 renderPublicItems = function () {
-  _origRenderPublicItemsStep27Fix();
+  _origRenderPublicItemsStep27Safe();
+
+  const tbody = document.getElementById('publicItemTableBody');
+  if (tbody && tbody.children.length === 0 && Array.isArray(state.items) && state.items.length > 0 && state.currentFloor !== 'ALL') {
+    const filtered = state.currentFloor === 'SEARCH'
+      ? state.items
+      : state.items.filter(i => i.floor === state.currentFloor);
+
+    if (filtered.length > 0) {
+      tbody.innerHTML = filtered.map(item => {
+        const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
+        const isSoldOut = Number(item.stock) <= 0;
+        const isStopBuying = Boolean(item.stop_buying);
+        const isStopSelling = Boolean(item.stop_selling);
+
+        const holders = (state.staffStocks || []).filter(s => Number(s.item_id) === Number(item.id) && Number(s.qty) > 0);
+        const holderHtml = holders.length > 0
+          ? '<div style="font-size:11.5px; color:#a1a1aa; margin-top:4px;">📦 <span style="color:#e4e4e7;">' + holders.map(h => escapeHTML(h.staff_name) + ' ' + Number(h.qty).toLocaleString()).join(' · ') + '</span></div>'
+          : '';
+
+        const stockText = isSoldOut
+          ? '<span style="color:#f87171; font-weight:700;">매진 (판매만 가능)</span>' + holderHtml
+          : '<span style="color:#4ade80; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>' + holderHtml;
+
+        const buyBtn = (isSoldOut || isStopSelling)
+          ? '<button type="button" class="btn btn-gray btn-sm" disabled style="opacity:0.45;">' + (isStopSelling ? '🔒 판매중단' : '품절') + '</button>'
+          : '<button type="button" class="btn btn-green btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'구매 신청\')">🛒 구매</button>';
+
+        const sellBtn = isStopBuying
+          ? '<button type="button" class="btn btn-gray btn-sm" disabled style="opacity:0.45;">🚫 매입중단</button>'
+          : '<button type="button" class="btn btn-blue btn-sm" onclick="openOrderModal(' + Number(item.id) + ', \'판매 신청\')">📦 판매</button>';
+
+        return '<' + 'tr>' +
+          '<' + 'td><span class="badge badge-floor">' + escapeHTML(item.floor) + '</span></' + 'td>' +
+          '<' + 'td><span class="badge ' + shopBadgeClass + '">' + escapeHTML(item.shop) + '</span></' + 'td>' +
+          '<' + 'td><strong>' + escapeHTML(item.name) + '</strong></' + 'td>' +
+          '<' + 'td style="color:#a1a1aa; font-size:13px;">' + escapeHTML(item.description) + '</' + 'td>' +
+          '<' + 'td style="color:#60a5fa; font-weight:700;">' + Number(item.buy_price).toLocaleString() + '원</' + 'td>' +
+          '<' + 'td style="color:#34d399; font-weight:700;">' + Number(item.sell_price).toLocaleString() + '원</' + 'td>' +
+          '<' + 'td>' + stockText + '</' + 'td>' +
+          '<' + 'td><div style="display:flex; gap:5px; flex-wrap:wrap;">' + buyBtn + sellBtn + '<button type="button" class="btn btn-gold btn-sm" onclick="addToCart(' + Number(item.id) + ')">+ 담기</button></div></' + 'td>' +
+        '</' + 'tr>';
+      }).join('');
+    }
+  }
+
   syncExclusiveViewMode();
 };
 

@@ -5887,3 +5887,62 @@ buildMerchantCorpStaffHtml = function (mrc) {
     '</div>'
   ].join('');
 };
+// =========================================================
+// 24. 관리자 인사 관리 탭 — 직원별 디스코드 멘션 ID 설정 UI
+// =========================================================
+async function editManagerDiscordIdPrompt(managerId, managerName) {
+  const mgr = (state.managers || []).find(m => Number(m.id) === Number(managerId));
+  const curId = mgr?.discord_id || '';
+  const input = prompt(
+    '[' + managerName + '] 님의 디스코드 유저 숫자 ID(18~19자리)를 입력하세요:\n' +
+    '(디스코드 설정 → 고급 → 개발자 모드 활성화 후 프로필 우클릭 → 사용자 ID 복사)\n' +
+    '※ 비워두고 확인을 누르면 멘션 ID가 해제됩니다.',
+    curId
+  );
+  if (input === null) return;
+
+  const { error } = await db.rpc('admin_set_manager_discord_id', {
+    p_admin_code: getHrAuthToken(),
+    p_manager_id: Number(managerId),
+    p_discord_id: input.trim()
+  });
+
+  if (error) {
+    alert('디스코드 ID 저장 실패: ' + error.message);
+    return;
+  }
+
+  await fetchSurfaceData();
+  showToastAlert('디스코드 ID 저장 완료', managerName + ' 님의 멘션 알림 ID가 업데이트되었습니다.');
+}
+
+const _origRenderAdminPanelStep24 = renderAdminPanel;
+renderAdminPanel = function () {
+  _origRenderAdminPanelStep24();
+
+  const mgrTbody = document.getElementById('adminManagerTableBody');
+  if (!mgrTbody) return;
+
+  Array.from(mgrTbody.querySelectorAll('tr')).forEach(tr => {
+    const tds = tr.querySelectorAll('td');
+    if (tds.length < 4) return;
+
+    const nameText = (tds[1]?.textContent || '').trim();
+    const matchedMgr = (state.managers || []).find(m => String(m.name || '').trim() === nameText);
+    if (!matchedMgr) return;
+
+    const lastTd = tds[tds.length - 1];
+    if (!lastTd.querySelector('.btn-discord-id')) {
+      const hasId = Boolean(matchedMgr.discord_id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = hasId ? 'btn btn-blue btn-sm btn-discord-id' : 'btn btn-dark btn-sm btn-discord-id';
+      btn.style.marginRight = '4px';
+      btn.textContent = hasId ? '💬 디코ID ✓' : '💬 디코ID 등록';
+      btn.title = hasId ? '등록된 ID: ' + matchedMgr.discord_id : '디스코드 멘션용 사용자 ID 등록';
+      btn.onclick = () => editManagerDiscordIdPrompt(Number(matchedMgr.id), matchedMgr.name);
+
+      lastTd.insertBefore(btn, lastTd.firstChild);
+    }
+  });
+};

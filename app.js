@@ -6117,137 +6117,6 @@ transferMerchantOwner = async function (staffId, staffName) {
   logoutMerchant();
 };
 // =========================================================
-// [JS 26-1] 상단 [📋 거래내역] 전용 탭 분리 · 10건 페이징 및 검색
-// =========================================================
-state.completedPage = 1;
-state.completedSearch = '';
-state.merchantOrderFilter = 'ALL';
-state.isTradeHistoryTabActive = false;
-state.prevItemPrices = JSON.parse(localStorage.getItem('vb_prev_prices') || '{}');
-
-function getTradeHistorySections() {
-  const liveSec = document.getElementById('liveOrderTableBody')?.closest('section, .card');
-  const compSec = document.getElementById('completedOrderTableBody')?.closest('section, .card');
-  return [liveSec, compSec].filter(Boolean);
-}
-
-function toggleTradeHistoryTab(openHistory) {
-  state.isTradeHistoryTabActive = Boolean(openHistory);
-
-  const publicItemCard = document.getElementById('publicItemTableBody')?.closest('section, .card');
-  const historySecs = getTradeHistorySections();
-  const histBtn = document.getElementById('navTradeHistoryBtn');
-  const allCatBtns = Array.from(document.querySelectorAll('.nav-tab-btn, .category-tabs button, header button')).filter(
-    b => ['전체 품목', '1F 원자재관', '2F 정밀부품관', '3F 명품관', '공지사항', '모집공고'].some(txt => (b.textContent || '').includes(txt))
-  );
-
-  if (state.isTradeHistoryTabActive) {
-    if (publicItemCard) publicItemCard.classList.add('hidden');
-    historySecs.forEach(sec => sec.classList.remove('hidden'));
-    allCatBtns.forEach(b => b.classList.remove('active'));
-    if (histBtn) histBtn.classList.add('active');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  } else {
-    if (publicItemCard) publicItemCard.classList.remove('hidden');
-    historySecs.forEach(sec => sec.classList.add('hidden'));
-    if (histBtn) histBtn.classList.remove('active');
-  }
-}
-
-function setupTradeHistoryTabNavigation() {
-  const luxuryBtn = Array.from(document.querySelectorAll('button')).find(
-    b => (b.textContent || '').includes('3F 명품관')
-  );
-
-  if (luxuryBtn && luxuryBtn.parentNode && !document.getElementById('navTradeHistoryBtn')) {
-    const histBtn = document.createElement('button');
-    histBtn.id = 'navTradeHistoryBtn';
-    histBtn.type = 'button';
-    histBtn.className = luxuryBtn.className.replace('active', '').trim();
-    histBtn.innerHTML = '📋 거래내역';
-    histBtn.onclick = () => {
-      if (typeof switchSurfaceSubView === 'function') switchSurfaceSubView('market');
-      toggleTradeHistoryTab(true);
-    };
-
-    if (luxuryBtn.nextSibling) luxuryBtn.parentNode.insertBefore(histBtn, luxuryBtn.nextSibling);
-    else luxuryBtn.parentNode.appendChild(histBtn);
-
-    Array.from(luxuryBtn.parentNode.querySelectorAll('button')).forEach(btn => {
-      if (btn.id === 'navTradeHistoryBtn') return;
-      const origClick = btn.onclick;
-      btn.onclick = function (e) {
-        toggleTradeHistoryTab(false);
-        if (typeof origClick === 'function') origClick.call(this, e);
-      };
-    });
-  }
-
-  toggleTradeHistoryTab(state.isTradeHistoryTabActive);
-}
-
-const _origRenderOrdersStep26 = renderOrders;
-renderOrders = function () {
-  _origRenderOrdersStep26();
-
-  const compTbody = document.getElementById('completedOrderTableBody');
-  if (!compTbody) return;
-  const compCard = compTbody.closest('.card') || compTbody.parentNode;
-
-  if (compCard && !document.getElementById('completedOrderSearchBar')) {
-    const bar = document.createElement('div');
-    bar.id = 'completedOrderSearchBar';
-    bar.style.cssText = 'display:flex; gap:8px; align-items:center; margin:10px 0 12px; flex-wrap:wrap;';
-    bar.innerHTML =
-      '<input type="text" id="completedOrderSearchInput" placeholder="🔍 거래번호(TR-...), 닉네임, 품목명으로 빠른 검색" ' +
-      'style="flex:1; min-width:220px; max-width:360px; padding:7px 11px; font-size:12.5px;" ' +
-      'oninput="state.completedSearch = this.value.trim().toLowerCase(); state.completedPage = 1; renderOrders();" />' +
-      '<span id="completedOrderCountBadge" style="font-size:12px; color:#a1a1aa;"></span>';
-    const tableWrap = compTbody.closest('.table-wrap');
-    if (tableWrap) compCard.insertBefore(bar, tableWrap);
-  }
-
-  const allRows = Array.from(compTbody.querySelectorAll('tr'));
-  if (allRows.length === 0 || (allRows.length === 1 && allRows[0].querySelectorAll('td').length <= 1)) return;
-
-  const q = state.completedSearch || '';
-  const filteredRows = q
-    ? allRows.filter(tr => (tr.textContent || '').toLowerCase().includes(q))
-    : allRows;
-
-  const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
-  if (state.completedPage > totalPages) state.completedPage = totalPages;
-
-  const startIdx = (state.completedPage - 1) * pageSize;
-  const endIdx = startIdx + pageSize;
-
-  allRows.forEach(tr => { tr.style.display = 'none'; });
-  filteredRows.slice(startIdx, endIdx).forEach(tr => { tr.style.display = ''; });
-
-  const countBadge = document.getElementById('completedOrderCountBadge');
-  if (countBadge) {
-    countBadge.textContent = '총 ' + filteredRows.length + '건 중 ' + (filteredRows.length === 0 ? 0 : startIdx + 1) + '~' + Math.min(endIdx, filteredRows.length) + '건 표시';
-  }
-
-  let pager = document.getElementById('completedOrderPager');
-  if (!pager && compCard) {
-    pager = document.createElement('div');
-    pager.id = 'completedOrderPager';
-    pager.style.cssText = 'display:flex; justify-content:center; align-items:center; gap:10px; margin-top:14px;';
-    compCard.appendChild(pager);
-  }
-
-  if (pager) {
-    pager.innerHTML = totalPages <= 1 ? '' :
-      '<button type="button" class="btn btn-dark btn-sm" ' + (state.completedPage <= 1 ? 'disabled' : '') +
-      ' onclick="state.completedPage = Math.max(1, state.completedPage - 1); renderOrders();">◀ 이전</button>' +
-      '<span style="font-size:13px; font-weight:700; color:#e4e4e7;">' + state.completedPage + ' / ' + totalPages + ' 페이지</span>' +
-      '<button type="button" class="btn btn-dark btn-sm" ' + (state.completedPage >= totalPages ? 'disabled' : '') +
-      ' onclick="state.completedPage = Math.min(' + totalPages + ', state.completedPage + 1); renderOrders();">다음 ▶</button>';
-  }
-};
-// =========================================================
 // [JS 26-2] 시세 변동(▲/▼) 뱃지 · 도매 상태 필터 · 거래내역 탭 최종 연결
 // =========================================================
 const _origRenderPublicItemsStep26 = renderPublicItems;
@@ -6364,62 +6233,157 @@ renderAll = function () {
   setupTradeHistoryTabNavigation();
 };
 // =========================================================
-// 27. 상단 탭별 단독 화면 전환 & 히어로 배너·층별안내 정확한 ID 제어
+// [JS 26-1 & 27 통합 완성본] 거래내역 전용 탭 · 10건 페이징 · 단독 화면 전환
 // =========================================================
+state.completedPage = 1;
+state.completedSearch = '';
+state.isTradeHistoryTabActive = false;
+
+function getTradeHistorySections() {
+  const liveSec = document.getElementById('orderTableBody')?.closest('section, .card');
+  const compSec = document.getElementById('completedOrderTableBody')?.closest('section, .card');
+  return [liveSec, compSec].filter(Boolean);
+}
+
 function syncExclusiveViewMode() {
-  const heroWrap = document.querySelector('.hero-wrap');
-  const floorGrid = document.querySelector('.floor-guide-grid');
-  const noticeStrip = document.querySelector('.notice-strip');
-  const publicItemCard = document.getElementById('publicItemTableBody')?.closest('section, .card');
+  const heroBanner = document.querySelector('.hero-banner-full');
+  const floorGuide = document.getElementById('floorGuideSection');
+  const itemCard = document.getElementById('itemListCard');
   const noticeSec = document.getElementById('noticeBoardSection');
-  const recruitSec = document.getElementById('recruitBoardSection');
   const historySecs = getTradeHistorySections();
   const histBtn = document.getElementById('navTradeHistoryBtn');
 
-  const isNoticeOpen = noticeSec && !noticeSec.classList.contains('hidden');
-  const isRecruitOpen = recruitSec && !recruitSec.classList.contains('hidden');
+  const isNoticeOrRecruit = (state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT');
   const isHistoryOpen = Boolean(state.isTradeHistoryTabActive);
   const isMerchantOpen = Boolean(state.currentMerchant);
 
   if (isHistoryOpen) {
+    if (floorGuide) floorGuide.classList.add('hidden');
+    if (itemCard) itemCard.classList.add('hidden');
     if (noticeSec) noticeSec.classList.add('hidden');
-    if (recruitSec) recruitSec.classList.add('hidden');
-    if (publicItemCard) publicItemCard.classList.add('hidden');
     historySecs.forEach(sec => sec.classList.remove('hidden'));
     if (histBtn) histBtn.classList.add('active');
   } else {
     historySecs.forEach(sec => sec.classList.add('hidden'));
     if (histBtn) histBtn.classList.remove('active');
-    if (publicItemCard) {
-      publicItemCard.classList.toggle('hidden', Boolean(isNoticeOpen || isRecruitOpen));
-    }
   }
 
-  const hideTopElements = Boolean(isHistoryOpen || isNoticeOpen || isRecruitOpen || isMerchantOpen);
-  if (heroWrap) heroWrap.classList.toggle('hidden', hideTopElements);
-  if (floorGrid) floorGrid.classList.toggle('hidden', hideTopElements);
-  if (noticeStrip) noticeStrip.classList.toggle('hidden', hideTopElements);
+  const hideTopHero = Boolean(isHistoryOpen || isNoticeOrRecruit || isMerchantOpen);
+  if (heroBanner) heroBanner.classList.toggle('hidden', hideTopHero);
 }
 
-toggleTradeHistoryTab = function (openHistory) {
+function toggleTradeHistoryTab(openHistory) {
   state.isTradeHistoryTabActive = Boolean(openHistory);
-  syncExclusiveViewMode();
   if (state.isTradeHistoryTabActive) {
+    switchWorkspaceTab('lobby');
+    document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => b.classList.remove('active'));
+    syncExclusiveViewMode();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    syncExclusiveViewMode();
+    renderPublicItems();
   }
+}
+
+function setupTradeHistoryTabNavigation() {
+  const luxuryBtn = document.querySelector('#surfaceNav .nav-btn[data-floor="3F 명품관"]');
+  const surfaceNav = document.getElementById('surfaceNav');
+
+  if (luxuryBtn && surfaceNav && !document.getElementById('navTradeHistoryBtn')) {
+    const histBtn = document.createElement('button');
+    histBtn.id = 'navTradeHistoryBtn';
+    histBtn.type = 'button';
+    histBtn.className = 'nav-btn';
+    histBtn.innerHTML = '📋 거래내역';
+    histBtn.addEventListener('click', () => {
+      toggleTradeHistoryTab(true);
+    });
+
+    if (luxuryBtn.nextSibling) surfaceNav.insertBefore(histBtn, luxuryBtn.nextSibling);
+    else surfaceNav.appendChild(histBtn);
+
+    surfaceNav.querySelectorAll('.nav-btn[data-floor]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.isTradeHistoryTabActive = false;
+        syncExclusiveViewMode();
+      }, true);
+    });
+
+    document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
+      card.addEventListener('click', () => {
+        state.isTradeHistoryTabActive = false;
+        syncExclusiveViewMode();
+      }, true);
+    });
+  }
+
+  syncExclusiveViewMode();
+}
+
+const _origRenderPublicItemsStep27Fix = renderPublicItems;
+renderPublicItems = function () {
+  _origRenderPublicItemsStep27Fix();
+  syncExclusiveViewMode();
 };
 
-if (typeof switchSurfaceSubView === 'function') {
-  const _origSwitchSurfaceSubViewStep27 = switchSurfaceSubView;
-  switchSurfaceSubView = function (subView) {
-    if (subView !== 'history') state.isTradeHistoryTabActive = false;
-    _origSwitchSurfaceSubViewStep27(subView);
-    syncExclusiveViewMode();
-  };
-}
+const _origRenderOrdersStep26 = renderOrders;
+renderOrders = function () {
+  _origRenderOrdersStep26();
 
-const _origRenderAllStep27 = renderAll;
-renderAll = function () {
-  _origRenderAllStep27();
-  syncExclusiveViewMode();
+  const compTbody = document.getElementById('completedOrderTableBody');
+  if (!compTbody) return;
+  const compCard = compTbody.closest('.card') || compTbody.parentNode;
+
+  if (compCard && !document.getElementById('completedOrderSearchBar')) {
+    const bar = document.createElement('div');
+    bar.id = 'completedOrderSearchBar';
+    bar.style.cssText = 'display:flex; gap:8px; align-items:center; margin:10px 0 12px; flex-wrap:wrap;';
+    bar.innerHTML =
+      '<input type="text" id="completedOrderSearchInput" placeholder="🔍 거래번호(TR-...), 닉네임, 품목명으로 빠른 검색" ' +
+      'style="flex:1; min-width:220px; max-width:360px; padding:7px 11px; font-size:12.5px;" ' +
+      'oninput="state.completedSearch = this.value.trim().toLowerCase(); state.completedPage = 1; renderOrders();" />' +
+      '<span id="completedOrderCountBadge" style="font-size:12px; color:#a1a1aa;"></span>';
+    const tableWrap = compTbody.closest('.table-wrap');
+    if (tableWrap) compCard.insertBefore(bar, tableWrap);
+  }
+
+  const allRows = Array.from(compTbody.querySelectorAll('tr'));
+  if (allRows.length === 0 || (allRows.length === 1 && allRows[0].querySelectorAll('td').length <= 1)) return;
+
+  const q = state.completedSearch || '';
+  const filteredRows = q
+    ? allRows.filter(tr => (tr.textContent || '').toLowerCase().includes(q))
+    : allRows;
+
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  if (state.completedPage > totalPages) state.completedPage = totalPages;
+
+  const startIdx = (state.completedPage - 1) * pageSize;
+  const endIdx = startIdx + pageSize;
+
+  allRows.forEach(tr => { tr.style.display = 'none'; });
+  filteredRows.slice(startIdx, endIdx).forEach(tr => { tr.style.display = ''; });
+
+  const countBadge = document.getElementById('completedOrderCountBadge');
+  if (countBadge) {
+    countBadge.textContent = '총 ' + filteredRows.length + '건 중 ' + (filteredRows.length === 0 ? 0 : startIdx + 1) + '~' + Math.min(endIdx, filteredRows.length) + '건 표시';
+  }
+
+  let pager = document.getElementById('completedOrderPager');
+  if (!pager && compCard) {
+    pager = document.createElement('div');
+    pager.id = 'completedOrderPager';
+    pager.style.cssText = 'display:flex; justify-content:center; align-items:center; gap:10px; margin-top:14px;';
+    compCard.appendChild(pager);
+  }
+
+  if (pager) {
+    pager.innerHTML = totalPages <= 1 ? '' :
+      '<button type="button" class="btn btn-dark btn-sm" ' + (state.completedPage <= 1 ? 'disabled' : '') +
+      ' onclick="state.completedPage = Math.max(1, state.completedPage - 1); renderOrders();">◀ 이전</button>' +
+      '<span style="font-size:13px; font-weight:700; color:#e4e4e7;">' + state.completedPage + ' / ' + totalPages + ' 페이지</span>' +
+      '<button type="button" class="btn btn-dark btn-sm" ' + (state.completedPage >= totalPages ? 'disabled' : '') +
+      ' onclick="state.completedPage = Math.min(' + totalPages + ', state.completedPage + 1); renderOrders();">다음 ▶</button>';
+  }
 };

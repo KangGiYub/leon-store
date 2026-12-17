@@ -6363,3 +6363,62 @@ renderAll = function () {
   _origRenderAllStep26();
   setupTradeHistoryTabNavigation();
 };
+// =========================================================
+// 27. 상단 탭별 단독 화면 전환 & 히어로 배너 자동 숨김 통합 제어
+// =========================================================
+function syncExclusiveViewMode() {
+  const heroEl = document.querySelector('.hero-banner, .hero-section, .hero');
+  const publicItemCard = document.getElementById('publicItemTableBody')?.closest('section, .card');
+  const noticeSec = document.getElementById('noticeBoardSection');
+  const recruitSec = document.getElementById('recruitBoardSection');
+  const historySecs = getTradeHistorySections();
+  const histBtn = document.getElementById('navTradeHistoryBtn');
+
+  const isNoticeOpen = noticeSec && !noticeSec.classList.contains('hidden');
+  const isRecruitOpen = recruitSec && !recruitSec.classList.contains('hidden');
+  const isHistoryOpen = Boolean(state.isTradeHistoryTabActive);
+  const isMerchantOpen = Boolean(state.currentMerchant);
+
+  // 거래내역 탭이 열려있다면 공지/모집/시세표는 모두 숨김
+  if (isHistoryOpen) {
+    if (noticeSec) noticeSec.classList.add('hidden');
+    if (recruitSec) recruitSec.classList.add('hidden');
+    if (publicItemCard) publicItemCard.classList.add('hidden');
+    historySecs.forEach(sec => sec.classList.remove('hidden'));
+    if (histBtn) histBtn.classList.add('active');
+  } else {
+    historySecs.forEach(sec => sec.classList.add('hidden'));
+    if (histBtn) histBtn.classList.remove('active');
+    if (publicItemCard) {
+      publicItemCard.classList.toggle('hidden', Boolean(isNoticeOpen || isRecruitOpen));
+    }
+  }
+
+  // 거래내역 · 공지사항 · 모집공고 · 도매상 포털 중 하나라도 열려 있으면 상단 대형 배너 숨김
+  const hideHero = Boolean(isHistoryOpen || isNoticeOpen || isRecruitOpen || isMerchantOpen);
+  if (heroEl) heroEl.classList.toggle('hidden', hideHero);
+}
+
+toggleTradeHistoryTab = function (openHistory) {
+  state.isTradeHistoryTabActive = Boolean(openHistory);
+  syncExclusiveViewMode();
+  if (state.isTradeHistoryTabActive) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+};
+
+// 공지사항 / 모집공고 / 시세표 전환 함수가 호출될 때도 자동 동기화
+if (typeof switchSurfaceSubView === 'function') {
+  const _origSwitchSurfaceSubViewStep27 = switchSurfaceSubView;
+  switchSurfaceSubView = function (subView) {
+    if (subView !== 'history') state.isTradeHistoryTabActive = false;
+    _origSwitchSurfaceSubViewStep27(subView);
+    syncExclusiveViewMode();
+  };
+}
+
+const _origRenderAllStep27 = renderAll;
+renderAll = function () {
+  _origRenderAllStep27();
+  syncExclusiveViewMode();
+};

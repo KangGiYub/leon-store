@@ -5920,29 +5920,30 @@ const _origRenderAdminPanelStep24 = renderAdminPanel;
 renderAdminPanel = function () {
   _origRenderAdminPanelStep24();
 
-  const mgrTbody = document.getElementById('adminManagerTableBody');
-  if (!mgrTbody) return;
+  const mgrCard = document.getElementById('adminMasterManagersCard');
+  if (!mgrCard) return;
 
-  Array.from(mgrTbody.querySelectorAll('tr')).forEach(tr => {
+  Array.from(mgrCard.querySelectorAll('tbody tr')).forEach(tr => {
     const tds = tr.querySelectorAll('td');
-    if (tds.length < 4) return;
+    if (tds.length < 6) return;
 
-    const nameText = (tds[1]?.textContent || '').trim();
-    const matchedMgr = (state.managers || []).find(m => String(m.name || '').trim() === nameText);
+    const nameCellText = (tds[2].textContent || '').replace(/퇴근|근무중/g, '').trim();
+    const matchedMgr = (state.managers || []).find(m => nameCellText.startsWith(String(m.name || '').trim()));
     if (!matchedMgr) return;
 
-    const lastTd = tds[tds.length - 1];
-    if (!lastTd.querySelector('.btn-discord-id')) {
+    const actionCell = tds[tds.length - 1];
+    const btnContainer = actionCell.querySelector('div') || actionCell;
+    if (!btnContainer.querySelector('.btn-discord-id')) {
       const hasId = Boolean(matchedMgr.discord_id);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = hasId ? 'btn btn-blue btn-sm btn-discord-id' : 'btn btn-dark btn-sm btn-discord-id';
-      btn.style.marginRight = '4px';
       btn.textContent = hasId ? '💬 디코ID ✓' : '💬 디코ID 등록';
       btn.title = hasId ? '등록된 ID: ' + matchedMgr.discord_id : '디스코드 멘션용 사용자 ID 등록';
       btn.onclick = () => editManagerDiscordIdPrompt(Number(matchedMgr.id), matchedMgr.name);
 
-      lastTd.insertBefore(btn, lastTd.firstChild);
+      btnContainer.appendChild(btn);
     }
   });
 };
+

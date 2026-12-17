@@ -6116,4 +6116,250 @@ transferMerchantOwner = async function (staffId, staffName) {
   );
   logoutMerchant();
 };
+// =========================================================
+// [JS 26-1] 상단 [📋 거래내역] 전용 탭 분리 · 10건 페이징 및 검색
+// =========================================================
+state.completedPage = 1;
+state.completedSearch = '';
+state.merchantOrderFilter = 'ALL';
+state.isTradeHistoryTabActive = false;
+state.prevItemPrices = JSON.parse(localStorage.getItem('vb_prev_prices') || '{}');
 
+function getTradeHistorySections() {
+  const liveSec = document.getElementById('liveOrderTableBody')?.closest('section, .card');
+  const compSec = document.getElementById('completedOrderTableBody')?.closest('section, .card');
+  return [liveSec, compSec].filter(Boolean);
+}
+
+function toggleTradeHistoryTab(openHistory) {
+  state.isTradeHistoryTabActive = Boolean(openHistory);
+
+  const publicItemCard = document.getElementById('publicItemTableBody')?.closest('section, .card');
+  const historySecs = getTradeHistorySections();
+  const histBtn = document.getElementById('navTradeHistoryBtn');
+  const allCatBtns = Array.from(document.querySelectorAll('.nav-tab-btn, .category-tabs button, header button')).filter(
+    b => ['전체 품목', '1F 원자재관', '2F 정밀부품관', '3F 명품관', '공지사항', '모집공고'].some(txt => (b.textContent || '').includes(txt))
+  );
+
+  if (state.isTradeHistoryTabActive) {
+    if (publicItemCard) publicItemCard.classList.add('hidden');
+    historySecs.forEach(sec => sec.classList.remove('hidden'));
+    allCatBtns.forEach(b => b.classList.remove('active'));
+    if (histBtn) histBtn.classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    if (publicItemCard) publicItemCard.classList.remove('hidden');
+    historySecs.forEach(sec => sec.classList.add('hidden'));
+    if (histBtn) histBtn.classList.remove('active');
+  }
+}
+
+function setupTradeHistoryTabNavigation() {
+  const luxuryBtn = Array.from(document.querySelectorAll('button')).find(
+    b => (b.textContent || '').includes('3F 명품관')
+  );
+
+  if (luxuryBtn && luxuryBtn.parentNode && !document.getElementById('navTradeHistoryBtn')) {
+    const histBtn = document.createElement('button');
+    histBtn.id = 'navTradeHistoryBtn';
+    histBtn.type = 'button';
+    histBtn.className = luxuryBtn.className.replace('active', '').trim();
+    histBtn.innerHTML = '📋 거래내역';
+    histBtn.onclick = () => {
+      if (typeof switchSurfaceSubView === 'function') switchSurfaceSubView('market');
+      toggleTradeHistoryTab(true);
+    };
+
+    if (luxuryBtn.nextSibling) luxuryBtn.parentNode.insertBefore(histBtn, luxuryBtn.nextSibling);
+    else luxuryBtn.parentNode.appendChild(histBtn);
+
+    Array.from(luxuryBtn.parentNode.querySelectorAll('button')).forEach(btn => {
+      if (btn.id === 'navTradeHistoryBtn') return;
+      const origClick = btn.onclick;
+      btn.onclick = function (e) {
+        toggleTradeHistoryTab(false);
+        if (typeof origClick === 'function') origClick.call(this, e);
+      };
+    });
+  }
+
+  toggleTradeHistoryTab(state.isTradeHistoryTabActive);
+}
+
+const _origRenderOrdersStep26 = renderOrders;
+renderOrders = function () {
+  _origRenderOrdersStep26();
+
+  const compTbody = document.getElementById('completedOrderTableBody');
+  if (!compTbody) return;
+  const compCard = compTbody.closest('.card') || compTbody.parentNode;
+
+  if (compCard && !document.getElementById('completedOrderSearchBar')) {
+    const bar = document.createElement('div');
+    bar.id = 'completedOrderSearchBar';
+    bar.style.cssText = 'display:flex; gap:8px; align-items:center; margin:10px 0 12px; flex-wrap:wrap;';
+    bar.innerHTML =
+      '<input type="text" id="completedOrderSearchInput" placeholder="🔍 거래번호(TR-...), 닉네임, 품목명으로 빠른 검색" ' +
+      'style="flex:1; min-width:220px; max-width:360px; padding:7px 11px; font-size:12.5px;" ' +
+      'oninput="state.completedSearch = this.value.trim().toLowerCase(); state.completedPage = 1; renderOrders();" />' +
+      '<span id="completedOrderCountBadge" style="font-size:12px; color:#a1a1aa;"></span>';
+    const tableWrap = compTbody.closest('.table-wrap');
+    if (tableWrap) compCard.insertBefore(bar, tableWrap);
+  }
+
+  const allRows = Array.from(compTbody.querySelectorAll('tr'));
+  if (allRows.length === 0 || (allRows.length === 1 && allRows[0].querySelectorAll('td').length <= 1)) return;
+
+  const q = state.completedSearch || '';
+  const filteredRows = q
+    ? allRows.filter(tr => (tr.textContent || '').toLowerCase().includes(q))
+    : allRows;
+
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  if (state.completedPage > totalPages) state.completedPage = totalPages;
+
+  const startIdx = (state.completedPage - 1) * pageSize;
+  const endIdx = startIdx + pageSize;
+
+  allRows.forEach(tr => { tr.style.display = 'none'; });
+  filteredRows.slice(startIdx, endIdx).forEach(tr => { tr.style.display = ''; });
+
+  const countBadge = document.getElementById('completedOrderCountBadge');
+  if (countBadge) {
+    countBadge.textContent = '총 ' + filteredRows.length + '건 중 ' + (filteredRows.length === 0 ? 0 : startIdx + 1) + '~' + Math.min(endIdx, filteredRows.length) + '건 표시';
+  }
+
+  let pager = document.getElementById('completedOrderPager');
+  if (!pager && compCard) {
+    pager = document.createElement('div');
+    pager.id = 'completedOrderPager';
+    pager.style.cssText = 'display:flex; justify-content:center; align-items:center; gap:10px; margin-top:14px;';
+    compCard.appendChild(pager);
+  }
+
+  if (pager) {
+    pager.innerHTML = totalPages <= 1 ? '' :
+      '<button type="button" class="btn btn-dark btn-sm" ' + (state.completedPage <= 1 ? 'disabled' : '') +
+      ' onclick="state.completedPage = Math.max(1, state.completedPage - 1); renderOrders();">◀ 이전</button>' +
+      '<span style="font-size:13px; font-weight:700; color:#e4e4e7;">' + state.completedPage + ' / ' + totalPages + ' 페이지</span>' +
+      '<button type="button" class="btn btn-dark btn-sm" ' + (state.completedPage >= totalPages ? 'disabled' : '') +
+      ' onclick="state.completedPage = Math.min(' + totalPages + ', state.completedPage + 1); renderOrders();">다음 ▶</button>';
+  }
+};
+// =========================================================
+// [JS 26-2] 시세 변동(▲/▼) 뱃지 · 도매 상태 필터 · 거래내역 탭 최종 연결
+// =========================================================
+const _origRenderPublicItemsStep26 = renderPublicItems;
+renderPublicItems = function () {
+  _origRenderPublicItemsStep26();
+
+  const tbody = document.getElementById('publicItemTableBody');
+  if (!tbody) return;
+
+  let changed = false;
+  Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+    const tds = tr.querySelectorAll('td');
+    if (tds.length < 6) return;
+
+    const itemName = (tds[2].textContent || '').trim();
+    const item = state.items.find(i => String(i.name || '').trim() === itemName);
+    if (!item) return;
+
+    const key = String(item.id);
+    const curBuy = Number(item.buy_price) || 0;
+    const curSell = Number(item.sell_price) || 0;
+    const prev = state.prevItemPrices[key];
+
+    if (!prev) {
+      state.prevItemPrices[key] = { buy: curBuy, sell: curSell, diffBuy: 0, diffSell: 0 };
+      changed = true;
+    } else if (prev.buy !== curBuy || prev.sell !== curSell) {
+      state.prevItemPrices[key] = {
+        buy: curBuy,
+        sell: curSell,
+        diffBuy: curBuy - prev.buy,
+        diffSell: curSell - prev.sell
+      };
+      changed = true;
+    }
+
+    const info = state.prevItemPrices[key];
+    if (info && info.diffBuy !== 0 && !tds[4].querySelector('.price-diff-badge')) {
+      const b = document.createElement('div');
+      b.className = 'price-diff-badge';
+      b.style.cssText = 'font-size:11px; font-weight:700; margin-top:2px; color:' + (info.diffBuy > 0 ? '#34d399' : '#f87171') + ';';
+      b.textContent = (info.diffBuy > 0 ? '▲ +' : '▼ ') + info.diffBuy.toLocaleString() + '원';
+      tds[4].appendChild(b);
+    }
+    if (info && info.diffSell !== 0 && !tds[5].querySelector('.price-diff-badge')) {
+      const s = document.createElement('div');
+      s.className = 'price-diff-badge';
+      s.style.cssText = 'font-size:11px; font-weight:700; margin-top:2px; color:' + (info.diffSell > 0 ? '#34d399' : '#f87171') + ';';
+      s.textContent = (info.diffSell > 0 ? '▲ +' : '▼ ') + info.diffSell.toLocaleString() + '원';
+      tds[5].appendChild(s);
+    }
+  });
+
+  if (changed) localStorage.setItem('vb_prev_prices', JSON.stringify(state.prevItemPrices));
+};
+
+const _origBuildMerchantOrdersHtmlStep26 = buildMerchantOrdersHtml;
+buildMerchantOrdersHtml = function (canNegotiate) {
+  const backup = state.wholesaleOrders;
+  const f = state.merchantOrderFilter || 'ALL';
+
+  state.wholesaleOrders = backup.filter(o => {
+    if (f === 'NEGO') return (o.status || '').startsWith('협상중');
+    if (f === 'WAIT') return o.status === '납품대기';
+    if (f === 'UNSETTLED') return o.status === '수령완료' && !o.settled;
+    if (f === 'DONE') return o.status === '정산완료' || o.settled;
+    return true;
+  });
+
+  const html = _origBuildMerchantOrdersHtmlStep26(canNegotiate);
+  state.wholesaleOrders = backup;
+  return html;
+};
+
+const _origRenderMerchantDashboardStep26 = renderMerchantDashboard;
+renderMerchantDashboard = function () {
+  _origRenderMerchantDashboardStep26();
+  const sec = document.getElementById('merchantWorkspaceSection');
+  if (!sec || document.getElementById('merchantFilterTabs')) return;
+
+  const tableWrap = sec.querySelector('.table-wrap');
+  if (!tableWrap) return;
+
+  const tabs = [
+    { key: 'ALL', label: '전체 내역' },
+    { key: 'NEGO', label: '💬 협상중' },
+    { key: 'WAIT', label: '📦 납품대기' },
+    { key: 'UNSETTLED', label: '⏳ 미정산' },
+    { key: 'DONE', label: '✅ 정산완료' }
+  ];
+
+  const bar = document.createElement('div');
+  bar.id = 'merchantFilterTabs';
+  bar.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;';
+  tabs.forEach(t => {
+    const isAct = (state.merchantOrderFilter || 'ALL') === t.key;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn ' + (isAct ? 'btn-gold' : 'btn-dark') + ' btn-sm';
+    btn.textContent = t.label;
+    btn.onclick = () => {
+      state.merchantOrderFilter = t.key;
+      renderMerchantDashboard();
+    };
+    bar.appendChild(btn);
+  });
+
+  tableWrap.parentNode.insertBefore(bar, tableWrap);
+};
+
+const _origRenderAllStep26 = renderAll;
+renderAll = function () {
+  _origRenderAllStep26();
+  setupTradeHistoryTabNavigation();
+};

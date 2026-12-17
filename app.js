@@ -5828,3 +5828,62 @@ buildAdminMerchantsRows = function () {
     return '<' + 'tr>' + cells.map(c => '<' + 'td>' + c + '</' + 'td>').join('') + '</' + 'tr>';
   }).join('');
 };
+// =========================================================
+// 22. 납품회사 대표 권한 위임 기능 추가
+// =========================================================
+async function transferMerchantOwner(staffId, staffName) {
+  if (!confirm(
+    '⚠️ [대표 권한 위임 확인]\n\n' +
+    '[' + staffName + '] 님에게 회사 대표 권한을 완전히 위임하시겠습니까?\n\n' +
+    '• 위임 즉시 새 대표 코드가 발급되며, 현재 로그인된 대표 계정은 자동 로그아웃됩니다.'
+  )) return;
+
+  const { data: newOwnerCode, error } = await db.rpc('merchant_transfer_owner_secure', {
+    p_login_code: state.merchantCodeToken,
+    p_target_staff_id: Number(staffId)
+  });
+
+  if (error) {
+    alert('대표 위임 실패: ' + error.message);
+    return;
+  }
+
+  alert(
+    '✅ 대표 권한 위임 완료!\n\n' +
+    '새 대표(' + staffName + ') 전용 접속 코드:\n' +
+    newOwnerCode + '\n\n' +
+    '위 코드를 새 대표님께 전달해 주세요. 현재 창은 로그아웃됩니다.'
+  );
+  logoutMerchant();
+}
+
+const _origBuildMerchantCorpStaffHtmlStep22 = buildMerchantCorpStaffHtml;
+buildMerchantCorpStaffHtml = function (mrc) {
+  const isCurrentOwner = mrc.user_role === '대표';
+  const staffRows = state.merchantStaffList.length === 0
+    ? '<' + 'tr><' + 'td colspan="4" style="text-align:center; color:#64748b; padding:14px;">등록된 소속 직원이 없습니다.</' + 'td></' + 'tr>'
+    : state.merchantStaffList.map(st => {
+        const sCode = escapeHTML(st.staff_code);
+        const sName = escapeHTML(st.staff_name);
+        const delegateBtn = isCurrentOwner
+          ? '<button type="button" class="btn btn-gold btn-sm" onclick="transferMerchantOwner(' + Number(st.id) + ', \'' + sName + '\')">👑 대표 위임</button>'
+          : '';
+        const cells = [
+          '<span class="badge badge-floor">' + escapeHTML(st.staff_role) + '</span>',
+          '<strong>' + sName + '</strong>',
+          '<code style="color:#34d399;">' + sCode + '</code> <button type="button" class="btn btn-dark btn-sm" style="padding:2px 6px; font-size:11px;" onclick="navigator.clipboard.writeText(\'' + sCode + '\'); showToastAlert(\'직원 코드 복사\', \'' + sName + ' 코드 복사 완료\')">복사</button>',
+          '<div style="display:flex; gap:4px;">' + delegateBtn + '<button type="button" class="btn btn-red btn-sm" onclick="removeMerchantCorpStaff(' + Number(st.id) + ', \'' + sName + '\')">해고</button></div>'
+        ];
+        return '<' + 'tr>' + cells.map(c => '<' + 'td>' + c + '</' + 'td>').join('') + '</' + 'tr>';
+      }).join('');
+
+  return [
+    '<div style="margin-top:22px; padding-top:18px; border-top:1px solid #27272a;">',
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">',
+    '<h4 style="color:#fbbf24; margin:0;">👥 [' + escapeHTML(mrc.company_name) + '] 소속 직원 관리 (대표·부대표 전용)</h4>',
+    '<button type="button" class="btn btn-gold btn-sm" onclick="addMerchantCorpStaffPrompt()">+ 소속 직원 등록 및 코드 발급</button>',
+    '</div>',
+    makeTableHtml(['직급', '담당자 이름', '개인 접속 코드', '관리'], staffRows),
+    '</div>'
+  ].join('');
+};

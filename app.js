@@ -6711,3 +6711,59 @@ saveAdminBusinessHours = async function (btn) {
     showToastAlert('영업시간 저장 완료', '좌측 직영 공식 담당자 위젯 하단에 즉시 반영되었습니다.');
   });
 };
+// =========================================================
+// [JS 29] 입고·출고 즉시 UI 반영 및 상태 동기화 패치
+// =========================================================
+adjustItemStock = async function (itemId, sign) {
+  const numId = Number(itemId);
+  const item = state.items.find(i => Number(i.id) === numId);
+  if (!item) return;
+
+  const inputEl = document.getElementById('stock-delta-' + numId);
+  const delta = parseInt(inputEl?.value, 10);
+  if (!delta || delta <= 0) {
+    alert('입고 또는 출고할 수량을 1 이상 입력해 주세요.');
+    if (inputEl) inputEl.focus();
+    return;
+  }
+
+  const currentStock = Number(item.stock) || 0;
+  if (sign < 0 && delta > currentStock) {
+    alert('현재 재고(' + currentStock + '개)보다 많은 수량을 출고할 수 없습니다.');
+    return;
+  }
+
+  const { error } = await db.rpc('staff_adjust_stock_secure', {
+    p_admin_code: state.adminCodeToken || '',
+    p_staff_code: state.staffCodeToken || '',
+    p_device_token: getOrCreateDeviceToken(),
+    p_item_id: numId,
+    p_sign: sign,
+    p_delta: delta
+  });
+
+  if (error) {
+    alert('재고 반영 실패: ' + error.message);
+    return;
+  }
+
+  // 1) 로컬 상태 및 화면 즉시 갱신 (새로고침 없이 바로 반영)
+  const nextStock = Math.max(0, currentStock + (sign * delta));
+  item.stock = nextStock;
+  if (inputEl) inputEl.value = '';
+  renderAll();
+
+  // 2) 개인 분산 재고 및 서버 데이터 백그라운드 동기화
+  const staffName = state.currentStaff ? state.currentStaff.name : '총괄 관리자';
+  await adjustPersonalStaffStock(staffName, item.id, item.name, sign * delta);
+  await fetchSurfaceData();
+  if (isStockLogOpen) {
+    await loadAndRenderStockLogs();
+  }
+
+  const actionLabel = sign > 0 ? '입고(+)' : '출고(-)';
+  showToastAlert(
+    '재고 ' + actionLabel + ' 완료',
+    '<strong>' + escapeHTML(item.name) + '</strong>: ' + currentStock.toLocaleString() + '개 → <strong>' + nextStock.toLocaleString() + '개</strong>'
+  );
+};

@@ -6768,47 +6768,66 @@ adjustItemStock = async function (itemId, sign) {
   );
 };
 // =========================================================
-// [JS 30] 거래 승인·완료·거절 보안 RPC 연동 패치
+// [JS 30] 거래 승인·완료·거절 보안 RPC 연동 패치 (id / order_code 겸용)
 // =========================================================
-updateOrderStatus = async function (orderId, newStatus) {
-  const numId = Number(orderId);
-  const order = (state.orders || []).find(o => Number(o.id) === numId);
-  if (!order) {
-    alert('주문 정보를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.');
-    return;
-  }
+updateOrderStatus = async function (orderKey, newStatus) {
+  const keyStr = String(orderKey);
+  const order = (state.orders || []).find(
+    o => String(o.id) === keyStr || String(o.order_code) === keyStr
+  );
 
   const handlerName = state.currentStaff
     ? (state.currentStaff.name + (state.currentStaff.phone ? ' (' + state.currentStaff.phone + ')' : ''))
     : (state.isAdmin ? '총괄 관리자' : '');
 
   try {
-    const { error } = await db.rpc('staff_update_order_status_secure', {
-      p_admin_code: state.adminCodeToken || '',
-      p_staff_code: state.staffCodeToken || '',
-      p_order_id: numId,
-      p_new_status: newStatus,
-      p_handler_name: handlerName
-    });
+    const targetId = order && order.id ? Number(order.id) : (!isNaN(Number(keyStr)) ? Number(keyStr) : null);
 
-    if (error) throw error;
+    if (targetId !== null) {
+      const { error } = await db.rpc('staff_update_order_status_secure', {
+        p_admin_code: state.adminCodeToken || '',
+        p_staff_code: state.staffCodeToken || '',
+        p_order_id: targetId,
+        p_new_status: newStatus,
+        p_handler_name: handlerName
+      });
+      if (error) throw error;
+    } else if (order && order.order_code) {
+      const { error } = await db.rpc('staff_update_order_by_code_secure', {
+        p_admin_code: state.adminCodeToken || '',
+        p_staff_code: state.staffCodeToken || '',
+        p_order_code: order.order_code,
+        p_new_status: newStatus,
+        p_handler_name: handlerName
+      });
+      if (error) throw error;
+    } else {
+      throw new Error('주문 식별자를 확인할 수 없습니다. (키: ' + keyStr + ')');
+    }
 
-    // 거래완료 시 개인 분산 재고도 함께 반영
-    if (newStatus === '거래완료' && order.status !== '거래완료') {
+    // 거래완료 시 개인 분산 재고 안전 반영
+    if (order && newStatus === '거래완료' && order.status !== '거래완료') {
       const targetItem = (state.items || []).find(i => i.name === order.item_name);
       const staffOnlyName = state.currentStaff ? state.currentStaff.name : '총괄 관리자';
       if (targetItem && typeof adjustPersonalStaffStock === 'function') {
+        if (!state.staffInventories) state.staffInventories = {};
+        if (!state.staffInventories[staffOnlyName]) state.staffInventories[staffOnlyName] = {};
         const sign = order.type === '구매 신청' ? -1 : 1;
-        await adjustPersonalStaffStock(staffOnlyName, targetItem.id, targetItem.name, sign * Number(order.qty));
+        try {
+          await adjustPersonalStaffStock(staffOnlyName, targetItem.id, targetItem.name, sign * Number(order.qty));
+        } catch (invErr) {
+          console.warn('개인 분산 재고 동기화 경고:', invErr);
+        }
       }
     }
 
     await fetchSurfaceData();
     showToastAlert(
       '거래 상태 변경 완료',
-      '<strong>' + escapeHTML(order.order_code) + '</strong> 건이 <strong>[' + escapeHTML(newStatus) + ']</strong> 처리되었습니다.'
+      '<strong>' + escapeHTML(order ? order.order_code : keyStr) + '</strong> 건이 <strong>[' + escapeHTML(newStatus) + ']</strong> 처리되었습니다.'
     );
   } catch (err) {
     alert('처리 중 오류가 발생했습니다: ' + (err?.message || err));
   }
 };
+

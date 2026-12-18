@@ -6767,3 +6767,48 @@ adjustItemStock = async function (itemId, sign) {
     '<strong>' + escapeHTML(item.name) + '</strong>: ' + currentStock.toLocaleString() + '개 → <strong>' + nextStock.toLocaleString() + '개</strong>'
   );
 };
+// =========================================================
+// [JS 30] 거래 승인·완료·거절 보안 RPC 연동 패치
+// =========================================================
+updateOrderStatus = async function (orderId, newStatus) {
+  const numId = Number(orderId);
+  const order = (state.orders || []).find(o => Number(o.id) === numId);
+  if (!order) {
+    alert('주문 정보를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+    return;
+  }
+
+  const handlerName = state.currentStaff
+    ? (state.currentStaff.name + (state.currentStaff.phone ? ' (' + state.currentStaff.phone + ')' : ''))
+    : (state.isAdmin ? '총괄 관리자' : '');
+
+  try {
+    const { error } = await db.rpc('staff_update_order_status_secure', {
+      p_admin_code: state.adminCodeToken || '',
+      p_staff_code: state.staffCodeToken || '',
+      p_order_id: numId,
+      p_new_status: newStatus,
+      p_handler_name: handlerName
+    });
+
+    if (error) throw error;
+
+    // 거래완료 시 개인 분산 재고도 함께 반영
+    if (newStatus === '거래완료' && order.status !== '거래완료') {
+      const targetItem = (state.items || []).find(i => i.name === order.item_name);
+      const staffOnlyName = state.currentStaff ? state.currentStaff.name : '총괄 관리자';
+      if (targetItem && typeof adjustPersonalStaffStock === 'function') {
+        const sign = order.type === '구매 신청' ? -1 : 1;
+        await adjustPersonalStaffStock(staffOnlyName, targetItem.id, targetItem.name, sign * Number(order.qty));
+      }
+    }
+
+    await fetchSurfaceData();
+    showToastAlert(
+      '거래 상태 변경 완료',
+      '<strong>' + escapeHTML(order.order_code) + '</strong> 건이 <strong>[' + escapeHTML(newStatus) + ']</strong> 처리되었습니다.'
+    );
+  } catch (err) {
+    alert('처리 중 오류가 발생했습니다: ' + (err?.message || err));
+  }
+};

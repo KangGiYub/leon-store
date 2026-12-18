@@ -6767,3 +6767,10 @@ adjustItemStock = async function (itemId, sign) {
     '<strong>' + escapeHTML(item.name) + '</strong>: ' + currentStock.toLocaleString() + '개 → <strong>' + nextStock.toLocaleString() + '개</strong>'
   );
 };
+// =========================================================
+// [JS 30] revealTimers 전역 객체 방어 패치 (undefined 오류 해결)
+// =========================================================
+if (typeof window.revealTimers === 'undefined') {
+  window.revealTimers = {};
+}
+var revealTimers = window.revealTimers;

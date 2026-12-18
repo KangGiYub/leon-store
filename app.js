@@ -6435,3 +6435,279 @@ renderOrders = function () {
       ' onclick="state.completedPage = Math.min(' + totalPages + ', state.completedPage + 1); renderOrders();">다음 ▶</button>';
   }
 };
+// =========================================================
+// [JS 28] F12 개발자 도구 우회 원천 차단 보안 패치 (전 함수 RPC 전환)
+// =========================================================
+
+// 1) 단일 거래 예약 -> 서버 단가 검증 RPC 전환
+confirmOrderSubmit = async function () {
+  if (!state.selectedOrderItem) return;
+  const type = document.getElementById('orderType').value;
+  const qty = parseInt(document.getElementById('orderQty').value, 10);
+  if (type === '구매 신청' && qty > Number(state.selectedOrderItem.stock)) {
+    alert('현재 보유 재고(' + state.selectedOrderItem.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
+    return;
+  }
+
+  const isAnon = Boolean(document.getElementById('orderBuyerAnon')?.checked);
+  const rawName = document.getElementById('orderBuyerName').value.trim();
+  const buyerContact = document.getElementById('orderBuyerContact').value.trim();
+
+  if ((!isAnon && !rawName) || !buyerContact) {
+    alert(isAnon ? '연락처를 입력해 주세요.' : '신청자 닉네임과 연락처를 모두 입력해 주세요.');
+    return;
+  }
+
+  const displayName = isAnon ? (rawName ? '익명(' + rawName + ')' : '익명') : rawName;
+  const buyer = displayName + ' / ' + buyerContact;
+  const orderCode = 'TR-' + Math.floor(1000 + Math.random() * 9000);
+
+  const unitPrice = type === '구매 신청'
+    ? Number(state.selectedOrderItem.sell_price)
+    : Number(state.selectedOrderItem.buy_price);
+  const totalAmount = unitPrice * qty;
+
+  const { error } = await db.rpc('submit_public_orders_secure', {
+    p_orders: [{
+      order_code: orderCode,
+      item_id: Number(state.selectedOrderItem.id),
+      type,
+      qty,
+      buyer
+    }]
+  });
+
+  if (error) {
+    alert('거래 예약 실패: ' + error.message);
+    return;
+  }
+
+  saveMyOrderCode(orderCode);
+  closeModal('orderModal');
+  await fetchSurfaceData();
+
+  showReceipt(
+    '일반 품목 거래 예약 완료',
+    '거래번호: <strong>' + escapeHTML(orderCode) + '</strong><br>' +
+    '신청자: <strong>' + escapeHTML(displayName) + '</strong><br>' +
+    '대상 매장: <strong>' + escapeHTML(state.selectedOrderItem.shop) + '</strong><br>' +
+    '품목/수량: <strong>' + escapeHTML(state.selectedOrderItem.name) + ' (' + qty + '개 · 개당 ' + unitPrice.toLocaleString() + '원)</strong><br>' +
+    '총 정산 금액: <strong style="color:#16a34a;">' + totalAmount.toLocaleString() + '원</strong>'
+  );
+};
+
+// 2) 장바구니 일괄 예약 -> 서버 단가 검증 RPC 전환
+confirmCartSubmit = async function () {
+  if (state.cart.length === 0) {
+    alert('장바구니에 담긴 품목이 없습니다.');
+    return;
+  }
+  const isAnon = Boolean(document.getElementById('cartBuyerAnon')?.checked);
+  const rawName = document.getElementById('cartBuyerName').value.trim();
+  const contact = document.getElementById('cartBuyerContact').value.trim();
+
+  if ((!isAnon && !rawName) || !contact) {
+    alert(isAnon ? '연락처를 입력해 주세요.' : '신청자 닉네임과 연락처를 모두 입력해 주세요.');
+    return;
+  }
+
+  const displayName = isAnon ? (rawName ? '익명(' + rawName + ')' : '익명') : rawName;
+  const rowsToInsert = [];
+  const summaryLines = [];
+  const addedCodes = [];
+  const isGroupOrder = state.cart.length > 1;
+  const groupPrefix = 'GRP-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+  let groupSeq = 1;
+
+  for (const entry of state.cart) {
+    const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
+    if (!item) continue;
+    if (entry.type === '구매 신청' && entry.qty > Number(item.stock)) {
+      alert('[' + item.name + '] 품목의 현재 재고(' + item.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
+      return;
+    }
+    const orderCode = isGroupOrder
+      ? (groupPrefix + '-' + (groupSeq++))
+      : ('TR-' + Math.floor(1000 + Math.random() * 9000));
+    const unitPrice = entry.type === '구매 신청' ? Number(item.sell_price) : Number(item.buy_price);
+    const totalAmount = unitPrice * entry.qty;
+
+    rowsToInsert.push({
+      order_code: orderCode,
+      item_id: Number(item.id),
+      type: entry.type,
+      qty: entry.qty,
+      buyer: displayName + ' / ' + contact
+    });
+    addedCodes.push(orderCode);
+    summaryLines.push('• [' + entry.type + '] ' + escapeHTML(item.name) + ' ' + entry.qty + '개 (개당 ' + unitPrice.toLocaleString() + '원 / 총 ' + totalAmount.toLocaleString() + '원)');
+  }
+
+  if (rowsToInsert.length === 0) return;
+
+  const { error } = await db.rpc('submit_public_orders_secure', {
+    p_orders: rowsToInsert
+  });
+  if (error) {
+    alert('일괄 거래 예약 접수 실패: ' + error.message);
+    return;
+  }
+
+  addedCodes.forEach(c => saveMyOrderCode(c));
+  state.cart = [];
+  saveCartStorage();
+  closeModal('cartModal');
+  await fetchSurfaceData();
+
+  showReceipt(
+    '장바구니 일괄 거래 예약 접수 완료 (' + rowsToInsert.length + '건)',
+    '신청자: <strong>' + escapeHTML(displayName) + '</strong> (' + escapeHTML(contact) + ')<br>' +
+    '<div style="margin:8px 0; line-height:1.6;">' + summaryLines.join('<br>') + '</div>' +
+    '* 조직 디스코드 및 근무 담당자에게 실시간 알림이 전송되었습니다.'
+  );
+};
+
+// 3) 관리자/지배인 품목 등록·수정·삭제 -> 보안 RPC 전환
+submitNewItem = async function () {
+  const floor = document.getElementById('newItemFloor').value;
+  const name = document.getElementById('newItemName').value.trim();
+  const description = document.getElementById('newItemDesc').value.trim();
+  const buy_price = parseInt(document.getElementById('newItemBuy').value, 10);
+  const sell_price = parseInt(document.getElementById('newItemSell').value, 10);
+  const stock = parseInt(document.getElementById('newItemStock').value, 10);
+  const stack_size = Math.max(1, parseInt(document.getElementById('newItemStackSize')?.value, 10) || 15);
+  const target_slots = Math.max(1, parseInt(document.getElementById('newItemTargetSlots')?.value, 10) || 20);
+
+  const { error } = await db.rpc('admin_manage_item_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_action: 'ADD',
+    p_shop: state.addItemTargetShop,
+    p_floor: floor,
+    p_name: name,
+    p_desc: description,
+    p_buy_price: buy_price,
+    p_sell_price: sell_price,
+    p_stock: stock,
+    p_stack_size: stack_size,
+    p_target_slots: target_slots
+  });
+  if (error) throw error;
+  closeModal('addItemModal');
+  await fetchSurfaceData();
+  showToastAlert(
+    '신규 품목 등록 완료',
+    '<strong>' + escapeHTML(name) + '</strong> (1세트=' + stack_size + '개 · 적정 ' + target_slots + '칸)이 등록되었습니다.'
+  );
+};
+
+editItemField = async function (id, field, val) {
+  const numVal = parseInt(val, 10) || 0;
+  const { error } = await db.rpc('admin_manage_item_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_action: 'EDIT_FIELD',
+    p_item_id: Number(id),
+    p_field: field,
+    p_val: numVal
+  });
+  if (error) { alert('수정 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+};
+
+deleteItem = async function (id) {
+  if (!confirm('해당 품목을 삭제하시겠습니까?')) return;
+  const { error } = await db.rpc('admin_manage_item_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_action: 'DELETE',
+    p_item_id: Number(id)
+  });
+  if (error) { alert('삭제 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+};
+
+// 4) 직원 근무 단말기 입출고 -> 기기 토큰·직원 코드 검증 RPC 전환
+adjustItemStock = async function (itemId, sign) {
+  const item = state.items.find(i => Number(i.id) === Number(itemId));
+  if (!item) return;
+
+  const inputEl = document.getElementById('stock-delta-' + Number(itemId));
+  const delta = parseInt(inputEl?.value, 10);
+  if (!delta || delta <= 0) {
+    alert('입고 또는 출고할 수량을 1 이상 입력해 주세요.');
+    if (inputEl) inputEl.focus();
+    return;
+  }
+
+  const currentStock = Number(item.stock) || 0;
+  if (sign < 0 && delta > currentStock) {
+    alert('현재 재고(' + currentStock + '개)보다 많은 수량을 출고할 수 없습니다.');
+    return;
+  }
+
+  const { error } = await db.rpc('staff_adjust_stock_secure', {
+    p_admin_code: state.adminCodeToken || '',
+    p_staff_code: state.staffCodeToken || '',
+    p_device_token: getOrCreateDeviceToken(),
+    p_item_id: Number(itemId),
+    p_sign: sign,
+    p_delta: delta
+  });
+
+  if (error) {
+    alert('재고 반영 실패: ' + error.message);
+    return;
+  }
+
+  const staffName = state.currentStaff ? state.currentStaff.name : '총괄 관리자';
+  await adjustPersonalStaffStock(staffName, item.id, item.name, sign * delta);
+
+  if (inputEl) inputEl.value = '';
+  await fetchSurfaceData();
+  if (isStockLogOpen) {
+    await loadAndRenderStockLogs();
+  }
+
+  const nextStock = Math.max(0, currentStock + (sign * delta));
+  const actionLabel = sign > 0 ? '입고(+)' : '출고(-)';
+  showToastAlert(
+    '재고 ' + actionLabel + ' 완료',
+    '<strong>' + escapeHTML(item.name) + '</strong>: ' + currentStock.toLocaleString() + '개 → <strong>' + nextStock.toLocaleString() + '개</strong>'
+  );
+};
+
+// 5) 스토어 설정값(입금 비율, 영업시간) -> 관리자 RPC 전환
+handleCompanyDepositRateChange = async function (val) {
+  if (!canEditCompanyDepositRate()) {
+    alert('회사 입금 비율은 총괄관리자, 총괄지배인, 매니저 직책만 변경할 수 있습니다.');
+    renderStaffPersonalSettlement();
+    return;
+  }
+  const num = Math.min(100, Math.max(0, parseFloat(val) || 0));
+  localStorage.setItem('vb_company_deposit_rate', String(num));
+  renderStaffPersonalSettlement();
+  const adminDepositInput = document.getElementById('adminCompanyDepositRateInput');
+  if (adminDepositInput) adminDepositInput.value = num;
+  renderAdminDepositSummary();
+
+  const { error } = await db.rpc('admin_upsert_store_setting_secure', {
+    p_admin_code: getHrAuthToken(),
+    p_key: 'company_deposit_rate',
+    p_value: String(num)
+  });
+  if (error) alert('설정 저장 실패: ' + error.message);
+};
+
+saveAdminBusinessHours = async function (btn) {
+  const val = (document.getElementById('adminBusinessHoursInput')?.value || '').trim();
+  if (!val) { alert('영업시간 문구를 입력해 주세요.'); return; }
+  await withLock(btn, async () => {
+    const { error } = await db.rpc('admin_upsert_store_setting_secure', {
+      p_admin_code: getHrAuthToken(),
+      p_key: 'business_hours',
+      p_value: val
+    });
+    if (error) throw error;
+    state.businessHours = val;
+    renderBusinessHoursWidget();
+    showToastAlert('영업시간 저장 완료', '좌측 직영 공식 담당자 위젯 하단에 즉시 반영되었습니다.');
+  });
+};

@@ -7026,3 +7026,100 @@ updateOrderStatus = async function (orderCode, status) {
   }
   document.addEventListener('DOMContentLoaded', injectTransferButton);
 })();
+// =========================================================
+// [신규 기능] 손님용 내 거래 신청 현황 원클릭 조회 모달
+// =========================================================
+(function initMyOrdersModalModule() {
+  // 1. 내 신청 조회 모달창 자동 생성
+  function ensureMyOrdersModal() {
+    if (document.getElementById('myOrdersModal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'myOrdersModal';
+    modal.className = 'modal-backdrop';
+    modal.innerHTML =
+      '<div class="modal-box" style="max-width:560px;">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+          '<h3 style="margin:0;">📋 내 거래 신청 현황 조회</h3>' +
+          '<button type="button" class="btn btn-gray btn-sm" onclick="closeModal(\'myOrdersModal\')">✕ 닫기</button>' +
+        '</div>' +
+        '<p class="card-sub" style="margin-bottom:14px;">현재 기기에서 신청한 예약 번호(TR / GRP)의 실시간 진행 상태와 배정 담당자를 바로 확인합니다.</p>' +
+        '<div id="myOrdersListContainer" style="max-height:380px; overflow-y:auto;"></div>' +
+      '</div>';
+    document.body.appendChild(modal);
+  }
+
+  // 2. 상단 헤더(장바구니 버튼 앞)에 [📋 내 신청 조회] 버튼 자동 삽입
+  function injectMyOrdersButton() {
+    const cartBtn = document.querySelector('.cart-nav-btn');
+    if (!cartBtn || document.getElementById('headerMyOrdersBtn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'headerMyOrdersBtn';
+    btn.className = 'nav-btn outline';
+    btn.textContent = '📋 내 신청 조회';
+    btn.onclick = openMyOrdersModal;
+    cartBtn.parentElement.insertBefore(btn, cartBtn);
+  }
+
+  // 3. 모달 열기 및 내 신청 목록 렌더링
+  window.openMyOrdersModal = function () {
+    ensureMyOrdersModal();
+    const listEl = document.getElementById('myOrdersListContainer');
+    if (!listEl) return;
+
+    let myCodes = [];
+    try {
+      myCodes = JSON.parse(localStorage.getItem('vb_my_order_codes') || '[]');
+    } catch (e) {}
+
+    const myOrders = (state.orders || []).filter(o => myCodes.includes(o.order_code));
+
+    if (myOrders.length === 0) {
+      listEl.innerHTML =
+        '<div style="text-align:center; color:#71717a; padding:32px 12px; background:#18181b; border:1px dashed #3f3f46; border-radius:8px; line-height:1.6;">' +
+          '이 기기에서 신청한 거래 내역이 없습니다.<br>' +
+          '<span style="font-size:12px;">거래 예약을 신청하시면 이곳에서 실시간 진행 상태를 바로 확인할 수 있습니다.</span>' +
+        '</div>';
+    } else {
+      listEl.innerHTML = myOrders.map(ord => {
+        const safeCode = escapeHTML(ord.order_code);
+        const item = (state.items || []).find(i => i.shop === ord.shop && i.name === ord.item_name);
+        const unit = item ? (ord.type === '구매 신청' ? Number(item.sell_price) : Number(item.buy_price)) : 0;
+        const total = Number(ord.total_price) > 0 ? Number(ord.total_price) : (unit * Number(ord.qty || 0));
+
+        const statusBadgeClass =
+          ord.status === '거래완료' ? 'badge-done' :
+          ord.status === '거래승인' ? 'badge-approved' : 'badge-wait';
+
+        let actionHtml = '';
+        if (ord.status === '심사대기' && typeof verifyAndCancelOrder === 'function') {
+          actionHtml = '<button type="button" class="btn btn-red btn-sm" onclick="verifyAndCancelOrder(\'' + safeCode + '\'); closeModal(\'myOrdersModal\');">신청 취소</button>';
+        } else if (ord.status === '거래승인' && typeof verifyAndRevealHandler === 'function') {
+          actionHtml = '<button type="button" class="btn btn-gold btn-sm" onclick="verifyAndRevealHandler(\'' + safeCode + '\')">🔒 담당자 연락처 확인</button>';
+        }
+
+        return '<div style="background:#18181b; border:1px solid #3f3f46; border-left:4px solid #c8a252; border-radius:8px; padding:12px 14px; margin-bottom:10px;">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+            '<strong style="color:#fbbf24; font-size:13.5px;">' + safeCode + ' · ' + escapeHTML(ord.type) + '</strong>' +
+            '<span class="badge ' + statusBadgeClass + '">' + escapeHTML(ord.status) + '</span>' +
+          '</div>' +
+          '<div style="font-size:14px; color:#ffffff; font-weight:700; margin-bottom:6px;">' +
+            escapeHTML(ord.item_name) + ' (' + Number(ord.qty).toLocaleString() + '개) — <span style="color:#34d399;">' + total.toLocaleString() + '원</span>' +
+          '</div>' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; color:#a1a1aa;">' +
+            '<span>배정 담당자: <strong style="color:#e4e4e7;">' + escapeHTML(ord.handler_name || '배정 대기중') + '</strong></span>' +
+            actionHtml +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    document.getElementById('myOrdersModal').classList.add('show');
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectMyOrdersButton);
+  } else {
+    injectMyOrdersButton();
+  }
+})();

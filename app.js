@@ -7861,3 +7861,26 @@ window.calculateCustomMarginPrices = function () {
     );
   }
 };
+// =========================================================
+// [복구] getCustomMarginConfig & saveCustomMarginConfig 정의 보강
+// =========================================================
+window.getCustomMarginConfig = function () {
+  try {
+    const saved = JSON.parse(localStorage.getItem('vb_custom_margin_cfg_v1') || 'null');
+    return {
+      targetMargin: saved && Number.isFinite(Number(saved.targetMargin)) ? Number(saved.targetMargin) : 5,
+      companyFee: saved && Number.isFinite(Number(saved.companyFee)) ? Number(saved.companyFee) : 10
+    };
+  } catch (e) {
+    return { targetMargin: 5, companyFee: 10 };
+  }
+};
+
+window.saveCustomMarginConfig = function (targetMargin, companyFee) {
+  try {
+    localStorage.setItem('vb_custom_margin_cfg_v1', JSON.stringify({
+      targetMargin: Math.max(0, Number(targetMargin) || 0),
+      companyFee: Math.max(0, Number(companyFee) || 0)
+    }));
+  } catch (e) {}
+};

@@ -1972,3 +1972,47 @@ window.toggleStockLogs = function () {
   const wrap = document.getElementById('staffStockLogsWrap');
   if (wrap) wrap.classList.toggle('hidden', !isStockLogOpen);
 };
+// =========================================================
+// [호환 통합] 직원 단말기 & 관리자 패널 모든 탭/버튼 함수 연결
+// =========================================================
+
+// 1. 직원 전용 근무 단말기 탭 전환 (switchStaffTerminalTab)
+window.switchStaffTerminalTab = function (tab) {
+  switchStaffTab(tab);
+};
+
+// 2. 관리자 패널 4개 서브 탭 전환 (switchAdminPanelTab / switchAdminTab 등)
+function handleAdminTabAlias(tab) {
+  const normalized =
+    tab === 'items' || tab === 'item' ? 'items' :
+    tab === 'staff' || tab === 'managers' ? 'staff' :
+    tab === 'wholesale' || tab === 'merchants' ? 'wholesale' : 'settlement';
+  switchAdminSubTab(normalized);
+}
+window.switchAdminPanelTab = handleAdminTabAlias;
+window.switchAdminTab = handleAdminTabAlias;
+window.selectAdminSubTab = handleAdminTabAlias;
+window.setAdminSubTab = handleAdminTabAlias;
+
+// 3. 정산 기간 필터 & 회사 계좌 입금 비율 저장 & 입금 정산 복사
+window.setSettlementPeriodFilter = setAdminSettlementPeriod;
+window.updateCompanyDepositRate = saveCompanyDepositRate;
+window.onAdminDepositRateChange = saveCompanyDepositRate;
+window.copyAdminDepositSummary = function () {
+  const wrap = document.getElementById('adminDepositSummaryWrap');
+  if (!wrap) return;
+  navigator.clipboard.writeText(wrap.innerText.trim()).then(() => {
+    showToastAlert('📋 입금 정산 요약이 클립보드에 복사되었습니다!');
+  });
+};
+
+// 4. 반자동 시세 계산 버튼 연결
+window.calcRecommendedPrices = previewAutoMarketPrices;
+window.applyRecommendedPrices = applyAllAutoMarketPrices;
+
+// 5. 최근 입출고 내역 토글 연결
+window.toggleStockLogs = function () {
+  isStockLogOpen = !isStockLogOpen;
+  const wrap = document.getElementById('staffStockLogsWrap');
+  if (wrap) wrap.classList.toggle('hidden', !isStockLogOpen);
+};

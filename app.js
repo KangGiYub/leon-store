@@ -6884,3 +6884,145 @@ updateOrderStatus = async function (orderCode, status) {
     await fetchSurfaceData();
   }
 };
+// =========================================================
+// [신규 기능] 직원 간 보유 재고(분산 재고) 동료 인계 모듈
+// =========================================================
+(function initStaffStockTransferModule() {
+  // 1. 인계 모달창 자동 생성 (index.html 수정 불필요)
+  function ensureStockTransferModal() {
+    if (document.getElementById('stockTransferModal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'stockTransferModal';
+    modal.className = 'modal-backdrop';
+    modal.innerHTML =
+      '<div class="modal-box">' +
+        '<h3>🔄 동료 직원에게 보유 재고 인계</h3>' +
+        '<p class="card-sub" style="margin-bottom:14px;">전체 매장 재고는 유지되며, 본인이 보관 중인 개인 재고만 선택한 동료에게 이전됩니다.</p>' +
+        '<form id="stockTransferForm">' +
+          '<div class="form-group" style="margin-bottom:12px;">' +
+            '<label>인계할 보유 품목 선택</label>' +
+            '<select id="transferItemSelect" required></select>' +
+          '</div>' +
+          '<div class="form-group" style="margin-bottom:12px;">' +
+            '<label>물건을 전달받을 동료 직원</label>' +
+            '<select id="transferTargetStaffSelect" required></select>' +
+          '</div>' +
+          '<div class="form-group" style="margin-bottom:16px;">' +
+            '<label>인계 수량 (개)</label>' +
+            '<input type="number" id="transferQtyInput" min="1" value="1" required />' +
+          '</div>' +
+          '<div class="btn-group-inline" style="justify-content:flex-end;">' +
+            '<button type="button" class="btn btn-gray" onclick="closeModal(\'stockTransferModal\')">취소</button>' +
+            '<button type="submit" class="btn btn-gold">재고 인계 확정</button>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+    document.body.appendChild(modal);
+
+    document.getElementById('stockTransferForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.submitter;
+      if (btn) btn.disabled = true;
+      try {
+        await confirmStockTransfer();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  // 2. 직원 단말기 상단 버튼 영역에 [동료에게 재고 인계] 버튼 자동 삽입
+  function injectTransferButton() {
+    const logoutBtn = document.getElementById('staffLogoutBtn');
+    if (!logoutBtn || document.getElementById('openStockTransferBtn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'openStockTransferBtn';
+    btn.className = 'btn btn-gold btn-sm';
+    btn.textContent = '🔄 동료에게 재고 인계';
+    btn.onclick = openStockTransferModal;
+    logoutBtn.parentElement.insertBefore(btn, logoutBtn);
+  }
+
+  // 3. 인계 모달 열기
+  window.openStockTransferModal = function () {
+    if (!state.currentStaff) return;
+    ensureStockTransferModal();
+    const myStocks = (state.staffStocks || []).filter(
+      s => String(s.staff_name || '').trim() === String(state.currentStaff.name || '').trim() && Number(s.qty) > 0
+    );
+    if (myStocks.length === 0) {
+      alert('현재 본인이 보유 중인 개인 분산 재고가 없습니다.');
+      return;
+    }
+
+    const itemSel = document.getElementById('transferItemSelect');
+    const targetSel = document.getElementById('transferTargetStaffSelect');
+    itemSel.innerHTML = myStocks.map(s =>
+      '<option value="' + Number(s.item_id) + '">' + escapeHTML(s.item_name) + ' (내 보유: ' + Number(s.qty).toLocaleString() + '개)</option>'
+    ).join('');
+
+    const colleagues = (state.managers || []).filter(m => String(m.name || '').trim() !== String(state.currentStaff.name || '').trim());
+    targetSel.innerHTML = colleagues.length > 0
+      ? colleagues.map(m => '<option value="' + escapeHTML(m.name) + '">[' + escapeHTML(m.role) + '] ' + escapeHTML(m.name) + '</option>').join('')
+      : '<option value="">인계할 다른 직원이 없습니다</option>';
+
+    document.getElementById('transferQtyInput').value = 1;
+    document.getElementById('stockTransferModal').classList.add('show');
+  };
+
+  // 4. 서버 보안 RPC 호출 및 인계 확정
+  window.confirmStockTransfer = async function () {
+    if (!state.currentStaff || !state.staffCodeToken) return;
+    const itemId = Number(document.getElementById('transferItemSelect')?.value);
+    const toStaff = document.getElementById('transferTargetStaffSelect')?.value;
+    const qty = Math.max(1, parseInt(document.getElementById('transferQtyInput')?.value, 10) || 1);
+    const myStock = (state.staffStocks || []).find(
+      s => String(s.staff_name || '').trim() === String(state.currentStaff.name || '').trim() && Number(s.item_id) === itemId
+    );
+
+    if (!toStaff || !myStock) {
+      alert('인계 대상과 품목을 확인해 주세요.');
+      return;
+    }
+    if (qty > Number(myStock.qty)) {
+      alert('본인 보유 수량(' + myStock.qty + '개)보다 많이 인계할 수 없습니다.');
+      return;
+    }
+
+    const { error } = await db.rpc('transfer_staff_stock_secure', {
+      p_staff_code: state.staffCodeToken,
+      p_from_staff: state.currentStaff.name,
+      p_to_staff: toStaff,
+      p_item_id: itemId,
+      p_item_name: myStock.item_name,
+      p_qty: qty
+    });
+
+    if (error) {
+      alert('재고 인계 실패: ' + error.message);
+      return;
+    }
+
+    closeModal('stockTransferModal');
+    await fetchSurfaceData();
+    if (typeof showReceipt === 'function') {
+      showReceipt(
+        '동료 재고 인계 완료',
+        '<strong>' + escapeHTML(state.currentStaff.name) + ' → ' + escapeHTML(toStaff) + '</strong><br>' +
+        '품목: ' + escapeHTML(myStock.item_name) + ' (' + qty.toLocaleString() + '개)<br>' +
+        '<span style="font-size:12px; color:#a1a1aa;">※ 입출고 기록(stock_logs)에도 인계 내역이 저장되었습니다.</span>'
+      );
+    }
+  };
+
+  // 직원 단말기 렌더링 시마다 버튼 자동 유지
+  if (typeof window.renderStaffWorkPanel === 'function') {
+    const origRenderStaff = window.renderStaffWorkPanel;
+    window.renderStaffWorkPanel = function () {
+      origRenderStaff.apply(this, arguments);
+      injectTransferButton();
+    };
+  }
+  document.addEventListener('DOMContentLoaded', injectTransferButton);
+})();

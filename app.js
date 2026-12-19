@@ -7123,3 +7123,115 @@ updateOrderStatus = async function (orderCode, status) {
     injectMyOrdersButton();
   }
 })();
+// =========================================================
+// [신규 기능] 단골 품목 즐겨찾기(⭐) 상단 고정 모듈
+// =========================================================
+(function initFavoriteItemsModule() {
+  const FAV_KEY = 'vb_fav_items_v1';
+
+  function getFavIds() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      return Array.isArray(arr) ? arr.map(Number) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveFavIds(ids) {
+    try {
+      localStorage.setItem(FAV_KEY, JSON.stringify(ids));
+    } catch (e) {}
+  }
+
+  window.toggleFavoriteItem = function (itemId) {
+    const id = Number(itemId);
+    const list = getFavIds();
+    const idx = list.indexOf(id);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(id);
+    saveFavIds(list);
+    if (typeof window.renderPublicItems === 'function') {
+      window.renderPublicItems();
+    }
+  };
+
+  function decoratePublicItemTable() {
+    const tbody = document.getElementById('publicItemTableBody');
+    if (!tbody) return;
+
+    // 1. 테이블 헤더(thead)에 ⭐ 컬럼이 없으면 첫 번째 열에 추가
+    const theadRow = tbody.closest('table')?.querySelector('thead tr');
+    if (theadRow && !theadRow.querySelector('.fav-col-th')) {
+      const th = document.createElement('th');
+      th.className = 'fav-col-th';
+      th.style.cssText = 'width:42px; text-align:center;';
+      th.textContent = '⭐';
+      theadRow.insertBefore(th, theadRow.firstChild);
+    }
+
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    if (rows.length === 0) return;
+
+    // 안내 문구 행(colspan) 처리
+    if (rows.length === 1 && rows[0].querySelector('td[colspan]')) {
+      const td = rows[0].querySelector('td[colspan]');
+      if (td && theadRow) td.setAttribute('colspan', String(theadRow.children.length));
+      return;
+    }
+
+    const favIds = getFavIds();
+    const favRows = [];
+    const normalRows = [];
+
+    rows.forEach(tr => {
+      if (tr.dataset.favDecorated === '1') return;
+      tr.dataset.favDecorated = '1';
+
+      // 행 내부 버튼의 onclick에서 itemId 추출
+      const actionBtn = tr.querySelector('button[onclick*="openOrderModal("], button[onclick*="addToCart("]');
+      const match = (actionBtn?.getAttribute('onclick') || '').match(/\((\d+)/);
+      const itemId = match ? Number(match[1]) : null;
+      const isFav = itemId !== null && favIds.includes(itemId);
+
+      const td = document.createElement('td');
+      td.style.textAlign = 'center';
+      if (itemId !== null) {
+        const starBtn = document.createElement('button');
+        starBtn.type = 'button';
+        starBtn.title = '즐겨찾기 상단 고정';
+        starBtn.textContent = isFav ? '⭐' : '☆';
+        starBtn.style.cssText = 'background:transparent; border:none; font-size:16px; cursor:pointer; padding:2px 4px; color:' + (isFav ? '#fbbf24' : '#71717a') + ';';
+        starBtn.onclick = function (e) {
+          e.stopPropagation();
+          toggleFavoriteItem(itemId);
+        };
+        td.appendChild(starBtn);
+      }
+      tr.insertBefore(td, tr.firstChild);
+
+      if (isFav) {
+        tr.style.background = 'rgba(200, 162, 82, 0.08)';
+        favRows.push(tr);
+      } else {
+        normalRows.push(tr);
+      }
+    });
+
+    // 즐겨찾기 품목들을 테이블 최상단으로 재정렬
+    if (favRows.length > 0) {
+      favRows.forEach(tr => tbody.appendChild(tr));
+      normalRows.forEach(tr => tbody.appendChild(tr));
+    }
+  }
+
+  // 기존 renderPublicItems 실행 직후 자동으로 별표 및 상단 고정 적용
+  if (typeof window.renderPublicItems === 'function') {
+    const origRenderPublicItems = window.renderPublicItems;
+    window.renderPublicItems = function () {
+      origRenderPublicItems.apply(this, arguments);
+      decoratePublicItemTable();
+    };
+  }
+  document.addEventListener('DOMContentLoaded', decoratePublicItemTable);
+})();

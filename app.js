@@ -7489,3 +7489,304 @@ updateOrderStatus = async function (orderCode, status) {
     setTimeout(loadAndShowWelcomePopup, 400);
   }
 })();
+// =========================================================
+// [신규 기능 - 파트 1/3] 수동 목표 마진율 계산기 & 시세 관리 UI
+// =========================================================
+(function initCustomMarginPart1() {
+  const MARGIN_CFG_KEY = 'vb_custom_margin_cfg_v1';
+
+  window.getCustomMarginConfig = function () {
+    try {
+      const saved = JSON.parse(localStorage.getItem(MARGIN_CFG_KEY) || 'null');
+      return {
+        targetMargin: saved && Number.isFinite(Number(saved.targetMargin)) ? Number(saved.targetMargin) : 5,
+        companyFee: saved && Number.isFinite(Number(saved.companyFee)) ? Number(saved.companyFee) : 10
+      };
+    } catch (e) {
+      return { targetMargin: 5, companyFee: 10 };
+    }
+  };
+
+  window.saveCustomMarginConfig = function (targetMargin, companyFee) {
+    try {
+      localStorage.setItem(MARGIN_CFG_KEY, JSON.stringify({
+        targetMargin: Math.max(0, Number(targetMargin) || 0),
+        companyFee: Math.max(0, Number(companyFee) || 0)
+      }));
+    } catch (e) {}
+  };
+
+  // 공금 차감 후 실질 마진 및 순수익 정밀 계산기
+  window.calcMarginSimulation = function (item, offerUnitPrice, qty) {
+    const cfg = getCustomMarginConfig();
+    const sellPrice = Number(item?.sell_price) || 0;
+    const offer = Number(offerUnitPrice) || 0;
+    const count = Math.max(1, Number(qty) || 1);
+
+    if (sellPrice <= 0) {
+      return { grossPct: '0.0', netPct: '0.0', marginPct: '0.0', netPerUnit: 0, netTotal: 0, feePerUnit: 0, isSafe: false };
+    }
+
+    const feePerUnit = Math.floor(sellPrice * (cfg.companyFee / 100));
+    const grossDiff = sellPrice - offer;
+    const netPerUnit = grossDiff - feePerUnit;
+
+    const grossPct = ((grossDiff / sellPrice) * 100).toFixed(1);
+    const netPct = ((netPerUnit / sellPrice) * 100).toFixed(1);
+
+    return {
+      grossPct,
+      netPct,
+      marginPct: netPct,
+      netPerUnit,
+      netTotal: netPerUnit * count,
+      feePerUnit,
+      isSafe: Number(netPct) >= cfg.targetMargin
+    };
+  };
+
+  // [전체 시세 관리] 수동 목표 마진율(%) 기준 추천 시세 산출
+  window.calculateCustomMarginPrices = function () {
+    const marginInput = document.getElementById('customTargetMarginInput');
+    const feeInput = document.getElementById('customCompanyFeeInput');
+    const targetMargin = Math.max(0, parseFloat(marginInput?.value) || 0);
+    const companyFee = Math.max(0, parseFloat(feeInput?.value) || 0);
+    saveCustomMarginConfig(targetMargin, companyFee);
+
+    const totalDeductionRate = (targetMargin + companyFee) / 100;
+    if (totalDeductionRate >= 0.95) {
+      alert('목표 마진율과 공금 비율의 합계는 95% 미만이어야 합니다.');
+      return;
+    }
+
+    const nextMap = {};
+    let count = 0;
+
+    (state.items || []).forEach(item => {
+      const idStr = String(item.id);
+      const curBuy = Number(item.buy_price) || 0;
+      const curSell = Number(item.sell_price) || 0;
+      const setSize = Math.max(1, getItemSetSize(item.name, item.floor));
+      const targetSlots = Math.max(1, Number(item.target_slots) || 20);
+      const usedSlots = Number(((Number(item.stock) || 0) / setSize).toFixed(1));
+
+      if (item.price_locked) {
+        nextMap[idStr] = { fixed: true, checked: false, usedSlots, targetSlots };
+        return;
+      }
+
+      const recSell = curSell > 0 ? curSell : Math.round((curBuy / (1 - totalDeductionRate)) / 100) * 100;
+      const recBuy = Math.max(100, Math.floor((recSell * (1 - totalDeductionRate)) / 100) * 100);
+      const actualNetPct = recSell > 0
+        ? (((recSell - recBuy - Math.floor(recSell * (companyFee / 100))) / recSell) * 100).toFixed(1)
+        : '0.0';
+
+      nextMap[idStr] = {
+        fixed: false,
+        checked: true,
+        buy: recBuy,
+        sell: recSell,
+        stopBuying: Boolean(item.stop_buying),
+        marginRate: actualNetPct,
+        usedSlots,
+        targetSlots,
+        statusLabel: '공금 ' + companyFee + '% 제외 순마진 ' + actualNetPct + '%'
+      };
+      count++;
+    });
+
+    recommendedPricesMap = nextMap;
+    renderAdminPanel();
+    if (typeof showToastAlert === 'function') {
+      showToastAlert(
+        '수동 마진 시세 계산 완료',
+        '공금 <strong>' + companyFee + '%</strong> 제외 후 목표 순마진 <strong>' + targetMargin + '%</strong> 기준으로 ' + count + '개 품목이 산출되었습니다.'
+      );
+    }
+  };
+})();
+// =========================================================
+// [신규 기능 - 파트 2/3] 수동 마진 상단 바 UI & 도매 역제안 시뮬레이터 모달
+// =========================================================
+(function initCustomMarginPart2() {
+  function injectCustomMarginControls() {
+    const calcBtn = document.getElementById('btnCalcRecommendedPrices');
+    if (!calcBtn || document.getElementById('customMarginControlWrap')) return;
+
+    const cfg = getCustomMarginConfig();
+    const wrap = document.createElement('div');
+    wrap.id = 'customMarginControlWrap';
+    wrap.style.cssText = 'display:inline-flex; align-items:center; gap:6px; background:#09090b; border:1px solid #3f3f46; border-radius:6px; padding:3px 8px; flex-wrap:wrap;';
+    wrap.innerHTML = [
+      '<span style="font-size:11.5px; color:#a1a1aa; font-weight:700;">공금</span>',
+      '<input type="number" id="customCompanyFeeInput" min="0" max="50" step="0.5" value="' + cfg.companyFee + '" style="width:52px; padding:3px 5px; font-size:12px; text-align:center;" />',
+      '<span style="font-size:11.5px; color:#a1a1aa;">% · 목표순마진</span>',
+      '<input type="number" id="customTargetMarginInput" min="0" max="80" step="0.5" value="' + cfg.targetMargin + '" style="width:54px; padding:3px 5px; font-size:12px; text-align:center; color:#fbbf24; font-weight:800;" />',
+      '<span style="font-size:11.5px; color:#a1a1aa;">%</span>',
+      '<button type="button" class="btn btn-blue btn-sm" style="padding:4px 8px; font-size:11.5px;" onclick="calculateCustomMarginPrices()">🧮 수동 마진 계산</button>'
+    ].join('');
+
+    calcBtn.parentNode.insertBefore(wrap, calcBtn);
+  }
+
+  window.ensureWholesaleCounterModal = function () {
+    if (document.getElementById('wholesaleCounterModal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'wholesaleCounterModal';
+    modal.className = 'modal-backdrop';
+    modal.style.zIndex = '10001';
+
+    modal.innerHTML = [
+      '<div class="modal-box" style="max-width:500px; border:1px solid #c8a252;">',
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">',
+          '<h3 style="margin:0;">💬 도매 단가 역제안 &amp; 실시간 마진 시뮬레이터</h3>',
+          '<button type="button" class="btn btn-gray btn-sm" onclick="closeModal(\'wholesaleCounterModal\')">✕</button>',
+        '</div>',
+        '<div id="wsCounterOrderSummary" style="background:#18181b; border:1px solid #27272a; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:12.5px; color:#d4d4d8; line-height:1.55;"></div>',
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">',
+          '<div class="form-group" style="margin:0;">',
+            '<label>역제안 매입 단가 (원/개)</label>',
+            '<input type="number" id="wsCounterPriceInput" min="1" oninput="updateWholesaleCounterSim()" />',
+          '</div>',
+          '<div class="form-group" style="margin:0;">',
+            '<label>조정 수량 (개)</label>',
+            '<input type="number" id="wsCounterQtyInput" min="1" oninput="updateWholesaleCounterSim()" />',
+          '</div>',
+        '</div>',
+        '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">',
+          '<button type="button" class="btn btn-dark btn-sm" onclick="applyTargetMarginToCounter(5)">순마진 5% 단가</button>',
+          '<button type="button" class="btn btn-dark btn-sm" onclick="applyTargetMarginToCounter(8)">순마진 8% 단가</button>',
+          '<button type="button" class="btn btn-dark btn-sm" onclick="applyTargetMarginToCounter(10)">순마진 10% 단가</button>',
+          '<button type="button" class="btn btn-gold btn-sm" onclick="applyTargetMarginToCounter(null)">설정 목표마진 적용</button>',
+        '</div>',
+        '<div id="wsCounterSimResultBox" style="background:#09090b; border:1px solid #3f3f46; border-left:4px solid #34d399; border-radius:8px; padding:12px; margin-bottom:12px; font-size:13px; line-height:1.6;"></div>',
+        '<div class="form-group" style="margin-bottom:14px;">',
+          '<label>도매상에게 전달할 역제안 메모</label>',
+          '<input type="text" id="wsCounterMemoInput" value="스토어 정산 마진 기준 역제안 단가입니다." />',
+        '</div>',
+        '<div style="display:flex; justify-content:flex-end; gap:8px;">',
+          '<button type="button" class="btn btn-gray" onclick="closeModal(\'wholesaleCounterModal\')">취소</button>',
+          '<button type="button" class="btn btn-gold" onclick="submitWholesaleCounterModal(this)">📨 역제안 전송</button>',
+        '</div>',
+      '</div>'
+    ].join('');
+
+    document.body.appendChild(modal);
+  };
+
+  if (typeof window.renderAdminPanel === 'function') {
+    const origRenderAdmin = window.renderAdminPanel;
+    window.renderAdminPanel = function () {
+      origRenderAdmin.apply(this, arguments);
+      injectCustomMarginControls();
+    };
+  }
+})();
+// =========================================================
+// [신규 기능 - 파트 3/3] 도매 역제안 실시간 계산 & 서버 전송 연결
+// =========================================================
+(function initCustomMarginPart3() {
+  window.openWholesaleCounterModal = function (orderCode) {
+    const ord = (state.wholesaleOrders || []).find(o => o.order_code === orderCode);
+    if (!ord) return;
+    ensureWholesaleCounterModal();
+
+    const item = (state.items || []).find(i => Number(i.id) === Number(ord.item_id)) ||
+                 (state.items || []).find(i => i.name === ord.item_name);
+    const sellPrice = Number(item?.sell_price) || 0;
+    const cfg = getCustomMarginConfig();
+    const curSim = calcMarginSimulation(item, Number(ord.unit_price), Number(ord.qty));
+
+    window._activeWsCounterOrder = { ord, item };
+
+    const netColor = curSim.netPerUnit >= 0 ? '#60a5fa' : '#f87171';
+    const netSign = curSim.netTotal >= 0 ? '+' : '';
+    document.getElementById('wsCounterOrderSummary').innerHTML = [
+      '<div>품목: <strong style="color:#ffffff;">' + escapeHTML(ord.item_name) + '</strong> · 매장 현재 판매가: <strong style="color:#34d399;">' + sellPrice.toLocaleString() + '원</strong></div>',
+      '<div>도매상 제안가: <strong style="color:#fbbf24;">' + Number(ord.unit_price).toLocaleString() + '원</strong> (' + Number(ord.qty).toLocaleString() + '개) ',
+      '→ 공금(' + cfg.companyFee + '%) 제외 실질 순마진: <strong style="color:' + netColor + ';">' + curSim.netPct + '% (' + netSign + curSim.netTotal.toLocaleString() + '원)</strong></div>'
+    ].join('');
+
+    document.getElementById('wsCounterPriceInput').value = Number(ord.unit_price);
+    document.getElementById('wsCounterQtyInput').value = Number(ord.qty);
+    document.getElementById('wsCounterMemoInput').value = '스토어 정산 마진 기준 역제안 단가입니다.';
+    updateWholesaleCounterSim();
+    document.getElementById('wholesaleCounterModal').classList.add('show');
+  };
+
+  window.applyTargetMarginToCounter = function (customPct) {
+    const ctx = window._activeWsCounterOrder;
+    if (!ctx || !ctx.item) return;
+    const cfg = getCustomMarginConfig();
+    const targetPct = customPct !== null ? Number(customPct) : cfg.targetMargin;
+    const sellPrice = Number(ctx.item.sell_price) || 0;
+    if (sellPrice <= 0) return;
+
+    const recPrice = Math.max(100, Math.floor((sellPrice * (1 - (targetPct + cfg.companyFee) / 100)) / 100) * 100);
+    document.getElementById('wsCounterPriceInput').value = recPrice;
+    updateWholesaleCounterSim();
+  };
+
+  window.updateWholesaleCounterSim = function () {
+    const ctx = window._activeWsCounterOrder;
+    const box = document.getElementById('wsCounterSimResultBox');
+    if (!ctx || !box) return;
+
+    const offerPrice = Math.max(1, parseInt(document.getElementById('wsCounterPriceInput')?.value, 10) || 0);
+    const qty = Math.max(1, parseInt(document.getElementById('wsCounterQtyInput')?.value, 10) || 1);
+    const cfg = getCustomMarginConfig();
+    const sim = calcMarginSimulation(ctx.item, offerPrice, qty);
+    const totalPay = offerPrice * qty;
+
+    const statusColor = sim.netPerUnit < 0 ? '#f87171' : (Number(sim.netPct) >= cfg.targetMargin ? '#34d399' : '#fbbf24');
+    const netSign = sim.netTotal >= 0 ? '+' : '';
+    box.style.borderLeftColor = statusColor;
+    box.innerHTML = [
+      '<div style="display:flex; justify-content:space-between;"><span>도매상 지급 총액 (' + qty.toLocaleString() + '개):</span><strong style="color:#ffffff;">' + totalPay.toLocaleString() + '원</strong></div>',
+      '<div style="display:flex; justify-content:space-between; color:#a1a1aa;"><span>단순 판매 차익 (공금 차감 전):</span><span>' + sim.grossPct + '%</span></div>',
+      '<div style="display:flex; justify-content:space-between; color:#a1a1aa;"><span>회사 공금 (' + cfg.companyFee + '%) 차감액:</span><span>-' + (sim.feePerUnit * qty).toLocaleString() + '원 (개당 ' + sim.feePerUnit.toLocaleString() + '원)</span></div>',
+      '<div style="display:flex; justify-content:space-between; margin-top:6px; padding-top:6px; border-top:1px dashed #27272a; font-size:14px;">',
+        '<strong style="color:#e4e4e7;">우리 스토어 최종 순마진:</strong>',
+        '<strong style="color:' + statusColor + ';">' + sim.netPct + '% (' + netSign + sim.netTotal.toLocaleString() + '원)</strong>',
+      '</div>'
+    ].join('');
+  };
+
+  window.submitWholesaleCounterModal = async function (btn) {
+    const ctx = window._activeWsCounterOrder;
+    if (!ctx) return;
+    const newPrice = parseInt(document.getElementById('wsCounterPriceInput')?.value, 10);
+    const newQty = parseInt(document.getElementById('wsCounterQtyInput')?.value, 10) || Number(ctx.ord.qty);
+    const memo = (document.getElementById('wsCounterMemoInput')?.value || '').trim();
+    if (!newPrice || newPrice <= 0) { alert('역제안 단가를 입력해 주세요.'); return; }
+
+    await withLock(btn, async () => {
+      const { error } = await db.rpc('manage_wholesale_order_secure', {
+        p_admin_code: getHrAuthToken(),
+        p_staff_code: state.staffCodeToken || '',
+        p_action: 'COUNTER_OFFER',
+        p_order_code: ctx.ord.order_code,
+        p_new_unit_price: newPrice,
+        p_new_qty: newQty,
+        p_memo: memo
+      });
+      if (error) throw error;
+      closeModal('wholesaleCounterModal');
+      await fetchSurfaceData();
+      if (typeof showToastAlert === 'function') {
+        showToastAlert('역제안 전송 완료', '도매상에게 수정 단가(' + newPrice.toLocaleString() + '원)가 전달되었습니다.');
+      }
+    });
+  };
+
+  if (typeof window.adminRespondNegotiation === 'function') {
+    const origAdminRespond = window.adminRespondNegotiation;
+    window.adminRespondNegotiation = async function (orderCode, actionType) {
+      if (actionType === 'COUNTER') {
+        openWholesaleCounterModal(orderCode);
+        return;
+      }
+      return origAdminRespond.apply(this, arguments);
+    };
+  }
+})();

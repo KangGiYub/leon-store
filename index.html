@@ -4,632 +4,532 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VANTABLACK STORE | 반타블랙 스토어</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
-<!-- =========================================================
-     1. 상단 1줄 슬림 다크 헤더 & 네비게이션
-     ========================================================= -->
-<header>
-  <div class="header-top">
-    <div class="logo" id="brandLogo" title="VANTABLACK STORE">
-      <img src="./vb-banner.png" alt="VB" class="brand-logo-img" />
-      <div class="brand-logo-text">
-        <strong>VANTABLACK STORE</strong>
-        <span>반타블랙 스토어</span>
+  <!-- 상단 1줄 통합 다크 럭셔리 헤더 -->
+  <header>
+    <div class="header-top">
+      <div class="logo" id="brandLogo" title="VANTABLACK STORE">
+        <img src="./vb-banner.png" alt="VB" class="brand-logo-img" />
+        <div class="brand-logo-text">
+          <strong>VANTABLACK STORE</strong>
+          <span>반타블랙 스토어</span>
+        </div>
+      </div>
+
+      <!-- 표면 세계 층별 네비게이션 (1줄 배치) -->
+      <nav id="surfaceNav">
+        <button type="button" class="nav-btn active" data-floor="ALL">전체 층별안내</button>
+        <button type="button" class="nav-btn" data-floor="1F 원자재관">🪵 1F 원자재관</button>
+        <button type="button" class="nav-btn" data-floor="2F 정밀부품관">⚙️ 2F 정밀부품관</button>
+        <button type="button" class="nav-btn" data-floor="3F 명품관">💎 3F 명품관</button>
+        <button type="button" class="nav-btn" data-floor="NOTICE">📢 공지사항</button>
+        <button type="button" class="nav-btn" data-floor="RECRUIT">🤝 모집공고</button>
+      </nav>
+
+      <!-- 지하 세계(MURDERHELP) 네비게이션 -->
+      <nav class="hidden" id="secretNav">
+        <button type="button" class="nav-btn outline" id="secretAdminNavBtn">지하 관리자 인증</button>
+        <button type="button" class="nav-btn outline" id="exitSecretBtn">SURFACE 복귀</button>
+      </nav>
+
+      <!-- 우측 검색창 & 장바구니 & 직원 로그인 -->
+      <div class="header-right-group">
+        <div class="header-search-wrap" id="headerSearchBox">
+          <input type="text" id="itemSearchInput" placeholder="품목 검색..." autocomplete="off" />
+          <button type="button" class="header-search-btn" onclick="triggerGlobalSearch()">🔍</button>
+        </div>
+
+        <div class="header-actions" id="headerActionBtns">
+          <button type="button" class="nav-btn outline" id="staffNavBtn">직원 로그인</button>
+          <button type="button" class="cart-nav-btn" onclick="openCartModal()">
+            🛒 장바구니 <span class="cart-badge-count" id="cartBadgeCount">0</span>
+          </button>
+          <button type="button" class="nav-btn outline hidden" id="adminNavBtn">관리자 설정</button>
+        </div>
       </div>
     </div>
+  </header>
 
-    <!-- 지상 스토어 네비게이션 -->
-    <nav id="surfaceNav">
-      <button type="button" class="nav-btn active" data-floor="ALL">전체 층별안내</button>
-      <button type="button" class="nav-btn" data-floor="1F 원자재관">🪵 1F 원자재관</button>
-      <button type="button" class="nav-btn" data-floor="2F 정밀부품관">⚙ 2F 정밀부품관</button>
-      <button type="button" class="nav-btn" data-floor="3F 명품관">💎 3F 명품관</button>
-      <button type="button" class="nav-btn" id="navTradeHistoryBtn">📋 거래내역</button>
-      <button type="button" class="nav-btn" data-floor="NOTICE">📢 공지사항</button>
-      <button type="button" class="nav-btn" data-floor="RECRUIT">🤝 모집공고</button>
-    </nav>
+  <!-- =========================================================
+       표면 세계 (SURFACE VIEW)
+       ========================================================= -->
+  <div id="surfaceView">
 
-    <!-- 지하 조달소 네비게이션 -->
-    <nav id="secretNav" class="hidden">
-      <button type="button" class="nav-btn outline" id="secretAdminNavBtn">지하 관리자 인증</button>
-      <button type="button" class="nav-btn outline" id="exitSecretBtn">SURFACE 복귀</button>
-    </nav>
-
-    <!-- 통합 검색창 -->
-    <div class="header-search-wrap" id="headerSearchBox">
-      <input type="text" id="itemSearchInput" placeholder="품목·재료 검색" />
-      <button type="button" class="header-search-btn" onclick="triggerGlobalSearch()">🔍</button>
-    </div>
-
-    <!-- 우측 액션 버튼 -->
-    <div class="header-right-group" id="headerActionBtns">
-      <button type="button" class="nav-btn outline" id="myOrdersNavBtn" onclick="openMyOrdersModal()">📋 내 신청 조회</button>
-      <button type="button" class="nav-btn outline" id="merchantNavBtn" onclick="handleMerchantAuth()">🏢 도매상 로그인</button>
-      <button type="button" class="nav-btn outline" id="staffNavBtn">직원 로그인</button>
-      <button type="button" class="cart-nav-btn" onclick="openCartModal()">
-        🛒 장바구니 <span class="cart-badge-count" id="cartBadgeCount">0</span>
-      </button>
-      <button type="button" class="nav-btn outline hidden" id="adminNavBtn">관리자 설정</button>
-    </div>
-  </div>
-</header>
-
-<!-- =========================================================
-     2. 지상 스토어 메인 뷰 (SURFACE VIEW)
-     ========================================================= -->
-<div id="surfaceView">
-
-  <!-- 풀와이드 히어로 배너 -->
-  <section class="hero-banner-full">
-    <div class="hero-overlay"></div>
-    <div class="hero-content">
-      <div class="hero-emblem-spacer"></div>
-      <div class="hero-sub-pill">PREMIUM INDUSTRIAL &amp; LUXURY COMMERCE</div>
-      <h1>품격 있는 거래의 시작, 반타블랙 스토어</h1>
-      <p>엄선된 1차 산업 원자재부터 정밀 공업 부품, VIP 상품까지<br />투명한 시세와 신속한 정산을 약속합니다.</p>
-      <div class="hero-status-wrap">
-        <div class="status-badge" id="storeOpenStatusBadge">영업 상태 확인 중...</div>
+    <!-- 풀와이드(Full-width) 다크 럭셔리 히어로 배너 -->
+    <section class="hero-banner-full">
+      <div class="hero-overlay"></div>
+      <div class="hero-content">
+        <div class="hero-emblem-spacer"></div>
+        <div class="hero-sub-pill">PREMIUM INDUSTRIAL &amp; LUXURY COMMERCE</div>
+        <h1>품격 있는 거래의 시작, 반타블랙 스토어</h1>
+        <p>엄선된 1차 산업 원자재부터 정밀 공업 부품, VIP 상품까지<br>투명한 시세와 신속한 정산을 약속합니다.</p>
+        <div class="hero-status-wrap">
+          <span class="status-badge" id="storeOpenStatusBadge">영업 상태 확인 중...</span>
+        </div>
+        <div class="hero-cta-group">
+          <button type="button" class="btn-hero-primary" onclick="openCartModal()">🛒 장바구니 일괄 신청</button>
+          <button type="button" class="btn-hero-secondary" onclick="scrollToOrderForm()">📝 품목 시세표 바로가기</button>
+        </div>
       </div>
-      <div class="hero-cta-group">
-        <button type="button" class="btn-hero-primary" onclick="openCartModal()">🛒 장바구니 일괄 신청</button>
-        <button type="button" class="btn-hero-secondary" onclick="scrollToOrderForm()">📝 품목 시세표 바로가기</button>
+    </section>
+
+    <!-- 왼쪽 고정 직영 공식 담당자 컨시어지 위젯 -->
+    <aside class="floating-manager-box">
+      <div class="floating-manager-title">👔 직영 공식 담당자</div>
+      <div class="floating-manager-sub">직영 품목 거래 승인 및 정산 전담 · 클릭 시 연락처 복사</div>
+      <div id="publicManagerWidgetList">
+        <div style="text-align:center; color:#a1a1aa; font-size:12px; padding:14px 8px;">담당자 정보 로딩중...</div>
       </div>
-    </div>
-  </section>
+    </aside>
 
-  <!-- 좌측 고정 직영 공식 담당자 위젯 -->
-  <aside class="floating-manager-box">
-    <div class="floating-manager-title">👔 직영 공식 담당자</div>
-    <div class="floating-manager-sub">직영 품목 거래 승인 및 정산 전담 · 클릭 시 연락처 복사</div>
-    <div id="publicManagerWidgetList">담당자 정보 로딩중...</div>
-    <div id="publicBusinessHoursBox" style="margin-top:14px; padding-top:12px; border-top:1px dashed #3f3f46;">
-      <div style="font-size:12.5px; font-weight:800; color:#fbbf24; margin-bottom:5px;">⏰ 스토어 영업시간 안내</div>
-      <div id="publicBusinessHoursText" style="font-size:12px; color:#e4e4e7; background:#18181b; border:1px solid #27272a; border-radius:8px; padding:9px 11px; line-height:1.55; white-space:pre-line;">평일 19:00 ~ 02:00 / 주말 유동 운영 (부재 시 예약 접수)</div>
-    </div>
-  </aside>
 
-  <main class="container">
+    <main class="container">
 
-    <!-- 직원/관리자 전용 상단 워크스페이스 전환 바 -->
-    <div class="workspace-switcher hidden" id="workspaceSwitcher">
-      <div class="workspace-tabs">
-        <button type="button" class="ws-tab-btn active" id="wsTabLobbyBtn" onclick="switchWorkspaceTab('lobby')">🏪 매장 로비 &amp; 거래 현황</button>
-        <button type="button" class="ws-tab-btn hidden" id="wsTabStaffBtn" onclick="switchWorkspaceTab('staff')">🪪 직원 전용 근무 단말기</button>
-        <button type="button" class="ws-tab-btn hidden" id="wsTabAdminBtn" onclick="switchWorkspaceTab('admin')">🔒 총괄 관리자 패널</button>
+      <!-- 로그인 시 표시되는 업무 영역 전환 바 -->
+      <div class="workspace-switcher hidden" id="workspaceSwitcher">
+        <div class="workspace-tabs">
+          <button type="button" class="ws-tab-btn active" id="wsTabLobbyBtn" onclick="switchWorkspaceTab('lobby')">🏪 매장 로비 &amp; 거래 현황</button>
+          <button type="button" class="ws-tab-btn hidden" id="wsTabStaffBtn" onclick="switchWorkspaceTab('staff')">🪪 직원 전용 근무 단말기</button>
+          <button type="button" class="ws-tab-btn hidden" id="wsTabAdminBtn" onclick="switchWorkspaceTab('admin')">🔒 총괄 관리자 패널</button>
+        </div>
+        <div id="workspaceUserLabel" style="font-size:13px; font-weight:700; color:#475569;"></div>
       </div>
-      <div id="workspaceUserLabel" style="font-size:12.5px; color:#a1a1aa; font-weight:700;"></div>
-    </div>
 
-    <!-- 도매 파트너 전용 대시보드 (로그인 시 동적 표시) -->
-    <section class="card merchant-panel hidden" id="merchantWorkspaceSection"></section>
+      <!-- =====================================================
+           TAB 1: 매장 로비 & 거래 현황 (고객 및 공용 뷰)
+           ===================================================== -->
+      <div id="lobbyWorkspaceSection">
 
-    <!-- =====================================================
-         2-1. 매장 로비 & 거래 현황 워크스페이스
-         ===================================================== -->
-    <div id="lobbyWorkspaceSection">
+        <!-- 백화점 층별 플로어 가이드 쇼케이스 -->
+        <section id="floorGuideSection">
+          <div class="floor-guide-grid">
+            <div class="floor-guide-card" data-floor="1F 원자재관">
+              <div class="floor-guide-badge">1ST FLOOR · RAW MATERIALS</div>
+              <div class="floor-guide-title">🪵 1F 원자재관</div>
+              <div class="floor-guide-desc">목재, 철·금 주괴, 광물 등 건축 및 기초 가공에 필요한 1차 산업 핵심 원자재 매입·판매</div>
+              <div class="floor-guide-footer">
+                <span id="count-1F">취급 품목 0종</span>
+                <span>층별 보기 →</span>
+              </div>
+            </div>
 
-      <!-- 층별 가이드 카드 -->
-      <section id="floorGuideSection">
-        <div class="floor-guide-grid">
-          <div class="floor-guide-card" data-floor="1F 원자재관">
-            <span class="floor-guide-badge">1ST FLOOR · RAW MATERIALS</span>
-            <h3 class="floor-guide-title">🪵 1F 원자재관</h3>
-            <p class="floor-guide-desc">목재, 철·금 주괴, 광물 등 건축 및 기초 가공에 필요한 1차 산업 핵심 원자재 매입·판매</p>
-            <div class="floor-guide-footer">
-              <span id="count-1F">취급 품목 0종</span>
-              <span>층별 보기 →</span>
+            <div class="floor-guide-card" data-floor="2F 정밀부품관">
+              <div class="floor-guide-badge">2ND FLOOR · PRECISION PARTS</div>
+              <div class="floor-guide-title">⚙️ 2F 정밀부품관</div>
+              <div class="floor-guide-desc">전자제어부품, 정밀 회로, 공업 및 자동화 설비 제작에 쓰이는 고도화 기술 부품 취급</div>
+              <div class="floor-guide-footer">
+                <span id="count-2F">취급 품목 0종</span>
+                <span>층별 보기 →</span>
+              </div>
+            </div>
+
+            <div class="floor-guide-card" data-floor="3F 명품관">
+              <div class="floor-guide-badge">3RD FLOOR · LUXURY &amp; VIP</div>
+              <div class="floor-guide-title">💎 3F 명품관</div>
+              <div class="floor-guide-desc">B-COIN 충전 패키지, 신분·외형·번호 변경권, 가방 및 슬롯 확장권 등 프리미엄 VIP 상품</div>
+              <div class="floor-guide-footer">
+                <span id="count-3F">취급 품목 0종</span>
+                <span>층별 보기 →</span>
+              </div>
             </div>
           </div>
 
-          <div class="floor-guide-card" data-floor="2F 정밀부품관">
-            <span class="floor-guide-badge">2ND FLOOR · PRECISION PARTS</span>
-            <h3 class="floor-guide-title">⚙ 2F 정밀부품관</h3>
-            <p class="floor-guide-desc">전자제어부품, 정밀 회로, 공업 및 자동화 설비 제작에 쓰이는 고도화 기술 부품 취급</p>
-            <div class="floor-guide-footer">
-              <span id="count-2F">취급 품목 0종</span>
-              <span>층별 보기 →</span>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #b48a3e; border-radius:8px; padding:12px 16px; margin-bottom:22px; font-size:13px; color:#334155;">
+            📢 <strong>이용 안내:</strong> 거래 신청 후 좌측 <strong>근무 가능</strong> 담당자 연락처를 클릭해 인게임 문자를 보내주시면 빠르게 처리됩니다.
+          </div>
+        </section>
+
+        <!-- 공지사항 & 모집공고 게시판 -->
+        <section class="card hidden" id="noticeBoardSection">
+          <div class="card-header">
+            <div>
+              <div class="card-title" id="noticeBoardTitle">📢 반타블랙 공지사항</div>
+              <div class="card-sub" id="noticeBoardSub">스토어 주요 안내 및 시세·운영 공지를 확인하세요.</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-gray btn-sm" onclick="document.querySelector('#surfaceNav .nav-btn[data-floor=\'ALL\']').click()">← 층별 안내 로비</button>
+              <button type="button" class="btn btn-gold btn-sm hidden" id="openWriteNoticeBtn" onclick="openNoticeWriteModal()">+ 새 글 작성</button>
             </div>
           </div>
+          <div id="noticeListContainer" style="display:flex; flex-direction:column; gap:14px;"></div>
+        </section>
 
-          <div class="floor-guide-card" data-floor="3F 명품관">
-            <span class="floor-guide-badge">3RD FLOOR · LUXURY &amp; VIP</span>
-            <h3 class="floor-guide-title">💎 3F 명품관</h3>
-            <p class="floor-guide-desc">B-COIN 충전 패키지, 신분·외형·번호 변경권, 가방 및 슬롯 확장권 등 프리미엄 VIP 상품</p>
-            <div class="floor-guide-footer">
-              <span id="count-3F">취급 품목 0종</span>
-              <span>층별 보기 →</span>
+        <!-- 취급 품목 및 오늘의 시세표 -->
+        <section class="card hidden" id="itemListCard">
+          <div class="card-header">
+            <div>
+              <div class="card-title" id="itemSectionTitle">🏛️ 취급 품목 및 오늘의 시세</div>
+              <div class="card-sub">[구매/판매] 또는 여러 품목을 [🛒 담기]로 모아 한 번에 신청할 수 있습니다.</div>
             </div>
+            <button type="button" class="btn btn-gray btn-sm" id="backToAllFloorsBtn">← 층별 안내 로비</button>
           </div>
-        </div>
-
-        <div class="dark-sub-panel gold-accent" style="font-size:13px; color:#e4e4e7;">
-          📢 <strong>이용 안내:</strong> 거래 신청 후 좌측 <strong>근무 가능</strong> 담당자 연락처를 클릭해 인게임 문자를 보내주시면 빠르게 처리됩니다. 자주 거래하는 품목은 <strong>⭐ 별표</strong>를 눌러 상단에 고정할 수 있습니다.
-        </div>
-      </section>
-
-      <!-- 공지사항 / 모집공고 게시판 -->
-      <section class="card hidden" id="noticeBoardSection">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title" id="noticeBoardTitle">📢 반타블랙 공지사항</h2>
-            <p class="card-sub" id="noticeBoardSub">스토어 주요 안내 및 시세·운영 공지를 확인하세요.</p>
-          </div>
-          <div class="btn-group-inline">
-            <button type="button" class="btn btn-gray btn-sm" onclick="document.querySelector('#surfaceNav .nav-btn[data-floor='ALL']').click()">← 층별 안내 로비</button>
-            <button type="button" class="btn btn-gold btn-sm hidden" id="openWriteNoticeBtn" onclick="openNoticeWriteModal()">+ 새 글 작성</button>
-          </div>
-        </div>
-        <div id="noticeListContainer" style="display:flex; flex-direction:column; gap:14px;"></div>
-      </section>
-
-      <!-- 취급 품목 시세표 -->
-      <section class="card hidden" id="itemListCard">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title" id="itemSectionTitle">🏛 취급 품목 및 오늘의 시세</h2>
-            <p class="card-sub">[구매/판매] 또는 여러 품목을 [+ 담기]로 모아 한 번에 신청할 수 있습니다. (⭐ 클릭 시 상단 즐겨찾기 고정)</p>
-          </div>
-          <button type="button" class="btn btn-gray btn-sm" id="backToAllFloorsBtn">← 층별 안내 로비</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:42px; text-align:center;">⭐</th>
-                <th>층/구분</th>
-                <th>입점 매장</th>
-                <th>품목명</th>
-                <th>설명</th>
-                <th>매입가(원)</th>
-                <th>판매가(원)</th>
-                <th>현재 재고</th>
-                <th>거래 신청</th>
-              </tr>
-            </thead>
-            <tbody id="publicItemTableBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 실시간 거래 신청 현황 -->
-      <section class="card hidden" id="activeOrdersCard">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">📋 실시간 거래 신청 현황 (일반 품목 거래 전용)</h2>
-            <p class="card-sub">* 접수 후 좌측 근무 가능 담당자에게 연락 주시면 신속히 처리해 드립니다.</p>
-          </div>
-          <button type="button" class="btn btn-red btn-sm hidden" id="clearOrdersBtn">전체 내역 비우기</button>
-        </div>
-
-        <!-- 직원 전용 묶음 상계 요약 -->
-        <div id="staffBuyerNetSummaryBox" class="dark-sub-panel gold-accent hidden"></div>
-
-        <!-- 거래 구분 필터 바 -->
-        <div id="activeOrderFilterBar" class="btn-group-inline" style="margin-bottom:12px;"></div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>거래번호</th>
-                <th>대상 매장</th>
-                <th>거래 구분</th>
-                <th>품목 및 수량</th>
-                <th>총 정산 금액</th>
-                <th>신청자 (닉네임/연락처)</th>
-                <th>처리 담당자</th>
-                <th>진행 상태</th>
-                <th>처리 (관리자 / 담당자)</th>
-              </tr>
-            </thead>
-            <tbody id="orderTableBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 거래완료 현황 -->
-      <section class="card hidden" id="completedOrdersCard">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">✅ 거래완료 현황</h2>
-            <p class="card-sub">* 정산 및 재고 반영이 최종 완료된 거래 내역입니다.</p>
-          </div>
-          <button type="button" class="btn btn-red btn-sm hidden" id="clearCompletedOrdersBtn">완료 내역 비우기</button>
-        </div>
-
-        <div id="completedOrderFilterBar" class="btn-group-inline" style="margin-bottom:12px;"></div>
-
-        <div id="completedOrderSearchBar" style="display:flex; gap:8px; align-items:center; margin:10px 0 12px; flex-wrap:wrap;">
-          <input type="text" id="completedOrderSearchInput" placeholder="🔍 거래번호(TR-...), 닉네임, 품목명으로 빠른 검색" style="flex:1; min-width:220px; max-width:360px; padding:7px 11px; font-size:12.5px;" />
-          <span id="completedOrderCountBadge" style="font-size:12px; color:#a1a1aa;"></span>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>거래번호</th>
-                <th>대상 매장</th>
-                <th>거래 구분</th>
-                <th>품목 및 수량</th>
-                <th>총 정산 금액</th>
-                <th>신청자 (닉네임/연락처)</th>
-                <th>처리 담당자</th>
-                <th>처리 상태</th>
-                <th id="completedOrderManageTh" class="hidden">관리</th>
-              </tr>
-            </thead>
-            <tbody id="completedOrderTableBody"></tbody>
-          </table>
-        </div>
-        <div id="completedOrderPager" style="display:flex; justify-content:center; align-items:center; gap:10px; margin-top:14px;"></div>
-      </section>
-
-    </div>
-
-    <!-- =====================================================
-         2-2. 직원 전용 근무 단말기 워크스페이스
-         ===================================================== -->
-    <section class="card hidden" id="staffWorkPanel">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">🪪 직원 전용 근무 단말기</h2>
-          <p class="card-sub">
-            <span id="staffPanelInfo">담당자 정보 로딩중...</span> · <span id="staffPanelStatusBadge"></span>
-          </p>
-        </div>
-        <div class="btn-group-inline">
-          <button type="button" class="btn btn-gold btn-sm" onclick="openStockTransferModal()">🔄 동료에게 재고 인계</button>
-          <button type="button" class="btn btn-gray btn-sm" id="staffToggleWorkBtn">출근 / 퇴근 전환</button>
-          <button type="button" class="btn btn-red btn-sm" id="staffLogoutBtn">로그아웃</button>
-        </div>
-      </div>
-
-      <!-- 단말기 내부 3개 탭 버튼 -->
-      <div class="btn-group-inline" style="margin-bottom:16px; border-bottom:1px solid #27272a; padding-bottom:12px;">
-        <button type="button" class="btn btn-dark btn-sm" id="staffTabStockBtn" onclick="switchStaffTerminalTab('stock')">📦 직접 수급 물자 재고 관리</button>
-        <button type="button" class="btn btn-gray btn-sm" id="staffTabSettlementBtn" onclick="switchStaffTerminalTab('settlement')">💰 내 판매 정산 (회사 계좌 입금)</button>
-        <button type="button" class="btn btn-gray btn-sm" id="staffTabCraftBtn" onclick="switchStaffTerminalTab('craft')">🧮 가공 원가 계산기</button>
-      </div>
-
-      <!-- 탭 1: 재고 관리 -->
-      <div id="staffStockTabContent">
-        <div style="margin-bottom:10px;">
-          <h4 style="margin-bottom:4px;">📦 직접 수급 물자 재고 수량 관리</h4>
-          <p class="card-sub">· 수량 입력 후 [+ 입고] 또는 [- 출고] 클릭 시 전체 재고 및 본인 보유 분산 재고에 즉시 반영됩니다.</p>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>층/구분</th>
-                <th>품목명</th>
-                <th>설명</th>
-                <th>현재 재고 및 입출고</th>
-              </tr>
-            </thead>
-            <tbody id="staffItemStockTableBody"></tbody>
-          </table>
-        </div>
-
-        <!-- 입출고 로그 아코디언 -->
-        <div id="staffStockLogAccordionWrap" style="margin-top:16px; border-top:1px solid #27272a; padding-top:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <span style="font-size:13px; color:#a1a1aa;">※ 입고·출고·동료 인계 시 담당자 및 변동 내역이 자동 기록됩니다.</span>
-            <button type="button" id="toggleStockLogBtn" class="btn btn-gray btn-sm" onclick="toggleStockLogPanel()">📋 최근 입출고 내역 보기 (최근 30건)</button>
-          </div>
-          <div id="staffStockLogPanel" class="hidden" style="margin-top:12px; overflow-x:auto;">
+          <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>일시</th>
+                  <th>층/구분</th>
+                  <th>입점 매장</th>
                   <th>품목명</th>
-                  <th>구분</th>
-                  <th>변동 수량</th>
-                  <th>재고 변화</th>
-                  <th>담당 직원</th>
+                  <th>설명</th>
+                  <th>매입가(원)</th>
+                  <th>판매가(원)</th>
+                  <th>현재 재고</th>
+                  <th>거래 신청</th>
                 </tr>
               </thead>
-              <tbody id="staffStockLogTableBody">
-                <tr><td colspan="6" style="text-align:center; color:#64748b; padding:16px;">내역을 불러오는 중...</td></tr>
-              </tbody>
+              <tbody id="publicItemTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 실시간 거래 신청 현황 -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">📋 실시간 거래 신청 현황 (일반 품목 거래 전용)</div>
+              <div class="card-sub">* 접수 후 좌측 근무 가능 담당자에게 연락 주시면 신속히 처리해 드립니다.</div>
+            </div>
+            <button type="button" class="btn btn-red btn-sm hidden" id="clearOrdersBtn">전체 내역 비우기</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>거래번호</th>
+                  <th>대상 매장</th>
+                  <th>거래 구분</th>
+                  <th>품목 및 수량</th>
+                  <th>총 정산 금액</th>
+                  <th>신청자 (닉네임/연락처)</th>
+                  <th>처리 담당자</th>
+                  <th>진행 상태</th>
+                  <th>처리 (관리자 / 담당자)</th>
+                </tr>
+              </thead>
+              <tbody id="orderTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 거래완료 현황 -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">✅ 거래완료 현황</div>
+              <div class="card-sub">* 정산 및 재고 반영이 최종 완료된 거래 내역입니다.</div>
+            </div>
+            <button type="button" class="btn btn-red btn-sm hidden" id="clearCompletedOrdersBtn">완료 내역 비우기</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>거래번호</th>
+                  <th>대상 매장</th>
+                  <th>거래 구분</th>
+                  <th>품목 및 수량</th>
+                  <th>총 정산 금액</th>
+                  <th>신청자 (닉네임/연락처)</th>
+                  <th>처리 담당자</th>
+                  <th>처리 상태</th>
+                </tr>
+              </thead>
+              <tbody id="completedOrderTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- =====================================================
+           TAB 2: 직원 전용 근무 단말기 (재고 관리 + 회사 계좌 입금 정산)
+           ===================================================== -->
+      <section class="card merchant-panel hidden" id="staffWorkPanel">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🪪 직원 전용 근무 단말기</div>
+            <div class="card-sub" id="staffPanelInfo">담당자 정보 로딩중...</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span id="staffPanelStatusBadge"></span>
+            <button type="button" class="btn btn-green btn-sm" id="staffToggleWorkBtn">출근 / 퇴근 전환</button>
+            <button type="button" class="btn btn-gray btn-sm" id="staffLogoutBtn">로그아웃</button>
+          </div>
+        </div>
+
+        <!-- 단말기 내부 서브 탭 -->
+        <div style="display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-dark btn-sm" id="staffTabStockBtn" onclick="switchStaffTerminalTab('stock')">📦 직접 수급 물자 재고 관리</button>
+          <button type="button" class="btn btn-gray btn-sm" id="staffTabSettlementBtn" onclick="switchStaffTerminalTab('settlement')">💰 내 판매 정산 (회사 계좌 입금)</button>
+        </div>
+
+        <!-- 서브 탭 A: 직접 수급 물자 재고 관리 -->
+        <div id="staffStockTabContent">
+          <div style="font-size:13px; color:#475569; margin-bottom:12px;">
+            <strong>📦 직접 수급 물자 재고 수량 관리</strong> · 숫자 입력 후 Enter 또는 바깥 클릭 시 즉시 반영됩니다.
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>층/구분</th>
+                  <th>품목명</th>
+                  <th>설명</th>
+                  <th>현재 재고(개)</th>
+                </tr>
+              </thead>
+              <tbody id="staffItemStockTableBody"></tbody>
             </table>
           </div>
         </div>
-      </div>
 
-      <!-- 탭 2: 개인 판매 정산 -->
-      <div id="staffSettlementTabContent" class="hidden">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <h4>💰 내 판매 완료 정산 및 회사 계좌 입금액 계산</h4>
-          <div class="btn-group-inline">
-            <span style="font-size:13px; font-weight:700;">회사 입금 비율:</span>
-            <input type="number" id="staffCompanyDepositRateInput" class="inline-input" min="0" max="100" value="90" onchange="handleCompanyDepositRateChange(this.value)" />
-            <span>%</span>
-            <button type="button" class="btn btn-dark btn-sm" onclick="copyStaffDepositReport()">📋 입금 내역 복사</button>
+        <!-- 서브 탭 B: 내 판매 완료 정산 및 회사 계좌 입금액 계산 -->
+        <div id="staffSettlementTabContent" class="hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <strong style="font-size:15px; color:#0f172a;">💰 내 판매 완료 정산 및 회사 계좌 입금액 계산</strong>
+              <div id="staffDepositRateHint" style="font-size:12px; color:#64748b; margin-top:2px;"></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <label for="staffCompanyDepositRateInput" style="font-size:13px; font-weight:700;">회사 입금 비율:</label>
+              <input type="number" id="staffCompanyDepositRateInput" class="inline-input" min="0" max="100" value="90" onchange="handleCompanyDepositRateChange(this.value)" /> %
+              <button type="button" class="btn btn-dark btn-sm" onclick="copyStaffDepositReport()">📋 입금 내역 복사</button>
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-bottom:16px;">
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:16px;">
+              <div style="font-size:12px; color:#64748b; font-weight:700;">내 총 판매 완료 금액</div>
+              <div id="staffMyTotalSales" style="font-size:20px; font-weight:800; color:#0f172a; margin:4px 0;">0원</div>
+              <div id="staffMySalesCount" style="font-size:12px; color:#64748b;">완료 0건</div>
+            </div>
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:16px;">
+              <div id="staffCompanyDepositLabel" style="font-size:12px; color:#1d4ed8; font-weight:700;">회사 계좌 입금액 (90%)</div>
+              <div id="staffCompanyDepositAmount" style="font-size:20px; font-weight:800; color:#1d4ed8; margin:4px 0;">0원</div>
+              <div style="font-size:12px; color:#3b82f6;">회사 계좌 이체 대상</div>
+            </div>
+            <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:16px;">
+              <div id="staffMyKeepLabel" style="font-size:12px; color:#059669; font-weight:700;">본인 수령분 (10%)</div>
+              <div id="staffMyKeepAmount" style="font-size:20px; font-weight:800; color:#059669; margin:4px 0;">0원</div>
+              <div style="font-size:12px; color:#10b981;">본인 수수료 보유분</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>거래번호</th>
+                  <th>품목 및 수량</th>
+                  <th>신청자</th>
+                  <th>총 판매금액</th>
+                  <th>회사 입금액</th>
+                  <th>상태</th>
+                </tr>
+              </thead>
+              <tbody id="staffMyCompletedSalesBody"></tbody>
+            </table>
           </div>
         </div>
-        <p id="staffDepositRateHint" class="card-sub" style="margin-bottom:14px;"></p>
+      </section>
 
-        <div class="form-grid" style="margin-bottom:16px;">
-          <div class="dark-sub-panel">
-            <div class="card-sub">내 총 판매 완료 금액</div>
-            <div id="staffMyTotalSales" style="font-size:20px; font-weight:800; margin:4px 0;">0원</div>
-            <div id="staffMySalesCount" class="card-sub">완료 0건</div>
-          </div>
-          <div class="dark-sub-panel" style="border-color:#2563eb;">
-            <div id="staffCompanyDepositLabel" class="card-sub">회사 계좌 입금액 (90%)</div>
-            <div id="staffCompanyDepositAmount" style="font-size:20px; font-weight:800; color:#60a5fa; margin:4px 0;">0원</div>
-            <div class="card-sub">회사 계좌 이체 대상</div>
-          </div>
-          <div class="dark-sub-panel" style="border-color:#16a34a;">
-            <div id="staffMyKeepLabel" class="card-sub">본인 수령분 (10%)</div>
-            <div id="staffMyKeepAmount" style="font-size:20px; font-weight:800; color:#34d399; margin:4px 0;">0원</div>
-            <div class="card-sub">본인 수수료 보유분</div>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>거래번호</th>
-                <th>품목 및 수량</th>
-                <th>신청자</th>
-                <th>총 판매금액</th>
-                <th>회사 입금액</th>
-                <th>상태</th>
-              </tr>
-            </thead>
-            <tbody id="staffMyCompletedSalesBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 탭 3: 가공 원가 계산기 -->
-      <div id="staffCraftTabContent" class="hidden">
-        <div class="dark-sub-panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div>
-            <strong style="color:#fbbf24; font-size:14px;">🧮 실시간 시세 연동 가공 원가 및 순이익 계산기</strong>
-            <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">신규 제작 아이템이 업데이트되면 우측 버튼으로 레시피를 바로 추가할 수 있습니다.</div>
-          </div>
-          <div class="btn-group-inline">
-            <label style="font-size:12.5px; color:#e4e4e7; font-weight:700;">제작 횟수:</label>
-            <input type="number" id="staffCraftBatchInput" min="1" value="10" style="width:72px; padding:6px 8px; text-align:center;" oninput="renderStaffCraftCalculator()" />회
-            <button type="button" class="btn btn-gold btn-sm" onclick="openAddCraftRecipePrompt()">+ 신규 제작 레시피 추가</button>
-          </div>
-        </div>
-        <div id="staffCraftRecipeList" class="craft-recipe-grid"></div>
-      </div>
-    </section>
-
-    <!-- =====================================================
-         2-3. 총괄 관리자 & 지배인·매니저 관리 패널
-         ===================================================== -->
-    <section class="hidden" id="adminSection">
-      <div class="card admin-panel">
+      <!-- =====================================================
+           TAB 3: 총괄 관리자 / 지배인 정산 및 관리 패널
+           ===================================================== -->
+      <section class="card admin-panel hidden" id="adminSection">
         <div class="card-header">
           <div>
-            <h2 class="card-title" id="adminPanelMainTitle">🔒 [총괄 관리자 전용] 반타블랙 스토어 총괄 관리 패널</h2>
-            <p class="card-sub" id="adminPanelSubTitle">서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.</p>
+            <div class="card-title" id="adminPanelMainTitle">🔒 [총괄 관리자 전용] 반타블랙 스토어 총괄 관리 패널</div>
+            <div class="card-sub" id="adminPanelSubTitle">서버 인증 완료 — 전체 시세, 직영 담당자 인사 및 실시간 거래 내역을 통제합니다.</div>
           </div>
           <button type="button" class="btn btn-red btn-sm" id="logoutAdminBtn">관리자 로그아웃</button>
         </div>
-      </div>
 
-      <!-- 4개 서브 탭 바 -->
-      <div class="admin-sub-tabs" id="adminSubTabsBar">
-        <button type="button" class="admin-sub-tab-btn active" data-subtab="settlement" onclick="switchAdminSubTab('settlement')">💰 스토어 실시간 정산 및 급여</button>
-        <button type="button" class="admin-sub-tab-btn" data-subtab="items" onclick="switchAdminSubTab('items')">📦 전체 시세 및 재고 관리</button>
-        <button type="button" class="admin-sub-tab-btn" data-subtab="managers" onclick="switchAdminSubTab('managers')">👥 담당자 인사 및 출퇴근 관리</button>
-        <button type="button" class="admin-sub-tab-btn" data-subtab="wholesale" onclick="switchAdminSubTab('wholesale')">🏢 도매 협상 · 납품 관리</button>
-      </div>
-
-      <!-- 서브 탭 1: 정산 및 급여 -->
-      <div class="card" id="adminSettlementCard">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">📊 스토어 실시간 정산 및 직원 급여 자동 계산 (거래완료 기준)</h3>
-            <p class="card-sub">직급별 차등 인센티브 비율 및 회사 계좌 입금액을 자동 집계합니다.</p>
-          </div>
-        </div>
-
-        <div id="adminSettlementPeriodBar" class="dark-sub-panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"></div>
-
-        <div class="form-grid" style="margin-bottom:16px;">
-          <div class="dark-sub-panel">
-            <div class="card-sub">총 판매 매출 (손님 구매)</div>
-            <div id="statTotalSales" style="font-size:20px; font-weight:800; color:#34d399; margin:4px 0;">0원</div>
-            <div id="statSalesCount" class="card-sub">완료 0건</div>
-          </div>
-          <div class="dark-sub-panel">
-            <div class="card-sub">총 매입 지출 (손님 납품)</div>
-            <div id="statTotalPurchases" style="font-size:20px; font-weight:800; color:#f87171; margin:4px 0;">0원</div>
-            <div id="statPurchaseCount" class="card-sub">완료 0건</div>
-          </div>
-          <div class="dark-sub-panel">
-            <div class="card-sub">순수익 (판매매출 - 매입지출)</div>
-            <div id="statNetProfit" style="font-size:20px; font-weight:800; color:#60a5fa; margin:4px 0;">+0원</div>
-            <div id="statTotalCount" class="card-sub">총 완료 거래 0건</div>
-          </div>
-        </div>
-
-        <div class="dark-sub-panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div class="btn-group-inline">
-            <strong>💰 급여/인센티브 계산 기준:</strong>
-            <select id="incentiveBasisSelect" style="padding:6px 10px; font-size:13px;">
-              <option value="total">총 취급 정산액 (판매+매입)</option>
-              <option value="sales">판매 매출액만 (손님 구매)</option>
-            </select>
-            <span>기본(미지정 직급) 비율</span>
-            <input type="number" id="incentiveRateInput" class="inline-input" value="5" min="0" max="100" />
-            <span>% + 건당 수당</span>
-            <input type="number" id="perOrderBonusInput" class="inline-input" value="0" min="0" />
-            <span>원</span>
-          </div>
-          <div style="font-size:14px; font-weight:800; color:#fbbf24;">총 지급 예정 급여 합계: <span id="statTotalPayroll">0원</span></div>
-        </div>
-
-        <div class="dark-sub-panel">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <div class="btn-group-inline">
-              <strong>🏦 전 직원 공통 회사 계좌 입금 비율:</strong>
-              <input type="number" id="adminCompanyDepositRateInput" class="inline-input" value="90" min="0" max="100" onchange="handleCompanyDepositRateChange(this.value)" />
-              <span>% (변경 시 모든 직원 단말기에 즉시 동기화)</span>
+        <!-- 1. 스토어 실시간 정산 및 직원 급여 자동 계산 -->
+        <div class="card" style="background:#ffffff;">
+          <div class="card-header">
+            <div>
+              <div class="card-title">📊 스토어 실시간 정산 및 직원 급여 자동 계산 (거래완료 기준)</div>
+              <div class="card-sub">직급별 차등 인센티브 비율 및 회사 계좌 입금액을 자동 집계합니다.</div>
             </div>
-            <div class="btn-group-inline">
-              <span>입금 정산 대상:</span>
-              <select id="adminDepositStaffFilter" style="padding:6px 10px; font-size:13px;" onchange="renderAdminDepositSummary()">
-                <option value="ALL">전체 담당자 합산</option>
+          </div>
+
+          <div class="form-grid">
+            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:16px;">
+              <div style="font-size:12px; color:#15803d; font-weight:700;">총 판매 매출 (손님 구매)</div>
+              <div id="statTotalSales" style="font-size:20px; font-weight:800; color:#15803d; margin:4px 0;">0원</div>
+              <div id="statSalesCount" style="font-size:12px; color:#16a34a;">완료 0건</div>
+            </div>
+            <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:16px;">
+              <div style="font-size:12px; color:#dc2626; font-weight:700;">총 매입 지출 (손님 납품)</div>
+              <div id="statTotalPurchases" style="font-size:20px; font-weight:800; color:#dc2626; margin:4px 0;">0원</div>
+              <div id="statPurchaseCount" style="font-size:12px; color:#ef4444;">완료 0건</div>
+            </div>
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:16px;">
+              <div style="font-size:12px; color:#1d4ed8; font-weight:700;">순수익 (판매매출 - 매입지출)</div>
+              <div id="statNetProfit" style="font-size:20px; font-weight:800; color:#1d4ed8; margin:4px 0;">+0원</div>
+              <div id="statTotalCount" style="font-size:12px; color:#3b82f6;">총 완료 거래 0건</div>
+            </div>
+          </div>
+
+          <!-- 급여 / 인센티브 계산 기준 바 -->
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px;">
+              <strong>💰 급여/인센티브 계산 기준:</strong>
+              <select id="incentiveBasisSelect" style="padding:6px 10px; font-size:13px;">
+                <option value="total">총 취급 정산액 (판매+매입)</option>
+                <option value="sales">판매 매출액만 (손님 구매)</option>
               </select>
-              <button type="button" class="btn btn-dark btn-sm" onclick="copyAdminDepositReport()">📋 입금 정산 복사</button>
+              <span>기본(미지정 직급) 비율</span>
+              <input type="number" id="incentiveRateInput" class="inline-input" style="width:65px;" min="0" max="100" value="5" /> %
+              <span>+ 건당 수당</span>
+              <input type="number" id="perOrderBonusInput" class="inline-input" style="width:90px;" min="0" value="0" /> 원
+            </div>
+            <div style="font-size:14px; font-weight:800; color:#b45309;">
+              총 지급 예정 급여 합계: <span id="statTotalPayroll">0원</span>
             </div>
           </div>
 
-          <div class="form-grid" style="margin-bottom:0;">
-            <div class="dark-sub-panel" style="margin-bottom:0;">
-              <div class="card-sub">대상 판매 완료 총액</div>
-              <div id="adminDepTotalSales" style="font-size:18px; font-weight:800; margin:4px 0;">0원</div>
-              <div id="adminDepSalesCount" class="card-sub">완료 0건</div>
+          <!-- 전 직원 공통 회사 계좌 입금 정산 요약 -->
+          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:14px 16px; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px;">
+                <strong>🏦 전 직원 공통 회사 계좌 입금 비율:</strong>
+                <input type="number" id="adminCompanyDepositRateInput" class="inline-input" style="width:65px;" min="0" max="100" value="90" onchange="handleCompanyDepositRateChange(this.value)" /> %
+                <span style="color:#64748b; font-size:12px;">(변경 시 모든 직원 단말기에 즉시 동기화)</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <label for="adminDepositStaffFilter" style="font-size:12px; font-weight:700; color:#475569;">입금 정산 대상:</label>
+                <select id="adminDepositStaffFilter" style="padding:6px 10px; font-size:13px;" onchange="renderAdminDepositSummary()">
+                  <option value="ALL">전체 담당자 합산</option>
+                </select>
+                <button type="button" class="btn btn-dark btn-sm" onclick="copyAdminDepositReport()">📋 입금 정산 복사</button>
+              </div>
             </div>
-            <div class="dark-sub-panel" style="margin-bottom:0;">
-              <div id="adminDepCompanyLabel" class="card-sub">회사 계좌 입금액 (90%)</div>
-              <div id="adminDepCompanyAmount" style="font-size:18px; font-weight:800; color:#60a5fa; margin:4px 0;">0원</div>
-              <div class="card-sub">회사 계좌 이체 대상</div>
+
+            <div class="form-grid" style="margin-bottom:0;">
+              <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
+                <div style="font-size:11.5px; color:#64748b; font-weight:700;">대상 판매 완료 총액</div>
+                <div id="adminDepTotalSales" style="font-size:17px; font-weight:800; color:#0f172a; margin:2px 0;">0원</div>
+                <div id="adminDepSalesCount" style="font-size:11.5px; color:#64748b;">완료 0건</div>
+              </div>
+              <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px 14px;">
+                <div id="adminDepCompanyLabel" style="font-size:11.5px; color:#1d4ed8; font-weight:700;">회사 계좌 입금액 (90%)</div>
+                <div id="adminDepCompanyAmount" style="font-size:17px; font-weight:800; color:#1d4ed8; margin:2px 0;">0원</div>
+                <div style="font-size:11.5px; color:#3b82f6;">회사 계좌 이체 대상</div>
+              </div>
+              <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:12px 14px;">
+                <div id="adminDepKeepLabel" style="font-size:11.5px; color:#059669; font-weight:700;">직원 수수료 보유분 (10%)</div>
+                <div id="adminDepKeepAmount" style="font-size:17px; font-weight:800; color:#059669; margin:2px 0;">0원</div>
+                <div style="font-size:11.5px; color:#10b981;">담당자 수령분</div>
+              </div>
             </div>
-            <div class="dark-sub-panel" style="margin-bottom:0;">
-              <div id="adminDepKeepLabel" class="card-sub">직원 수수료 보유분 (10%)</div>
-              <div id="adminDepKeepAmount" style="font-size:18px; font-weight:800; color:#34d399; margin:4px 0;">0원</div>
-              <div class="card-sub">담당자 수령분</div>
-            </div>
+          </div>
+
+          <h4 style="font-size:15px; font-weight:800; color:#0f172a; margin-bottom:10px;">👤 담당자별 거래 실적 및 예상 지급 급여</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>담당자</th>
+                  <th>완료 건수</th>
+                  <th>판매 정산액 (입금)</th>
+                  <th>매입 정산액 (출금)</th>
+                  <th>총 취급 정산액</th>
+                  <th>예상 지급 급여</th>
+                </tr>
+              </thead>
+              <tbody id="adminStaffStatsBody"></tbody>
+            </table>
           </div>
         </div>
 
-        <h4 style="margin:18px 0 10px;">👤 담당자별 거래 실적 및 예상 지급 급여</h4>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>담당자</th>
-                <th>완료 건수</th>
-                <th>판매 정산액 (입금)</th>
-                <th>매입 정산액 (출금)</th>
-                <th>총 취급 정산액</th>
-                <th>예상 지급 급여</th>
-              </tr>
-            </thead>
-            <tbody id="adminStaffStatsBody"></tbody>
-          </table>
+        <!-- 2. 전체 시세 및 재고 관리 (총괄 관리자 전용) -->
+        <div class="card" id="adminMasterItemsCard" style="background:#ffffff;">
+          <div class="card-header">
+            <div>
+              <div class="card-title">⚙️ [총괄 관리자] 반타블랙 스토어 전체 시세 및 재고 관리</div>
+              <div class="card-sub">매입가, 판매가, 재고 수량을 수정하거나 신규 취급 품목을 등록합니다.</div>
+            </div>
+            <button type="button" class="btn btn-gold btn-sm" id="adminAddItemBtn">+ 스토어 직영 품목 추가</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>소속</th>
+                  <th>층/구분</th>
+                  <th>품목명</th>
+                  <th>설명</th>
+                  <th>매입가(원)</th>
+                  <th>판매가(원)</th>
+                  <th>재고(개)</th>
+                  <th>관리</th>
+                </tr>
+              </thead>
+              <tbody id="adminItemTableBody"></tbody>
+            </table>
+          </div>
         </div>
-      </div>
 
-      <!-- 서브 탭 2: 전체 시세 및 재고 관리 -->
-      <div class="card hidden" id="adminMasterItemsCard">
+        <!-- 3. 직영 담당자 인사 및 보안 코드 관리 (총괄 관리자 전용) -->
+        <div class="card" id="adminMasterManagersCard" style="background:#ffffff; margin-bottom:0;">
+          <div class="card-header">
+            <div>
+              <div class="card-title">👔 [총괄 관리자 전용] 반타블랙 스토어 직영 담당자 인사 관리</div>
+              <div class="card-sub">직책 인사 발령, 12자리 전용 보안 코드 발급/마스킹 조회 및 기기 잠금을 통제합니다.</div>
+            </div>
+            <button type="button" class="btn btn-dark btn-sm" id="adminAddManagerBtn">+ 신규 담당자 임명</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>임명일</th>
+                  <th>직책 / 담당 구역</th>
+                  <th>담당자 성함 (닉네임)</th>
+                  <th>연락처</th>
+                  <th>전용 보안 코드 / 기기</th>
+                  <th>인사 관리</th>
+                </tr>
+              </thead>
+              <tbody id="adminManagerTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =========================================================
+       지하 세계 (MURDERHELP // 지하 물자 조달소)
+       ========================================================= -->
+  <div id="secretView" class="hidden">
+    <main class="container">
+      <section class="secret-banner">
+        <div>
+          <div class="secret-tag">[ AUTHORIZED PERSONNEL ONLY // VERIFIED ]</div>
+          <h1>MURDERHELP // 지하 물자 조달소</h1>
+          <p>모든 거래 기록은 암호화되며 정산 완료 즉시 파기됩니다. 배신 시 모든 코드 권한이 영구 박탈됩니다.</p>
+        </div>
+        <div class="code-active" id="secretStatusBadge">ACCESS: OPERATIVE</div>
+      </section>
+
+      <!-- 지하 관리자 전용 통제 구역 -->
+      <section class="secret-card secret-admin-box hidden" id="secretAdminSection">
         <div class="card-header">
-          <div>
-            <h3 class="card-title">⚙ [총괄 관리자] 반타블랙 스토어 전체 시세 및 재고 관리</h3>
-            <p class="card-sub">매입가, 판매가, 재고 수량을 수정하거나 반자동 시세 계산 및 신규 품목을 등록합니다.</p>
-          </div>
-          <div class="btn-group-inline">
-            <button type="button" class="btn btn-gold btn-sm" id="btnCalcRecommendedPrices" onclick="calculateRecommendedPrices(this)">🔄 추천 시세 계산</button>
-            <button type="button" class="btn btn-green btn-sm" id="btnApplyRecommendedPrices" disabled onclick="applyRecommendedPrices(this)">✅ 선택 시세 일괄 반영 (0개)</button>
-            <button type="button" class="btn btn-gray btn-sm hidden" id="btnCancelRecommendedPrices" onclick="cancelRecommendedPrices()">✖ 계산 취소</button>
-            <button type="button" class="btn btn-dark btn-sm" id="adminAddItemBtn">+ 스토어 직영 품목 추가</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:42px; text-align:center;">선택</th>
-                <th>소속</th>
-                <th>층/구분</th>
-                <th>품목명</th>
-                <th>설명</th>
-                <th>매입가(원) / 추천</th>
-                <th>판매가(원) / 추천</th>
-                <th>재고 (점유칸)</th>
-                <th>마진율 · 상태</th>
-                <th>관리</th>
-              </tr>
-            </thead>
-            <tbody id="adminItemTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 서브 탭 3: 담당자 인사 및 출퇴근 관리 -->
-      <div class="card hidden" id="adminMasterManagersCard">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">👔 [총괄 관리자 전용] 반타블랙 스토어 직영 담당자 인사 관리</h3>
-            <p class="card-sub">직책 인사 발령, 12자리 전용 보안 코드 발급/마스킹 조회 및 기기 잠금을 통제합니다.</p>
-          </div>
-          <button type="button" class="btn btn-gold btn-sm" id="adminAddManagerBtn">+ 신규 담당자 임명</button>
-        </div>
-
-        <!-- 영업시간 설정 에디터 -->
-        <div id="adminBusinessHoursEditor" class="dark-sub-panel gold-accent">
-          <div style="font-size:13px; font-weight:800; color:#fbbf24; margin-bottom:6px;">⏰ 직영 공식 담당자 위젯 — 영업시간 안내 문구 설정</div>
-          <div class="btn-group-inline">
-            <input type="text" id="adminBusinessHoursInput" value="평일 19:00 ~ 02:00 / 주말 유동 운영 (부재 시 예약 접수)" style="flex:1; min-width:240px;" />
-            <button type="button" class="btn btn-gold btn-sm" onclick="saveAdminBusinessHours(this)">💾 영업시간 저장</button>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>임명일</th>
-                <th>직책 / 담당 구역</th>
-                <th>담당자 성함 (닉네임)</th>
-                <th>연락처</th>
-                <th>전용 보안 코드 / 기기</th>
-                <th>인사 관리</th>
-              </tr>
-            </thead>
-            <tbody id="adminManagerTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 서브 탭 4: 도매 협상 · 납품 관리 -->
-      <div class="card hidden" id="adminWholesaleCard"></div>
-    </section>
-
-  </main>
-</div>
-
-<!-- =========================================================
-     3. 지하 물자 조달소 뷰 (MURDERHELP SECRET VIEW)
-     ========================================================= -->
-<div id="secretView" class="hidden">
-  <main class="container">
-    <div class="secret-banner">
-      <div>
-        <div class="secret-tag">[ AUTHORIZED PERSONNEL ONLY // VERIFIED ]</div>
-        <h1>MURDERHELP // 지하 물자 조달소</h1>
-        <p>모든 거래 기록은 암호화되며 정산 완료 즉시 파기됩니다. 배신 시 모든 코드 권한이 영구 박탈됩니다.</p>
-      </div>
-      <div class="code-active" id="secretStatusBadge">ACCESS: OPERATIVE</div>
-    </div>
-
-    <!-- 지하 관리자 전용 통제 패널 -->
-    <div class="hidden" id="secretAdminSection">
-      <section class="secret-card secret-admin-box">
-        <div class="card-header">
-          <h2 class="card-title">⚠ [지하 관리자 전용] 지하 물자 단가 및 잔여 재고 통제</h2>
-          <div class="btn-group-inline">
+          <div class="card-title">⚠️ [지하 관리자 전용] 지하 물자 단가 및 잔여 재고 통제</div>
+          <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-red btn-sm" id="addSecretItemBtn">+ 신규 특수물자 추가</button>
             <button type="button" class="btn btn-gray btn-sm" id="logoutSecretAdminBtn">관리자 잠금</button>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" style="margin-bottom:24px;">
           <table>
             <thead>
               <tr>
@@ -644,11 +544,9 @@
             <tbody id="secretAdminItemTableBody"></tbody>
           </table>
         </div>
-      </section>
 
-      <section class="secret-card secret-admin-box">
         <div class="card-header">
-          <h2 class="card-title">📡 [지하 관리자 전용] 암호화 조달 요청 로그</h2>
+          <div class="card-title">📡 [지하 관리자 전용] 암호화 조달 요청 로그</div>
           <button type="button" class="btn btn-red btn-sm" id="clearSecretLogsBtn">로그 전체 파기</button>
         </div>
         <div class="table-wrap">
@@ -666,356 +564,288 @@
           </table>
         </div>
       </section>
-    </div>
 
-    <section class="secret-card">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">📦 특수 물자 및 설계도 목록</h2>
-          <p class="card-sub">* 현금 또는 검은돈 정산 가능 (단가 및 재고 수정은 지하 관리자 인증 필요)</p>
+      <!-- 특수 물자 목록 -->
+      <section class="secret-card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📦 특수 물자 및 설계도 목록</div>
+            <div class="card-sub">* 현금 또는 검은돈 정산 가능 (단가 및 재고 수정은 지하 관리자 인증 필요)</div>
+          </div>
         </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>등급 코드</th>
-              <th>품목명</th>
-              <th>설명</th>
-              <th>공급 단가(원)</th>
-              <th>잔여 재고</th>
-            </tr>
-          </thead>
-          <tbody id="secretPublicItemTableBody"></tbody>
-        </table>
-      </div>
-    </section>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>등급 코드</th>
+                <th>품목명</th>
+                <th>설명</th>
+                <th>공급 단가(원)</th>
+                <th>잔여 재고</th>
+              </tr>
+            </thead>
+            <tbody id="secretPublicItemTableBody"></tbody>
+          </table>
+        </div>
+      </section>
 
-    <section class="secret-card">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">🔐 암호화 거래 및 접선 요청</h2>
-          <p class="card-sub">* 전송된 전문은 지하 관리자에게만 비공개 수신됩니다.</p>
-        </div>
-      </div>
-      <form id="secretOrderForm">
-        <div class="form-grid">
-          <div class="form-group">
-            <label>조직원 코드명 (또는 익명 호출부호)</label>
-            <input type="text" id="secCaller" required placeholder="예: SHADOW-09" />
-          </div>
-          <div class="form-group">
-            <label>요청 품목 및 수량</label>
-            <input type="text" id="secItem" required placeholder="예: 특수 공구 세트 2개" />
-          </div>
-          <div class="form-group">
-            <label>희망 접선 위치 / 전달 방식</label>
-            <input type="text" id="secDrop" required placeholder="예: 북부 폐창고 뒤편 드롭박스" />
+      <!-- 암호화 거래 및 접선 요청 폼 -->
+      <section class="secret-card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🔐 암호화 거래 및 접선 요청</div>
+            <div class="card-sub">* 전송된 전문은 지하 관리자에게만 비공개 수신됩니다.</div>
           </div>
         </div>
-        <button type="submit" class="btn btn-red">암호화 전문 전송</button>
+        <form id="secretOrderForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="secCaller">조직원 코드명 (또는 익명 호출부호)</label>
+              <input type="text" id="secCaller" required placeholder="예: SHADOW-01" />
+            </div>
+            <div class="form-group">
+              <label for="secItem">요청 품목 및 수량</label>
+              <input type="text" id="secItem" required placeholder="예: 특수 설계도 2개" />
+            </div>
+            <div class="form-group">
+              <label for="secDrop">희망 접선 위치 / 전달 방식</label>
+              <input type="text" id="secDrop" required placeholder="예: 부두 3번 창고 뒤편 드랍" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-red">암호화 전문 전송</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       공용 모달 창 모음
+       ========================================================= -->
+
+  <!-- 1. 단일 품목 거래 예약 모달 -->
+  <div class="modal-backdrop" id="orderModal">
+    <div class="modal-box">
+      <h3>🛒 일반 품목 거래 예약</h3>
+      <p id="orderModalItemInfo" style="font-size:13px; color:#475569; margin-bottom:14px;"></p>
+
+      <form id="orderSubmitForm">
+        <input type="hidden" id="orderType" value="구매 신청" />
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>거래 구분 선택</label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" id="btnOrderBuy" onclick="selectOrderType('구매 신청')" style="padding:10px; border-radius:8px; cursor:pointer; text-align:left; border:2px solid #16a34a; background:#ecfdf5; color:#065f46;">
+              <div style="font-weight:800; font-size:13px;">🛒 매장에서 구매하기</div>
+              <div style="font-size:11px; opacity:0.85;">판매가 기준 · 물품 수령</div>
+            </button>
+            <button type="button" id="btnOrderSell" onclick="selectOrderType('판매 신청')" style="padding:10px; border-radius:8px; cursor:pointer; text-align:left; border:1px solid #cbd5e1; background:#f8fafc; color:#64748b;">
+              <div style="font-weight:800; font-size:13px;">📦 매장에 판매하기</div>
+              <div style="font-size:11px; opacity:0.85;">매입가 기준 · 대금 수령</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="orderQty">수량 (개)</label>
+          <input type="number" id="orderQty" min="1" value="1" required />
+        </div>
+
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label for="orderBuyerName">신청자 (닉네임)</label>
+            <input type="text" id="orderBuyerName" required placeholder="예: 홍길동" />
+          </div>
+          <div class="form-group">
+            <label for="orderBuyerContact">연락처 (인게임 번호)</label>
+            <input type="text" id="orderBuyerContact" required placeholder="예: 123-5678" />
+          </div>
+        </div>
+
+        <div class="receipt-box" style="display:flex; justify-content:space-between; align-items:center; margin:12px 0;">
+          <span>예상 총 정산 금액</span>
+          <strong id="orderTotalAmount" style="font-size:17px; color:#0f172a;">0원</strong>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-gray" data-close="orderModal">취소</button>
+          <button type="submit" class="btn btn-dark">거래 예약 전송</button>
+        </div>
       </form>
-    </section>
-  </main>
-</div>
+    </div>
+  </div>
 
-<!-- =========================================================
-     4. 공용 및 신규 기능 모달 영역 (정적 배치)
-     ========================================================= -->
+  <!-- 2. 쿠팡 스타일 장바구니 일괄 예약 모달 -->
+  <div class="modal-backdrop" id="cartModal">
+    <div class="modal-box" style="max-width:560px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <h3 style="margin:0;">🛒 거래 장바구니 (일괄 예약 신청)</h3>
+        <button type="button" class="btn btn-gray btn-sm" onclick="clearCartItems()">전체 비우기</button>
+      </div>
+      <p style="font-size:12.5px; color:#64748b; margin-bottom:14px;">
+        여러 품목을 한 번에 담아 구매/판매 수량을 조절한 뒤 일괄 예약 신청할 수 있습니다.
+      </p>
 
-<!-- 4-1. 일반 품목 단일 거래 예약 모달 -->
-<div class="modal-backdrop" id="orderModal">
-  <div class="modal-box">
-    <h3>🛒 일반 품목 거래 예약</h3>
-    <p id="orderModalItemInfo" class="card-sub" style="margin-bottom:14px;"></p>
-    <form id="orderSubmitForm">
-      <input type="hidden" id="orderType" value="구매 신청" />
-      <div class="form-group" style="margin-bottom:14px;">
-        <label>거래 구분 선택</label>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <button type="button" id="btnOrderBuy" class="btn" onclick="selectOrderType('구매 신청')" style="padding:10px; text-align:center;">
-            🛒 매장에서 구매하기<br /><span style="font-size:11px; font-weight:400;">판매가 기준 · 물품 수령</span>
-          </button>
-          <button type="button" id="btnOrderSell" class="btn" onclick="selectOrderType('판매 신청')" style="padding:10px; text-align:center;">
-            📦 매장에 판매하기<br /><span style="font-size:11px; font-weight:400;">매입가 기준 · 대금 수령</span>
-          </button>
+      <div id="cartItemsList" style="max-height:260px; overflow-y:auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px; margin-bottom:14px;"></div>
+
+      <div class="receipt-box" style="margin:0 0 14px 0;">
+        <div style="display:flex; justify-content:space-between;">
+          <span>🛒 매장에서 구매 합계 (손님 지불)</span>
+          <strong id="cartBuyTotal" style="color:#059669;">0원</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>📦 매장에 판매 합계 (손님 수령)</span>
+          <strong id="cartSellTotal" style="color:#2563eb;">0원</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; margin-top:6px; padding-top:6px;">
+          <strong>총 거래 품목 수</strong>
+          <strong id="cartTotalCountText">0종 (총 0개)</strong>
         </div>
       </div>
 
-      <div class="form-group" style="margin-bottom:14px;">
-        <label>수량 (개)</label>
-        <input type="number" id="orderQty" min="1" value="1" required />
-        <div id="orderModalSetQuickBar" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
-      </div>
-
-      <label class="anon-check-box" id="orderAnonWrap">
-        <input type="checkbox" id="orderBuyerAnon" />
-        <span>🕵️ <strong>익명 신청</strong> (다른 손님에게 닉네임·연락처 비공개 / 담당자만 확인 가능)</span>
-      </label>
-
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>신청자 (닉네임)</label>
-        <input type="text" id="orderBuyerName" required placeholder="인게임 닉네임 입력" />
-      </div>
-      <div class="form-group" style="margin-bottom:14px;">
-        <label>연락처 (인게임 번호)</label>
-        <input type="text" id="orderBuyerContact" required placeholder="예: 010-1234-5678" />
-      </div>
-
-      <div class="dark-sub-panel" style="display:flex; justify-content:space-between; align-items:center;">
-        <span>예상 총 정산 금액</span>
-        <strong id="orderTotalAmount">0원</strong>
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-gray" data-close="orderModal">취소</button>
-        <button type="submit" class="btn btn-gold">거래 예약 전송</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- 4-2. 장바구니 일괄 예약 모달 -->
-<div class="modal-backdrop" id="cartModal">
-  <div class="modal-box" style="max-width:560px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-      <h3 style="margin:0;">🛒 거래 장바구니 (일괄 예약 신청)</h3>
-      <button type="button" class="btn btn-red btn-sm" onclick="clearCartItems()">전체 비우기</button>
+      <form id="cartSubmitForm">
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label for="cartBuyerName">신청자 (닉네임)</label>
+            <input type="text" id="cartBuyerName" required placeholder="예: 홍길동" />
+          </div>
+          <div class="form-group">
+            <label for="cartBuyerContact">연락처 (인게임 번호)</label>
+            <input type="text" id="cartBuyerContact" required placeholder="예: 123-5678" />
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-gray" data-close="cartModal">닫기</button>
+          <button type="submit" class="btn btn-gold">일괄 거래 예약 전송</button>
+        </div>
+      </form>
     </div>
-    <p class="card-sub" style="margin-bottom:12px;">여러 품목을 한 번에 담아 구매/판매 수량을 조절한 뒤 일괄 예약 신청할 수 있습니다.</p>
+  </div>
 
-    <!-- 예산/레시피 역산 자동 담기 박스 -->
-    <div id="customerReverseCalcBox" class="dark-sub-panel"></div>
+  <!-- 3. 신규 취급 품목 등록 모달 -->
+  <div class="modal-backdrop" id="addItemModal">
+    <div class="modal-box">
+      <h3>➕ 신규 취급 품목 등록</h3>
+      <p id="addItemOwnerLabel" style="font-size:13px; color:#64748b; margin-bottom:14px;"></p>
 
-    <!-- 장바구니 품목 목록 -->
-    <div id="cartItemsList" style="margin-bottom:14px;"></div>
+      <form id="newItemForm">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="newItemFloor">층/구분</label>
+          <select id="newItemFloor">
+            <option value="1F 원자재관">1F 원자재관</option>
+            <option value="2F 정밀부품관">2F 정밀부품관</option>
+            <option value="3F 명품관">3F 명품관</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="newItemName">품목명</label>
+          <input type="text" id="newItemName" required placeholder="예: 고급 철 주괴" />
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="newItemDesc">품목 설명</label>
+          <input type="text" id="newItemDesc" required placeholder="예: 1세트(100개) 단위 거래" />
+        </div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label for="newItemBuy">매입가(원)</label>
+            <input type="number" id="newItemBuy" min="0" value="3000" required />
+          </div>
+          <div class="form-group">
+            <label for="newItemSell">판매가(원)</label>
+            <input type="number" id="newItemSell" min="0" value="4500" required />
+          </div>
+          <div class="form-group">
+            <label for="newItemStock">초기 재고(개)</label>
+            <input type="number" id="newItemStock" min="0" value="50" required />
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-gray" data-close="addItemModal">취소</button>
+          <button type="submit" class="btn btn-dark">품목 등록</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-    <!-- 합계 요약 -->
-    <div class="dark-sub-panel" style="font-size:13px;">
-      <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-        <span>🛒 매장에서 구매 합계 (손님 지불)</span>
-        <strong id="cartBuyTotal" style="color:#34d399;">0원</strong>
-      </div>
-      <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-        <span>📦 매장에 판매 합계 (손님 수령)</span>
-        <strong id="cartSellTotal" style="color:#60a5fa;">0원</strong>
-      </div>
-      <div style="display:flex; justify-content:space-between;">
-        <strong>총 거래 품목 수</strong>
-        <strong id="cartTotalCountText">0종 (총 0개)</strong>
-      </div>
-      <div id="cartNetDiffRow" style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px dashed #3f3f46; font-size:14px;">
-        <strong id="cartNetDiffLabel" style="color:#fbbf24;">최종 정산 차액</strong>
-        <strong id="cartNetDiffValue" style="font-size:16px; color:#fbbf24;">0원</strong>
+  <!-- 4. 영수증 / 결과 안내 모달 -->
+  <div class="modal-backdrop" id="receiptModal">
+    <div class="modal-box">
+      <div style="font-size:12px; font-weight:800; color:#b48a3e; margin-bottom:4px;">접수 완료</div>
+      <h3 id="receiptTitle">처리가 완료되었습니다</h3>
+      <div class="receipt-box" id="receiptContent">아래 내역이 시스템에 안전하게 기록되었습니다.</div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" class="btn btn-dark" data-close="receiptModal">확인</button>
       </div>
     </div>
-
-    <form id="cartSubmitForm">
-      <label class="anon-check-box" id="cartAnonWrap">
-        <input type="checkbox" id="cartBuyerAnon" />
-        <span>🕵️ <strong>익명 신청</strong> (다른 손님에게 닉네임·연락처 비공개 / 담당자만 확인 가능)</span>
-      </label>
-
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>신청자 (닉네임)</label>
-        <input type="text" id="cartBuyerName" required placeholder="인게임 닉네임 입력" />
-      </div>
-      <div class="form-group" style="margin-bottom:14px;">
-        <label>연락처 (인게임 번호)</label>
-        <input type="text" id="cartBuyerContact" required placeholder="예: 010-1234-5678" />
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-gray" data-close="cartModal">닫기</button>
-        <button type="submit" class="btn btn-gold">일괄 거래 예약 전송</button>
-      </div>
-    </form>
   </div>
-</div>
 
-<!-- 4-3. [신규 1번 기능] 내 신청 내역 원클릭 조회 모달 -->
-<div class="modal-backdrop" id="myOrdersModal">
-  <div class="modal-box" style="max-width:540px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-      <h3 style="margin:0;">📋 내 거래 신청 현황 조회</h3>
-      <button type="button" class="btn btn-gray btn-sm" data-close="myOrdersModal">✕ 닫기</button>
-    </div>
-    <p class="card-sub" style="margin-bottom:14px;">현재 기기에서 신청한 예약 번호(TR / GRP)의 실시간 진행 상태와 배정 담당자를 바로 확인합니다.</p>
-    <div id="myOrdersModalList"></div>
-  </div>
-</div>
-
-<!-- 4-4. [신규 3번 기능] 직원 간 보유 재고 인계 모달 -->
-<div class="modal-backdrop" id="stockTransferModal">
-  <div class="modal-box">
-    <h3>🔄 동료 직원에게 보유 재고 인계</h3>
-    <p class="card-sub" style="margin-bottom:14px;">전체 매장 재고는 유지되며, 본인이 보관 중인 개인 분산 재고만 선택한 동료에게 즉시 이전됩니다.</p>
-    <form id="stockTransferForm">
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>인계할 보유 품목 선택</label>
-        <select id="transferItemSelect" required></select>
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>물건을 전달받을 동료 직원</label>
-        <select id="transferTargetStaffSelect" required></select>
-      </div>
+  <!-- 5. 스토어 직영 담당자 배정 모달 -->
+  <div class="modal-backdrop" id="assignManagerModal">
+    <div class="modal-box">
+      <h3>👔 스토어 직영 담당자 배정</h3>
+      <p id="assignOrderInfo" style="font-size:13px; color:#475569; margin-bottom:14px;"></p>
       <div class="form-group" style="margin-bottom:16px;">
-        <label>인계 수량 (개)</label>
-        <input type="number" id="transferQtyInput" min="1" value="1" required />
+        <label for="assignManagerSelect">배정할 공식 담당자 선택</label>
+        <select id="assignManagerSelect"></select>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-gray" data-close="stockTransferModal">취소</button>
-        <button type="submit" class="btn btn-gold">재고 인계 확정</button>
+        <button type="button" class="btn btn-gray" data-close="assignManagerModal">취소</button>
+        <button type="button" class="btn btn-green" id="confirmAssignBtn">배정 및 거래승인</button>
       </div>
-    </form>
+    </div>
   </div>
-</div>
 
-<!-- 4-5. 신규 취급 품목 등록 모달 -->
-<div class="modal-backdrop" id="addItemModal">
-  <div class="modal-box">
-    <h3>➕ 신규 취급 품목 등록</h3>
-    <p id="addItemOwnerLabel" class="card-sub" style="margin-bottom:14px;"></p>
-    <form id="newItemForm">
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>층/구분</label>
-        <select id="newItemFloor">
-          <option value="1F 원자재관">1F 원자재관</option>
-          <option value="2F 정밀부품관">2F 정밀부품관</option>
-          <option value="3F 명품관">3F 명품관</option>
-        </select>
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>품목명</label>
-        <input type="text" id="newItemName" required placeholder="예: 고급 철주괴" />
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>품목 설명</label>
-        <input type="text" id="newItemDesc" required placeholder="예: 제련소 가공 1차 주괴" />
-      </div>
-      <div class="form-grid" style="margin-bottom:12px;">
-        <div class="form-group">
-          <label>매입가(원)</label>
-          <input type="number" id="newItemBuy" value="3000" min="0" required />
-        </div>
-        <div class="form-group">
-          <label>판매가(원)</label>
-          <input type="number" id="newItemSell" value="4500" min="0" required />
-        </div>
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>초기 재고(개)</label>
-        <input type="number" id="newItemStock" value="50" min="0" required />
+  <!-- 6. 공지 / 모집공고 작성 및 수정 모달 -->
+  <div class="modal-backdrop hidden" id="noticeWriteModal">
+    <div class="modal-box" style="max-width:540px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0;">✍️ 공지 / 모집공고 작성</h3>
+        <button type="button" class="btn btn-gray btn-sm" onclick="closeNoticeWriteModal()">✕</button>
       </div>
 
-      <div class="slot-config-grid" id="newItemStackSizeWrap">
-        <div class="form-group" style="margin:0;">
-          <label style="color:#fbbf24;">📦 1칸(1세트) 최대 수량</label>
-          <input type="number" id="newItemStackSize" min="1" value="15" required placeholder="예: 15, 50, 100" />
-          <span style="font-size:11px; color:#a1a1aa;">인벤토리 1슬롯당 들어가는 개수</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+        <div class="form-group" style="flex:1; min-width:160px;">
+          <label for="noticeInputCategory">게시판 구분</label>
+          <select id="noticeInputCategory">
+            <option value="공지사항">📢 공지사항</option>
+            <option value="모집공고">🤝 모집공고</option>
+          </select>
         </div>
-        <div class="form-group" style="margin:0;">
-          <label style="color:#34d399;">🗄️ 창고 적정 보유 칸 수</label>
-          <input type="number" id="newItemTargetSlots" min="1" value="20" required placeholder="예: 20" />
-          <span style="font-size:11px; color:#a1a1aa;">적정 칸 수 초과 시 할인·매입중단 판단</span>
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#b45309; cursor:pointer; padding-top:18px;">
+          <input type="checkbox" id="noticeInputPinned" /> 📌 상단 필독 고정
+        </label>
+      </div>
+
+      <div class="form-group" style="margin-bottom:12px;">
+        <label for="noticeInputTitle">제목</label>
+        <input type="text" id="noticeInputTitle" placeholder="공지 또는 모집공고 제목을 입력하세요" />
+      </div>
+
+      <div class="form-group" style="margin-bottom:12px;">
+        <label for="noticeInputContent">본문 내용 (디스코드 양식 붙여넣기 가능)</label>
+        <textarea id="noticeInputContent" rows="6" placeholder="내용을 입력하세요..."></textarea>
+      </div>
+
+      <div class="form-group" style="margin-bottom:16px;">
+        <label>🖼️ 포스터 이미지 첨부 (선택 - 둘 중 하나 선택)</label>
+        <div style="display:flex; gap:16px; font-size:13px; margin-bottom:6px;">
+          <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="radio" name="noticeImgMode" value="file" checked onchange="toggleNoticeImageInput()" /> PC에서 파일 직접 업로드
+          </label>
+          <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="radio" name="noticeImgMode" value="url" onchange="toggleNoticeImageInput()" /> 이미지 링크(URL) 붙여넣기
+          </label>
         </div>
+        <input type="file" id="noticeInputFile" accept="image/*" />
+        <input type="text" id="noticeInputUrl" class="hidden" placeholder="https://example.com/poster.png" />
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-gray" data-close="addItemModal">취소</button>
-        <button type="submit" class="btn btn-gold">품목 등록</button>
+        <button type="button" class="btn btn-gray" onclick="closeNoticeWriteModal()">취소</button>
+        <button type="button" class="btn btn-dark" id="submitNoticeBtn" onclick="submitStoreNotice()">등록하기</button>
       </div>
-    </form>
-  </div>
-</div>
-
-<!-- 4-6. 담당자 배정 모달 -->
-<div class="modal-backdrop" id="assignManagerModal">
-  <div class="modal-box">
-    <h3>👔 스토어 직영 담당자 배정</h3>
-    <p id="assignOrderInfo" class="card-sub" style="margin-bottom:14px;"></p>
-    <div class="form-group" style="margin-bottom:16px;">
-      <label>배정할 공식 담당자 선택</label>
-      <select id="assignManagerSelect"></select>
-    </div>
-    <div style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn btn-gray" data-close="assignManagerModal">취소</button>
-      <button type="button" class="btn btn-gold" id="confirmAssignBtn">배정 및 거래승인</button>
     </div>
   </div>
-</div>
 
-<!-- 4-7. 처리 담당자 변경(인계) 모달 -->
-<div class="modal-backdrop" id="reassignHandlerModal">
-  <div class="modal-box">
-    <h3>🔄 처리 담당자 변경</h3>
-    <p id="reassignOrderInfo" class="card-sub" style="margin-bottom:14px;"></p>
-    <div class="form-group" style="margin-bottom:16px;">
-      <label>새로 인계받을 공식 담당자 선택</label>
-      <select id="reassignManagerSelect"></select>
-    </div>
-    <div style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn btn-gray" data-close="reassignHandlerModal">취소</button>
-      <button type="button" class="btn btn-gold" id="confirmReassignBtn">담당자 변경 확정</button>
-    </div>
-  </div>
-</div>
-
-<!-- 4-8. 공지 / 모집공고 작성 모달 -->
-<div class="modal-backdrop hidden" id="noticeWriteModal">
-  <div class="modal-box" style="max-width:540px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h3 style="margin:0;">✍ 공지 / 모집공고 작성</h3>
-      <button type="button" class="btn btn-gray btn-sm" onclick="closeNoticeWriteModal()">✕</button>
-    </div>
-    <div class="form-group" style="margin-bottom:12px;">
-      <label>게시판 구분</label>
-      <select id="noticeInputCategory">
-        <option value="공지사항">📢 공지사항</option>
-        <option value="모집공고">🤝 모집공고</option>
-      </select>
-    </div>
-    <label class="anon-check-box">
-      <input type="checkbox" id="noticeInputPinned" />
-      <span>📌 상단 필독 고정</span>
-    </label>
-    <div class="form-group" style="margin-bottom:12px;">
-      <label>제목</label>
-      <input type="text" id="noticeInputTitle" placeholder="제목을 입력하세요" />
-    </div>
-    <div class="form-group" style="margin-bottom:12px;">
-      <label>본문 내용 (디스코드 양식 붙여넣기 가능)</label>
-      <textarea id="noticeInputContent" rows="6" placeholder="내용을 입력하세요"></textarea>
-    </div>
-    <div class="form-group" style="margin-bottom:14px;">
-      <label>🖼 포스터 이미지 첨부 (선택 - 둘 중 하나 선택)</label>
-      <div class="btn-group-inline" style="margin-bottom:6px;">
-        <label style="font-weight:400; cursor:pointer;"><input type="radio" name="noticeImgMode" value="file" checked onchange="toggleNoticeImageInput()" /> PC에서 파일 직접 업로드</label>
-        <label style="font-weight:400; cursor:pointer;"><input type="radio" name="noticeImgMode" value="url" onchange="toggleNoticeImageInput()" /> 이미지 링크(URL) 붙여넣기</label>
-      </div>
-      <input type="file" id="noticeInputFile" accept="image/*" />
-      <input type="text" id="noticeInputUrl" class="hidden" placeholder="https://..." />
-    </div>
-    <div style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn btn-gray" onclick="closeNoticeWriteModal()">취소</button>
-      <button type="button" class="btn btn-gold" id="submitNoticeBtn" onclick="submitStoreNotice()">등록하기</button>
-    </div>
-  </div>
-</div>
-
-<!-- 4-9. 공용 처리 완료 영수증 모달 -->
-<div class="modal-backdrop" id="receiptModal">
-  <div class="modal-box">
-    <span class="badge badge-approved" style="margin-bottom:8px;">접수 완료</span>
-    <h3 id="receiptTitle">처리가 완료되었습니다</h3>
-    <p class="card-sub">아래 내역이 시스템에 안전하게 기록되었습니다.</p>
-    <div class="receipt-box" id="receiptContent"></div>
-    <div style="display:flex; justify-content:flex-end;">
-      <button type="button" class="btn btn-gold" data-close="receiptModal">확인</button>
-    </div>
-  </div>
-</div>
-
-<script src="./app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

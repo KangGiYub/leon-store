@@ -5,7 +5,6 @@
   --bg: #0a0a0c;
   --card: #131316;
   --surface: #18181b;
-  --surface-deep: #09090b;
   --border: #27272a;
   --border-light: #3f3f46;
   --text: #f4f4f5;
@@ -14,13 +13,9 @@
   --navy-light: #1e293b;
   --gold: #c8a252;
   --gold-dark: #a68238;
-  --gold-bright: #fbbf24;
   --green: #16a34a;
-  --green-bright: #34d399;
   --red: #dc2626;
-  --red-bright: #f87171;
   --blue: #2563eb;
-  --blue-bright: #60a5fa;
   /* 지하 세계(MURDERHELP) 테마 */
   --dark-bg: #09090b;
   --dark-card: #121216;
@@ -248,7 +243,7 @@ nav {
 }
 
 /* =========================================================
-   3. 풀와이드 다크 럭셔리 히어로 배너
+   3. 풀와이드 다크 럭셔리 히어로 배너 (황금 비율 & 엠블럼 보호)
    ========================================================= */
 .hero-banner-full {
   position: relative;
@@ -522,7 +517,7 @@ nav {
 
 .floor-guide-card.active .floor-guide-badge {
   background: rgba(200, 162, 82, 0.25);
-  color: var(--gold-bright);
+  color: #fbbf24;
 }
 
 .floor-guide-title {
@@ -556,7 +551,7 @@ nav {
 
 .floor-guide-card.active .floor-guide-footer {
   border-top-color: #3f3f46;
-  color: var(--gold-bright);
+  color: #fbbf24;
 }
 
 /* =========================================================
@@ -639,13 +634,6 @@ tr:hover td {
 .btn-gray:hover:not(:disabled) { background: #3f3f46; color: #fff; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 
-.btn-group-inline {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -708,7 +696,7 @@ textarea:focus {
   background: var(--card);
   border: 1px solid var(--border-light);
   border-radius: 12px;
-  max-width: 500px;
+  max-width: 480px;
   width: 100%;
   padding: 26px;
   color: var(--text);
@@ -735,101 +723,21 @@ textarea:focus {
   line-height: 1.7;
 }
 
+#orderModal #orderTotalAmount,
 #orderTotalAmount {
-  color: var(--green-bright) !important;
+  color: #34d399 !important;
   font-size: 18px !important;
   font-weight: 800 !important;
 }
 
-/* =========================================================
-   7. 공용 유틸리티 박스 & 리팩토링 신규 UI 컴포넌트
-   ========================================================= */
-.anon-check-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 12px;
-  padding: 9px 11px;
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  font-size: 12.5px;
-  color: #e4e4e7;
-  cursor: pointer;
-}
-
-.anon-check-box input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--gold);
-  cursor: pointer;
-}
-
-.dark-sub-panel {
-  background: var(--surface-deep);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 14px;
-  margin-bottom: 14px;
-}
-
-.dark-sub-panel.gold-accent {
-  border-left: 4px solid var(--gold);
-}
-
-.fav-star-btn {
-  background: transparent;
-  border: none;
-  font-size: 16px;
-  cursor: pointer;
-  padding: 2px 5px;
-  line-height: 1;
-  transition: transform 0.15s;
-}
-
-.fav-star-btn:hover {
-  transform: scale(1.2);
-}
-
-.fav-item-row {
-  background: rgba(200, 162, 82, 0.06);
-}
-
-.my-order-card {
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  border-left: 4px solid var(--gold);
-  border-radius: 8px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
-}
-
-.slot-config-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 12px 0;
-  padding: 12px;
-  background: var(--surface-deep);
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-}
-
-.craft-recipe-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 12px;
-}
-
-.craft-recipe-card {
-  background: var(--surface-deep);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 16px;
+#orderModal div[style*="background"] {
+  background: var(--surface) !important;
+  border-color: var(--border-light) !important;
+  color: var(--text) !important;
 }
 
 /* =========================================================
-   8. 왼쪽 고정 직영 공식 담당자 위젯
+   7. 왼쪽 고정 직영 공식 담당자 위젯
    ========================================================= */
 .floating-manager-box {
   position: fixed;
@@ -892,91 +800,7 @@ textarea:focus {
 }
 
 /* =========================================================
-   9. 관리자 패널 서브 탭 & 반자동 시세 뱃지
-   ========================================================= */
-.admin-sub-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-  margin-bottom: 18px;
-  background: var(--surface-deep);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px;
-}
-
-.admin-sub-tab-btn {
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  color: var(--muted);
-  padding: 11px 14px;
-  border-radius: 8px;
-  font-size: 13.5px;
-  font-weight: 800;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.15s;
-}
-
-.admin-sub-tab-btn:hover {
-  background: #27272a;
-  color: #ffffff;
-}
-
-.admin-sub-tab-btn.active {
-  background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
-  border-color: var(--gold);
-  color: var(--gold-bright);
-  box-shadow: 0 0 12px rgba(200, 162, 82, 0.2);
-}
-
-.price-rec-badge {
-  display: block;
-  margin-top: 4px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--gold-bright);
-  font-family: monospace;
-}
-
-.margin-pill-safe {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 800;
-  background: rgba(16, 185, 129, 0.16);
-  color: var(--green-bright);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-.margin-pill-lock {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 800;
-  background: rgba(200, 162, 82, 0.15);
-  color: var(--gold-bright);
-  border: 1px solid rgba(200, 162, 82, 0.35);
-}
-
-.margin-pill-warn {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 800;
-  background: rgba(239, 68, 68, 0.16);
-  color: var(--red-bright);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-}
-
-/* =========================================================
-   10. 인라인 밝은 배경 다크 보정 (관리자 · 직원 · 공지사항)
+   8. 인라인 밝은 배경 다크 보정 (관리자 패널 · 직원 단말기 · 공지사항)
    ========================================================= */
 #adminSection [style*="background"],
 #staffWorkPanel [style*="background"],
@@ -1040,7 +864,7 @@ textarea:focus {
 }
 
 /* =========================================================
-   11. 지하 세계 (MURDERHELP // 지하 물자 조달소)
+   9. 지하 세계 (MURDERHELP // 지하 물자 조달소)
    ========================================================= */
 body.secret-mode {
   background-color: var(--dark-bg);
@@ -1089,7 +913,7 @@ body.secret-mode header {
 
 .code-active {
   background: rgba(220, 38, 38, 0.15);
-  color: var(--red-bright);
+  color: #f87171;
   border: 1px solid #991b1b;
   padding: 8px 16px;
   border-radius: 6px;
@@ -1121,7 +945,7 @@ body.secret-mode header {
 .secret-card label { color: var(--muted); }
 
 /* =========================================================
-   12. 반응형 미디어 쿼리 및 애니메이션
+   10. 반응형 미디어 쿼리 및 애니메이션
    ========================================================= */
 @media (max-width: 1620px) {
   .floating-manager-box {
@@ -1152,10 +976,6 @@ body.secret-mode header {
 @media (max-width: 900px) {
   .floor-guide-grid {
     grid-template-columns: 1fr;
-  }
-
-  .admin-sub-tabs {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -1193,11 +1013,6 @@ body.secret-mode header {
     width: 100%;
     padding: 13px 16px;
   }
-
-  .admin-sub-tabs,
-  .slot-config-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @keyframes fadeIn {
@@ -1209,4 +1024,95 @@ body.secret-mode header {
     opacity: 1;
     transform: translateY(0);
   }
+}
+/* =========================================================
+   11. 관리자 패널 3개 서브 탭 UI (스크롤 압박 해소)
+   ========================================================= */
+.admin-sub-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+  background: #09090b;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.admin-sub-tab-btn {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  color: var(--muted);
+  padding: 11px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.15s;
+}
+
+.admin-sub-tab-btn:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.admin-sub-tab-btn.active {
+  background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+  border-color: var(--gold);
+  color: #fbbf24;
+  box-shadow: 0 0 12px rgba(200, 162, 82, 0.2);
+}
+
+@media (max-width: 768px) {
+  .admin-sub-tabs {
+    grid-template-columns: 1fr;
+  }
+}
+/* =========================================================
+   12. 반자동 시세 추천가 뱃지 & 마진율 상태 알약 스타일 (4단계)
+   ========================================================= */
+.price-rec-badge {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fbbf24;
+  font-family: monospace;
+}
+
+.margin-pill-safe {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.margin-pill-lock {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(200, 162, 82, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(200, 162, 82, 0.35);
+}
+
+.margin-pill-warn {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
 }

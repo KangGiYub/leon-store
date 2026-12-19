@@ -2016,3 +2016,39 @@ window.toggleStockLogs = function () {
   const wrap = document.getElementById('staffStockLogsWrap');
   if (wrap) wrap.classList.toggle('hidden', !isStockLogOpen);
 };
+// =========================================================
+// [추가 연결] 관리자 패널 내부 버튼 및 staff_code 컬럼 매핑
+// =========================================================
+window.renderAdminManagersAndApplies = function () {
+  const tbody = document.getElementById('adminManagerTableBody');
+  if (tbody) {
+    tbody.innerHTML = state.adminManagers.map(m => {
+      const codeVal = m.staff_code || m.login_code || '-';
+      const cols = [
+        '<strong>' + escapeHTML(m.name) + '</strong>',
+        escapeHTML(m.role),
+        escapeHTML(m.contact || '-'),
+        '<code style="color:#fbbf24;">' + escapeHTML(codeVal) + '</code>',
+        '<div class="btn-group-inline"><button type="button" class="btn btn-gold btn-sm" onclick="reissueStaffCode(' + Number(m.id) + ')">코드 재발급</button><button type="button" class="btn btn-red btn-sm" onclick="removeManager(' + Number(m.id) + ')">해임</button></div>'
+      ];
+      return '<' + 'tr>' + cols.map(c => '<' + 'td>' + c + '<' + '/td>').join('') + '<' + '/tr>';
+    }).join('');
+  }
+};
+
+window.copyIncentiveReport = function () {
+  const tbody = document.getElementById('adminSettlementTableBody');
+  if (!tbody) return;
+  navigator.clipboard.writeText(tbody.innerText.trim()).then(() => {
+    showToastAlert('📋 급여/인센티브 정산표가 복사되었습니다!');
+  });
+};
+
+window.saveBusinessHours = async function () {
+  const inp = document.getElementById('adminBusinessHoursInput');
+  const authCode = state.adminCodeToken || (canManageStoreItems() ? (state.staffCodeToken || '') : '');
+  if (!inp || !authCode) return;
+  await db.rpc('save_store_setting_secure', { p_admin_code: authCode, p_key: 'business_hours', p_value: inp.value.trim() });
+  await fetchSurfaceData();
+  showToastAlert('⏰ 영업시간 안내 문구가 저장되었습니다!');
+};

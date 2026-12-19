@@ -7288,3 +7288,204 @@ updateOrderStatus = async function (orderCode, status) {
     decorateFloorItemStars();
   });
 })();
+// =========================================================
+// [신규 기능] 관리자 패널 연동형 접속 안내 팝업 (오늘 하루 보지 않기)
+// =========================================================
+(function initDynamicWelcomePopupModule() {
+  const HIDE_KEY = 'vb_hide_dynamic_popup_v1';
+  const DEFAULT_DATA = {
+    enabled: true,
+    version: '2026-12-19-init',
+    title: '📢 반타블랙 스토어 편의 기능 업데이트 안내',
+    body:
+      '⭐ 단골 품목 즐겨찾기 로비 고정\n' +
+      '각 층 시세표에서 품목 왼쪽의 ☆ 별표를 누르면 전체 층별안내 로비 상단에 고정됩니다.\n\n' +
+      '📋 내 거래 신청 현황 원클릭 조회\n' +
+      '우측 상단 [📋 내 신청 조회] 버튼으로 내 예약 상태와 담당자 연락처를 바로 확인하세요.\n\n' +
+      '🛒 장바구니 일괄 신청 & 1세트 단위 선택\n' +
+      '여러 품목을 한 번에 담고 1세트 / +5세트 버튼으로 빠르게 수량을 입력할 수 있습니다.'
+  };
+
+  function getTodayStr() {
+    const now = new Date();
+    return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  }
+
+  // 1. Supabase store_settings에서 팝업 설정 불러오기 & 손님 화면 띄우기
+  async function loadAndShowWelcomePopup() {
+    let cfg = { ...DEFAULT_DATA };
+    try {
+      const { data } = await db.from('store_settings').select('value').eq('key', 'welcome_popup_config').maybeSingle();
+      if (data && data.value) {
+        const parsed = JSON.parse(data.value);
+        cfg = { ...cfg, ...parsed };
+      }
+    } catch (e) {}
+
+    window._currentWelcomePopupCfg = cfg;
+    syncPopupEditorFields(cfg);
+
+    if (!cfg.enabled || !cfg.title) return;
+
+    // 오늘 하루 보지 않기 체크 여부 확인 (새로 저장된 버전이면 다시 표시)
+    try {
+      const hidden = JSON.parse(localStorage.getItem(HIDE_KEY) || 'null');
+      if (hidden && hidden.date === getTodayStr() && hidden.version === cfg.version) {
+        return;
+      }
+    } catch (e) {}
+
+    if (document.getElementById('welcomePatchPopupModal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'welcomePatchPopupModal';
+    modal.className = 'modal-backdrop show';
+    modal.style.zIndex = '10000';
+    modal.innerHTML =
+      '<div class="modal-box" style="max-width:500px; border:1px solid #c8a252; box-shadow:0 20px 40px rgba(0,0,0,0.85);">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">' +
+          '<span class="badge badge-shop" style="font-size:11.5px;">✨ VANTABLACK STORE NOTICE</span>' +
+          '<button type="button" onclick="closeDynamicWelcomePopup()" style="background:transparent; border:none; color:#a1a1aa; font-size:18px; cursor:pointer;">✕</button>' +
+        '</div>' +
+        '<h3 style="margin-bottom:10px; color:#ffffff; line-height:1.4;">' + escapeHTML(cfg.title) + '</h3>' +
+        '<div style="background:#18181b; border:1px solid #27272a; border-left:3px solid #c8a252; border-radius:8px; padding:14px 16px; margin-bottom:16px; font-size:13px; color:#e4e4e7; line-height:1.65; white-space:pre-line; max-height:340px; overflow-y:auto;">' +
+          escapeHTML(cfg.body) +
+        '</div>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; padding-top:12px; border-top:1px solid #27272a; gap:10px; flex-wrap:wrap;">' +
+          '<label style="display:flex; align-items:center; gap:7px; font-size:12.5px; color:#a1a1aa; cursor:pointer; user-select:none;">' +
+            '<input type="checkbox" id="patchPopupHideTodayChk" style="width:15px; height:15px; accent-color:#c8a252; cursor:pointer;" />' +
+            '오늘 하루 보지 않기' +
+          '</label>' +
+          '<button type="button" class="btn btn-gold" onclick="closeDynamicWelcomePopup()">확인하고 이용하기</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+  }
+
+  window.closeDynamicWelcomePopup = function () {
+    const chk = document.getElementById('patchPopupHideTodayChk');
+    const cfg = window._currentWelcomePopupCfg || DEFAULT_DATA;
+    if (chk && chk.checked) {
+      try {
+        localStorage.setItem(HIDE_KEY, JSON.stringify({ date: getTodayStr(), version: cfg.version }));
+      } catch (e) {}
+    }
+    document.getElementById('welcomePatchPopupModal')?.remove();
+  };
+
+  // 2. 지배인·매니저 관리 패널 내부에 [접속 안내 팝업 설정] 편집 카드 자동 삽입
+  function injectPopupEditorToAdminPanel() {
+    const adminSec = document.getElementById('adminSection');
+    if (!adminSec || document.getElementById('adminWelcomePopupEditorCard')) return;
+
+    const card = document.createElement('div');
+    card.id = 'adminWelcomePopupEditorCard';
+    card.className = 'card';
+    card.style.cssText = 'margin-top:18px; border-left:4px solid #c8a252;';
+    card.innerHTML =
+      '<div class="card-header" style="margin-bottom:12px;">' +
+        '<div>' +
+          '<div class="card-title">📣 홈페이지 접속 안내 팝업 설정 (패치·이벤트 공지)</div>' +
+          '<div class="card-sub">저장 즉시 모든 방문자에게 팝업이 노출되며, 새로 저장 시 기존 [오늘 하루 보지 않기]가 초기화됩니다.</div>' +
+        '</div>' +
+        '<label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#fbbf24; cursor:pointer;">' +
+          '<input type="checkbox" id="admPopupEnabledChk" checked style="width:16px; height:16px; accent-color:#c8a252;" />' +
+          '팝업 활성화(ON)' +
+        '</label>' +
+      '</div>' +
+      '<div class="form-group" style="margin-bottom:10px;">' +
+        '<label>팝업 제목</label>' +
+        '<input type="text" id="admPopupTitleInput" placeholder="예: 📢 반타블랙 스토어 신규 기능 및 시세 안내" />' +
+      '</div>' +
+      '<div class="form-group" style="margin-bottom:12px;">' +
+        '<label>팝업 본문 내용 (줄바꿈 그대로 반영)</label>' +
+        '<textarea id="admPopupBodyInput" rows="5" placeholder="손님들께 안내할 업데이트 소식이나 이용 팁을 입력하세요."></textarea>' +
+      '</div>' +
+      '<div class="btn-group-inline" style="justify-content:flex-end;">' +
+        '<button type="button" class="btn btn-dark btn-sm" onclick="previewWelcomePopupAdmin()">👁 미리보기</button>' +
+        '<button type="button" class="btn btn-gold" onclick="saveWelcomePopupConfig()">💾 팝업 내용 저장 및 배포</button>' +
+      '</div>';
+
+    adminSec.appendChild(card);
+    if (window._currentWelcomePopupCfg) syncPopupEditorFields(window._currentWelcomePopupCfg);
+  }
+
+  function syncPopupEditorFields(cfg) {
+    const enEl = document.getElementById('admPopupEnabledChk');
+    const tiEl = document.getElementById('admPopupTitleInput');
+    const boEl = document.getElementById('admPopupBodyInput');
+    if (enEl) enEl.checked = Boolean(cfg.enabled);
+    if (tiEl && !tiEl.dataset.dirty) tiEl.value = cfg.title || '';
+    if (boEl && !boEl.dataset.dirty) boEl.value = cfg.body || '';
+  }
+
+  window.previewWelcomePopupAdmin = function () {
+    const title = document.getElementById('admPopupTitleInput')?.value.trim() || DEFAULT_DATA.title;
+    const body = document.getElementById('admPopupBodyInput')?.value.trim() || DEFAULT_DATA.body;
+    window._currentWelcomePopupCfg = { enabled: true, version: 'preview-' + Date.now(), title, body };
+    try { localStorage.removeItem(HIDE_KEY); } catch (e) {}
+    loadAndShowWelcomePopup();
+  };
+
+  window.saveWelcomePopupConfig = async function () {
+    const isMgr = Boolean(state.adminCodeToken) || Boolean(
+      state.currentStaff?.role && (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'))
+    );
+    const authCode = state.adminCodeToken || (isMgr ? (state.staffCodeToken || '') : '');
+    if (!authCode) {
+      alert('총괄 관리자 또는 지배인·매니저 권한이 필요합니다.');
+      return;
+    }
+
+    const enabled = Boolean(document.getElementById('admPopupEnabledChk')?.checked);
+    const title = document.getElementById('admPopupTitleInput')?.value.trim() || '';
+    const body = document.getElementById('admPopupBodyInput')?.value.trim() || '';
+    if (enabled && (!title || !body)) {
+      alert('팝업 제목과 본문 내용을 입력해 주세요.');
+      return;
+    }
+
+    const newCfg = {
+      enabled,
+      version: 'v-' + Date.now(),
+      title,
+      body
+    };
+
+    const { error } = await db.rpc('save_store_setting_secure', {
+      p_admin_code: authCode,
+      p_key: 'welcome_popup_config',
+      p_value: JSON.stringify(newCfg)
+    });
+
+    if (error) {
+      alert('팝업 설정 저장 실패: ' + error.message);
+      return;
+    }
+
+    window._currentWelcomePopupCfg = newCfg;
+    if (typeof showToastAlert === 'function') {
+      showToastAlert('📣 접속 안내 팝업 저장 완료', enabled ? '새 팝업 공지가 전 손님 화면에 즉시 적용되었습니다.' : '접속 안내 팝업이 비활성화(OFF)되었습니다.');
+    } else {
+      alert('팝업 설정이 저장되었습니다.');
+    }
+  };
+
+  if (typeof window.renderAdminPanel === 'function') {
+    const origRenderAdmin = window.renderAdminPanel;
+    window.renderAdminPanel = function () {
+      origRenderAdmin.apply(this, arguments);
+      injectPopupEditorToAdminPanel();
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      injectPopupEditorToAdminPanel();
+      setTimeout(loadAndShowWelcomePopup, 400);
+    });
+  } else {
+    injectPopupEditorToAdminPanel();
+    setTimeout(loadAndShowWelcomePopup, 400);
+  }
+})();

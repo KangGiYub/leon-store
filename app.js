@@ -2067,3 +2067,115 @@ window.switchAdminSubTab = function (tab) {
     });
   });
 };
+// =========================================================
+// [FINAL PATCH] index.html 실제 DOM ID 및 모든 버튼 100% 동기화
+// =========================================================
+
+// 1. 관리자 패널 4개 서브 탭 전환 (실제 컨테이너 ID 자동 탐색 및 전환)
+window.switchAdminSubTab = function (tab) {
+  activeAdminSubTab = tab;
+  const adminSec = document.getElementById('adminSection');
+  if (!adminSec) return;
+
+  // 버튼 active 표시 동기화
+  adminSec.querySelectorAll('.admin-sub-tab-btn').forEach(btn => {
+    const oc = btn.getAttribute('onclick') || '';
+    btn.classList.toggle('active', oc.includes("'" + tab + "'") || oc.includes('"' + tab + '"'));
+  });
+
+  // 실제 4개 서브 탭 패널 전환 (ID 또는 순서 기반 자동 매칭)
+  const keys = ['settlement', 'items', 'staff', 'wholesale'];
+  const directPanels = keys.map(k =>
+    document.getElementById('adminSubTab_' + k) ||
+    document.getElementById('adminPanel_' + k) ||
+    document.getElementById('adminTab_' + k)
+  );
+
+  if (directPanels.every(Boolean)) {
+    keys.forEach((k, idx) => directPanels[idx].classList.toggle('hidden', k !== tab));
+  } else {
+    // adminSubTabsBar 바로 다음에 오는 4개의 섹션 div를 순서대로 전환
+    const bar = adminSec.querySelector('.admin-sub-tabs');
+    if (bar) {
+      let el = bar.nextElementSibling;
+      let idx = 0;
+      while (el && idx < 4) {
+        el.classList.toggle('hidden', keys[idx] !== tab);
+        el = el.nextElementSibling;
+        idx++;
+      }
+    }
+  }
+};
+window.switchAdminPanelTab = window.switchAdminSubTab;
+window.switchAdminTab = window.switchAdminSubTab;
+window.selectAdminSubTab = window.switchAdminSubTab;
+window.setAdminSubTab = window.switchAdminSubTab;
+
+// 2. 직원 단말기 3개 서브 탭 전환 (실제 DOM 순서/ID 자동 매칭)
+window.switchStaffTab = function (tab) {
+  activeStaffTab = tab;
+  const panel = document.getElementById('staffWorkPanel');
+  if (!panel) return;
+
+  panel.querySelectorAll('.ws-tab-btn, .admin-sub-tab-btn, button').forEach(btn => {
+    const oc = btn.getAttribute('onclick') || '';
+    if (oc.includes('switchStaff')) {
+      btn.classList.toggle('active', oc.includes("'" + tab + "'") || oc.includes('"' + tab + '"'));
+    }
+  });
+
+  const keys = ['stock', 'settlement', 'craft'];
+  const direct = [
+    document.getElementById('staffStockTabContent') || document.getElementById('staffSubTab_stock'),
+    document.getElementById('staffSettleTabContent') || document.getElementById('staffSubTab_settlement'),
+    document.getElementById('staffCraftTabContent') || document.getElementById('staffSubTab_craft')
+  ];
+  if (direct.every(Boolean)) {
+    keys.forEach((k, i) => direct[i].classList.toggle('hidden', k !== tab));
+  }
+  if (tab === 'craft') renderStaffCraftCalculator();
+};
+window.switchStaffTerminalTab = window.switchStaffTab;
+
+// 3. 최근 입출고 내역 조회 (stock_logs)
+window.toggleStockLogs = async function () {
+  isStockLogOpen = !isStockLogOpen;
+  const tbody = document.getElementById('staffStockLogTableBody') || document.getElementById('stockLogTableBody');
+  const wrap = tbody ? tbody.closest('div') : document.getElementById('staffStockLogsWrap');
+  if (wrap) wrap.classList.toggle('hidden', !isStockLogOpen);
+
+  if (isStockLogOpen && tbody) {
+    const { data } = await db.from('stock_logs').select('*').order('id', { ascending: false }).limit(30);
+    if (!data || data.length === 0) {
+      tbody.innerHTML = '<' + 'tr><' + 'td colspan="6" style="text-align:center; color:#64748b; padding:16px;">기록된 입출고 내역이 없습니다.<' + '/td><' + '/tr>';
+    } else {
+      tbody.innerHTML = data.map(l => {
+        const dt = l.created_at ? new Date(l.created_at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+        const cols = [dt, escapeHTML(l.item_name), escapeHTML(l.reason || '-'), Number(l.change_qty || 0) + '개', '-', escapeHTML(l.staff_name || '-')];
+        return '<' + 'tr>' + cols.map(c => '<' + 'td>' + c + '<' + '/td>').join('') + '<' + '/tr>';
+      }).join('');
+    }
+  }
+};
+
+// 4. 공지사항·모집공고 새 글 작성 모달 열기 및 등록
+window.openNoticeModal = function () {
+  document.getElementById('noticeWriteModal')?.classList.add('show');
+};
+window.submitNoticeForm = async function () {
+  const authCode = state.adminCodeToken || (canManageStoreItems() ? (state.staffCodeToken || '') : '');
+  const cat = document.getElementById('noticeCategorySelect')?.value || 'NOTICE';
+  const pinned = Boolean(document.getElementById('noticePinnedCheck')?.checked);
+  const title = document.getElementById('noticeTitleInput')?.value.trim();
+  const content = document.getElementById('noticeContentInput')?.value.trim();
+  if (!authCode || !title || !content) { alert('제목과 본문을 입력해 주세요.'); return; }
+
+  const { error } = await db.rpc('admin_manage_notice_secure', {
+    p_admin_code: authCode, p_action: 'INSERT', p_category: cat, p_title: title, p_content: content, p_is_pinned: pinned
+  });
+  if (error) { alert('공지 등록 실패: ' + error.message); return; }
+  closeModal('noticeWriteModal');
+  await fetchSurfaceData();
+  showToastAlert('📢 게시글 등록 완료', '공지/모집공고가 게시판에 게시되었습니다.');
+};

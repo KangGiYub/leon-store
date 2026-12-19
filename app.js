@@ -1954,3 +1954,21 @@ function showReceipt(title, htmlBody) {
   if (bodyEl) bodyEl.innerHTML = htmlBody;
   document.getElementById('receiptModal')?.classList.add('show');
 }
+// =========================================================
+// [호환 연결] HTML onclick 이벤트와 함수명 동기화
+// =========================================================
+window.selectAdminSubTab = switchAdminSubTab;
+window.setAdminSubTab = switchAdminSubTab;
+window.setSettlementPeriodFilter = setAdminSettlementPeriod;
+window.copyAdminDepositSummary = function () {
+  const wrap = document.getElementById('adminDepositSummaryWrap');
+  if (!wrap) return;
+  navigator.clipboard.writeText(wrap.innerText.trim()).then(() => {
+    showToastAlert('📋 입금 정산 요약이 클립보드에 복사되었습니다!');
+  });
+};
+window.toggleStockLogs = function () {
+  isStockLogOpen = !isStockLogOpen;
+  const wrap = document.getElementById('staffStockLogsWrap');
+  if (wrap) wrap.classList.toggle('hidden', !isStockLogOpen);
+};

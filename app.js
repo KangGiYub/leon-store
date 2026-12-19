@@ -7124,7 +7124,7 @@ updateOrderStatus = async function (orderCode, status) {
   }
 })();
 // =========================================================
-// [신규 기능] 단골 품목 즐겨찾기(⭐) 상단 고정 모듈
+// [신규 기능] 단골 품목 즐겨찾기(⭐) 로비(전체 층별안내) 전용 섹션 모듈
 // =========================================================
 (function initFavoriteItemsModule() {
   const FAV_KEY = 'vb_fav_items_v1';
@@ -7153,14 +7153,83 @@ updateOrderStatus = async function (orderCode, status) {
     saveFavIds(list);
     if (typeof window.renderPublicItems === 'function') {
       window.renderPublicItems();
+    } else {
+      renderLobbyFavoritesCard();
     }
   };
 
-  function decoratePublicItemTable() {
+  // 1. 전체 층별안내(floorGuideSection) 바로 위에 전용 즐겨찾기 카드 생성 및 렌더링
+  function renderLobbyFavoritesCard() {
+    const floorGuide = document.getElementById('floorGuideSection');
+    if (!floorGuide) return;
+
+    let favCard = document.getElementById('lobbyFavoriteItemsCard');
+    if (!favCard) {
+      favCard = document.createElement('div');
+      favCard.id = 'lobbyFavoriteItemsCard';
+      favCard.className = 'card';
+      favCard.style.borderLeft = '4px solid #c8a252';
+      floorGuide.parentElement.insertBefore(favCard, floorGuide);
+    }
+
+    // 층별 안내 로비(ALL)가 아니거나 층별 안내가 숨겨진 상태면 함께 숨김
+    const isLobbyVisible = !floorGuide.classList.contains('hidden') && state.currentFloor === 'ALL';
+    const favIds = getFavIds();
+    const favItems = (state.items || []).filter(it => favIds.includes(Number(it.id)));
+
+    if (!isLobbyVisible || favItems.length === 0) {
+      favCard.classList.add('hidden');
+      return;
+    }
+
+    favCard.classList.remove('hidden');
+    const rowsHtml = favItems.map(item => {
+      const id = Number(item.id);
+      const isSoldOut = Number(item.stock) <= 0;
+      const isStopBuying = Boolean(item.stop_buying);
+      const isStopSelling = Boolean(item.stop_selling);
+
+      const buyBtn = (isSoldOut || isStopSelling)
+        ? '<button type="button" class="btn btn-gray btn-sm" disabled>' + (isStopSelling ? '🔒 판매중단' : '품절') + '</button>'
+        : '<button type="button" class="btn btn-green btn-sm" onclick="openOrderModal(' + id + ', \'구매 신청\')">🛒 구매</button>';
+      const sellBtn = isStopBuying
+        ? '<button type="button" class="btn btn-gray btn-sm" disabled>🚫 매입중단</button>'
+        : '<button type="button" class="btn btn-blue btn-sm" onclick="openOrderModal(' + id + ', \'판매 신청\')">📦 판매</button>';
+
+      const cols = [
+        '<button type="button" onclick="toggleFavoriteItem(' + id + ')" title="즐겨찾기 해제" style="background:transparent; border:none; font-size:16px; cursor:pointer;">⭐</button>',
+        '<span class="badge badge-floor">' + escapeHTML(item.floor) + '</span>',
+        '<strong>' + escapeHTML(item.name) + '</strong>',
+        '<strong style="color:#60a5fa;">' + Number(item.buy_price).toLocaleString() + '원</strong>',
+        '<strong style="color:#34d399;">' + Number(item.sell_price).toLocaleString() + '원</strong>',
+        isSoldOut ? '<span style="color:#f87171; font-weight:700;">매진</span>' : '<span style="color:#4ade80; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>',
+        '<div class="btn-group-inline">' + buyBtn + sellBtn + '<button type="button" class="btn btn-gold btn-sm" onclick="addToCart(' + id + ')">+ 담기</button></div>'
+      ];
+      return '<' + 'tr>' + cols.map((c, idx) => '<' + 'td' + (idx === 0 ? ' style="text-align:center;"' : '') + '>' + c + '<' + '/td>').join('') + '<' + '/tr>';
+    }).join('');
+
+    favCard.innerHTML =
+      '<div class="card-header" style="margin-bottom:12px;">' +
+        '<div>' +
+          '<div class="card-title">⭐ 내 단골 품목 즐겨찾기 <span class="badge badge-shop" style="margin-left:6px;">' + favItems.length + '종 고정됨</span></div>' +
+          '<div class="card-sub">각 층에서 ⭐ 별표로 등록한 단골 품목을 층 이동 없이 로비에서 바로 거래할 수 있습니다.</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="table-wrap">' +
+        '<' + 'table>' +
+          '<' + 'thead><' + 'tr>' +
+            '<th style="width:42px; text-align:center;">해제</th><th>층/구분</th><th>품목명</th><th>매입가(원)</th><th>판매가(원)</th><th>현재 재고</th><th>빠른 거래</th>' +
+          '<' + '/tr><' + '/thead>' +
+          '<' + 'tbody>' + rowsHtml + '<' + '/tbody>' +
+        '<' + '/table>' +
+      '</div>';
+  }
+
+  // 2. 각 층별 시세표에도 별표(⭐/☆) 토글 버튼 표시 (즐겨찾기 등록/해제용)
+  function decorateFloorItemStars() {
     const tbody = document.getElementById('publicItemTableBody');
     if (!tbody) return;
 
-    // 1. 테이블 헤더(thead)에 ⭐ 컬럼이 없으면 첫 번째 열에 추가
     const theadRow = tbody.closest('table')?.querySelector('thead tr');
     if (theadRow && !theadRow.querySelector('.fav-col-th')) {
       const th = document.createElement('th');
@@ -7171,9 +7240,6 @@ updateOrderStatus = async function (orderCode, status) {
     }
 
     const rows = Array.from(tbody.querySelectorAll('tr'));
-    if (rows.length === 0) return;
-
-    // 안내 문구 행(colspan) 처리
     if (rows.length === 1 && rows[0].querySelector('td[colspan]')) {
       const td = rows[0].querySelector('td[colspan]');
       if (td && theadRow) td.setAttribute('colspan', String(theadRow.children.length));
@@ -7181,14 +7247,10 @@ updateOrderStatus = async function (orderCode, status) {
     }
 
     const favIds = getFavIds();
-    const favRows = [];
-    const normalRows = [];
-
     rows.forEach(tr => {
       if (tr.dataset.favDecorated === '1') return;
       tr.dataset.favDecorated = '1';
 
-      // 행 내부 버튼의 onclick에서 itemId 추출
       const actionBtn = tr.querySelector('button[onclick*="openOrderModal("], button[onclick*="addToCart("]');
       const match = (actionBtn?.getAttribute('onclick') || '').match(/\((\d+)/);
       const itemId = match ? Number(match[1]) : null;
@@ -7199,7 +7261,7 @@ updateOrderStatus = async function (orderCode, status) {
       if (itemId !== null) {
         const starBtn = document.createElement('button');
         starBtn.type = 'button';
-        starBtn.title = '즐겨찾기 상단 고정';
+        starBtn.title = isFav ? '즐겨찾기 해제' : '로비 단골 품목에 고정';
         starBtn.textContent = isFav ? '⭐' : '☆';
         starBtn.style.cssText = 'background:transparent; border:none; font-size:16px; cursor:pointer; padding:2px 4px; color:' + (isFav ? '#fbbf24' : '#71717a') + ';';
         starBtn.onclick = function (e) {
@@ -7209,29 +7271,20 @@ updateOrderStatus = async function (orderCode, status) {
         td.appendChild(starBtn);
       }
       tr.insertBefore(td, tr.firstChild);
-
-      if (isFav) {
-        tr.style.background = 'rgba(200, 162, 82, 0.08)';
-        favRows.push(tr);
-      } else {
-        normalRows.push(tr);
-      }
+      if (isFav) tr.style.background = 'rgba(200, 162, 82, 0.08)';
     });
-
-    // 즐겨찾기 품목들을 테이블 최상단으로 재정렬
-    if (favRows.length > 0) {
-      favRows.forEach(tr => tbody.appendChild(tr));
-      normalRows.forEach(tr => tbody.appendChild(tr));
-    }
   }
 
-  // 기존 renderPublicItems 실행 직후 자동으로 별표 및 상단 고정 적용
   if (typeof window.renderPublicItems === 'function') {
     const origRenderPublicItems = window.renderPublicItems;
     window.renderPublicItems = function () {
       origRenderPublicItems.apply(this, arguments);
-      decoratePublicItemTable();
+      renderLobbyFavoritesCard();
+      decorateFloorItemStars();
     };
   }
-  document.addEventListener('DOMContentLoaded', decoratePublicItemTable);
+  document.addEventListener('DOMContentLoaded', () => {
+    renderLobbyFavoritesCard();
+    decorateFloorItemStars();
+  });
 })();

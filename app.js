@@ -386,6 +386,7 @@ function bindEvents() {
   ['incentiveBasisSelect', 'incentiveRateInput', 'perOrderBonusInput'].forEach(id => {
     document.getElementById(id)?.addEventListener(id === 'incentiveBasisSelect' ? 'change' : 'input', renderAdminSettlementStats);
   });
+}
 // =========================================================
 // [PART 3A] 3. 데이터 통합 조회 및 보안 인증 (관리자/직원/도매/지하)
 // =========================================================

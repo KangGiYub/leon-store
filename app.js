@@ -7763,3 +7763,101 @@ updateOrderStatus = async function (orderCode, status) {
     };
   }
 })();
+// =========================================================
+// [보강] 수동 마진 계산 시에도 추천 시세와 동일한 수급 상태(과잉/부족/적정) 표시
+// =========================================================
+window.calculateCustomMarginPrices = function () {
+  const marginInput = document.getElementById('customTargetMarginInput');
+  const feeInput = document.getElementById('customCompanyFeeInput');
+  const targetMargin = Math.max(0, parseFloat(marginInput?.value) || 0);
+  const companyFee = Math.max(0, parseFloat(feeInput?.value) || 0);
+  if (typeof saveCustomMarginConfig === 'function') {
+    saveCustomMarginConfig(targetMargin, companyFee);
+  }
+
+  if ((targetMargin + companyFee) >= 95) {
+    alert('목표 마진율과 공금 비율의 합계는 95% 미만이어야 합니다.');
+    return;
+  }
+
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recentOrders = (state.orders || []).filter(o =>
+    o.status === '거래완료' && o.created_at && new Date(o.created_at).getTime() >= sevenDaysAgo
+  );
+
+  const nextMap = {};
+  let count = 0;
+
+  (state.items || []).forEach(item => {
+    const idStr = String(item.id);
+    const curBuy = Number(item.buy_price) || 0;
+    const curSell = Number(item.sell_price) || 0;
+    const stock = Number(item.stock) || 0;
+    const setSize = Math.max(1, getItemSetSize(item.name, item.floor));
+    const targetSlots = Math.max(1, Number(item.target_slots) || 20);
+    const usedSlots = Number((stock / setSize).toFixed(1));
+    const fillRatio = usedSlots / targetSlots;
+
+    if (item.price_locked) {
+      nextMap[idStr] = { fixed: true, checked: false, usedSlots, targetSlots };
+      return;
+    }
+
+    const itemOrders = recentOrders.filter(o => String(o.item_name || '').trim() === String(item.name || '').trim());
+    const soldQty = itemOrders.filter(o => o.type === '구매 신청').reduce((s, o) => s + (Number(o.qty) || 0), 0);
+    const boughtQty = itemOrders.filter(o => o.type === '판매 신청' || o.type === '납품 신청').reduce((s, o) => s + (Number(o.qty) || 0), 0);
+
+    let priceMult = 1.0;
+    let marginAdj = 0;
+    let statusLabel = '적정 (' + Math.round(usedSlots) + '/' + targetSlots + '칸)';
+    let suggestStopBuy = false;
+
+    if (stock <= 0) {
+      priceMult = 1.08;
+      marginAdj = -1;
+      statusLabel = '🔥 품절우대 (+상향)';
+    } else if (fillRatio >= 1.5) {
+      priceMult = 0.92;
+      marginAdj = 3;
+      suggestStopBuy = true;
+      statusLabel = '🛑 재고과잉 (' + Math.round(usedSlots) + '/' + targetSlots + '칸)';
+    } else if (fillRatio < 0.4 || soldQty > boughtQty * 1.5) {
+      priceMult = 1.04;
+      marginAdj = -1;
+      statusLabel = '▲ 부족 (' + Math.round(usedSlots) + '/' + targetSlots + '칸)';
+    }
+
+    const effectiveMargin = Math.max(0, targetMargin + marginAdj);
+    const totalDeduction = Math.min(0.92, (effectiveMargin + companyFee) / 100);
+
+    const recSell = curSell > 0
+      ? Math.round((curSell * priceMult) / 100) * 100
+      : Math.round((curBuy / (1 - totalDeduction)) / 100) * 100;
+    const recBuy = Math.max(100, Math.floor((recSell * (1 - totalDeduction)) / 100) * 100);
+    const actualNetPct = recSell > 0
+      ? (((recSell - recBuy - Math.floor(recSell * (companyFee / 100))) / recSell) * 100).toFixed(1)
+      : '0.0';
+
+    nextMap[idStr] = {
+      fixed: false,
+      checked: true,
+      buy: recBuy,
+      sell: recSell,
+      stopBuying: suggestStopBuy,
+      marginRate: actualNetPct,
+      usedSlots,
+      targetSlots,
+      statusLabel
+    };
+    count++;
+  });
+
+  recommendedPricesMap = nextMap;
+  renderAdminPanel();
+  if (typeof showToastAlert === 'function') {
+    showToastAlert(
+      '수동 마진 + 수급 분석 완료',
+      '공금 <strong>' + companyFee + '%</strong> · 목표순마진 <strong>' + targetMargin + '%</strong> 기준으로 ' + count + '개 품목이 산출되었습니다.'
+    );
+  }
+};

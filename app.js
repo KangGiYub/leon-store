@@ -2052,3 +2052,18 @@ window.saveBusinessHours = async function () {
   await fetchSurfaceData();
   showToastAlert('⏰ 영업시간 안내 문구가 저장되었습니다!');
 };
+// =========================================================
+// [최종 연결] 관리자 4개 서브 탭 컨테이너 ID 동기화
+// =========================================================
+window.switchAdminSubTab = function (tab) {
+  activeAdminSubTab = tab;
+  ['settlement', 'items', 'staff', 'wholesale'].forEach(key => {
+    const isMatch = key === tab;
+    document.getElementById('adminSubTab_' + key)?.classList.toggle('hidden', !isMatch);
+    document.querySelectorAll('#adminSubTabsBar [data-subtab="' + key + '"], #adminSubTabsBar button').forEach(btn => {
+      if ((btn.getAttribute('onclick') || '').includes("'" + key + "'")) {
+        btn.classList.toggle('active', isMatch);
+      }
+    });
+  });
+};

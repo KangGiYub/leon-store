@@ -2179,3 +2179,44 @@ window.submitNoticeForm = async function () {
   await fetchSurfaceData();
   showToastAlert('📢 게시글 등록 완료', '공지/모집공고가 게시판에 게시되었습니다.');
 };
+// =========================================================
+// [테이블 정렬 패치] 관리자 시세 테이블 10칸 헤더와 정확히 일치
+// =========================================================
+window.renderAdminItemTable = function () {
+  const tbody = document.getElementById('adminItemTableBody');
+  if (!tbody) return;
+  const authCode = state.adminCodeToken || (canManageStoreItems() ? (state.staffCodeToken || '') : '');
+
+  tbody.innerHTML = state.items.map(item => {
+    const id = Number(item.id);
+    const buy = Number(item.buy_price) || 0;
+    const sell = Number(item.sell_price) || 0;
+    const margin = sell - buy;
+    const marginPct = sell > 0 ? Math.round((margin / sell) * 100) : 0;
+    const isStopBuy = Boolean(item.stop_buying);
+    const isStopSell = Boolean(item.stop_selling);
+
+    const cols = [
+      '<input type="checkbox" class="adm-price-chk" value="' + id + '" />',
+      '<span class="badge badge-direct">' + escapeHTML(item.shop || '스토어 직영') + '</span>',
+      '<span class="badge badge-floor">' + escapeHTML(item.floor) + '</span>',
+      '<strong>' + escapeHTML(item.name) + '</strong>',
+      '<span style="color:#a1a1aa; font-size:12px;">' + escapeHTML(item.description || '-') + '</span>',
+      '<input type="number" id="admBuy_' + id + '" value="' + buy + '" style="width:90px; padding:4px;" />',
+      '<input type="number" id="admSell_' + id + '" value="' + sell + '" style="width:90px; padding:4px;" />',
+      '<input type="number" id="admStock_' + id + '" value="' + Number(item.stock) + '" style="width:75px; padding:4px;" />',
+      '<div style="display:flex; flex-direction:column; gap:4px;">' +
+        '<span class="' + (margin >= 0 ? 'margin-pill-safe' : 'margin-pill-warn') + '">차익 ' + margin.toLocaleString() + '원 (' + marginPct + '%)</span>' +
+        '<div class="btn-group-inline">' +
+          '<button type="button" class="btn ' + (isStopBuy ? 'btn-red' : 'btn-dark') + ' btn-sm" onclick="toggleItemStopFlag(' + id + ', \'stop_buying\', ' + (!isStopBuy) + ')">' + (isStopBuy ? '🚫 매입중단' : '매입중') + '</button>' +
+          '<button type="button" class="btn ' + (isStopSell ? 'btn-red' : 'btn-dark') + ' btn-sm" onclick="toggleItemStopFlag(' + id + ', \'stop_selling\', ' + (!isStopSell) + ')">' + (isStopSell ? '🔒 판매중단' : '판매중') + '</button>' +
+        '</div>' +
+      '</div>',
+      '<div class="btn-group-inline">' +
+        '<button type="button" class="btn btn-green btn-sm" onclick="saveAdminItemRow(' + id + ')">저장</button>' +
+        (authCode ? '<button type="button" class="btn btn-red btn-sm" onclick="deleteAdminItem(' + id + ')">삭제</button>' : '') +
+      '</div>'
+    ];
+    return '<' + 'tr>' + cols.map(c => '<' + 'td>' + c + '<' + '/td>').join('') + '<' + '/tr>';
+  }).join('');
+};

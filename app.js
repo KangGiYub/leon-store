@@ -7489,63 +7489,7 @@ updateOrderStatus = async function (orderCode, status) {
     setTimeout(loadAndShowWelcomePopup, 400);
   }
 })();
-// =========================================================
-// [신규 기능 - 파트 1/3] 수동 목표 마진율 계산기 & 시세 관리 UI
-// =========================================================
-(function initCustomMarginPart1() {
-  const MARGIN_CFG_KEY = 'vb_custom_margin_cfg_v1';
-
-  window.getCustomMarginConfig = function () {
-    try {
-      const saved = JSON.parse(localStorage.getItem(MARGIN_CFG_KEY) || 'null');
-      return {
-        targetMargin: saved && Number.isFinite(Number(saved.targetMargin)) ? Number(saved.targetMargin) : 5,
-        companyFee: saved && Number.isFinite(Number(saved.companyFee)) ? Number(saved.companyFee) : 10
-      };
-    } catch (e) {
-      return { targetMargin: 5, companyFee: 10 };
-    }
-  };
-
-  window.saveCustomMarginConfig = function (targetMargin, companyFee) {
-    try {
-      localStorage.setItem(MARGIN_CFG_KEY, JSON.stringify({
-        targetMargin: Math.max(0, Number(targetMargin) || 0),
-        companyFee: Math.max(0, Number(companyFee) || 0)
-      }));
-    } catch (e) {}
-  };
-
-  // 공금 차감 후 실질 마진 및 순수익 정밀 계산기
-  window.calcMarginSimulation = function (item, offerUnitPrice, qty) {
-    const cfg = getCustomMarginConfig();
-    const sellPrice = Number(item?.sell_price) || 0;
-    const offer = Number(offerUnitPrice) || 0;
-    const count = Math.max(1, Number(qty) || 1);
-
-    if (sellPrice <= 0) {
-      return { grossPct: '0.0', netPct: '0.0', marginPct: '0.0', netPerUnit: 0, netTotal: 0, feePerUnit: 0, isSafe: false };
-    }
-
-    const feePerUnit = Math.floor(sellPrice * (cfg.companyFee / 100));
-    const grossDiff = sellPrice - offer;
-    const netPerUnit = grossDiff - feePerUnit;
-
-    const grossPct = ((grossDiff / sellPrice) * 100).toFixed(1);
-    const netPct = ((netPerUnit / sellPrice) * 100).toFixed(1);
-
-    return {
-      grossPct,
-      netPct,
-      marginPct: netPct,
-      netPerUnit,
-      netTotal: netPerUnit * count,
-      feePerUnit,
-      isSafe: Number(netPct) >= cfg.targetMargin
-    };
-  };
-
-  // [전체 시세 관리] 수동 목표 마진율(%) 기준 추천 시세 산출
+  // [전체 시세 관리] 수동 목표 마진율(%) + 현재 재고·최근 거래량(수급) 종합 판단
   window.calculateCustomMarginPrices = function () {
     const marginInput = document.getElementById('customTargetMarginInput');
     const feeInput = document.getElementById('customCompanyFeeInput');
@@ -7553,11 +7497,15 @@ updateOrderStatus = async function (orderCode, status) {
     const companyFee = Math.max(0, parseFloat(feeInput?.value) || 0);
     saveCustomMarginConfig(targetMargin, companyFee);
 
-    const totalDeductionRate = (targetMargin + companyFee) / 100;
-    if (totalDeductionRate >= 0.95) {
+    if ((targetMargin + companyFee) >= 95) {
       alert('목표 마진율과 공금 비율의 합계는 95% 미만이어야 합니다.');
       return;
     }
+
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recentOrders = (state.orders || []).filter(o =>
+      o.status === '거래완료' && o.created_at && new Date(o.created_at).getTime() >= sevenDaysAgo
+    );
 
     const nextMap = {};
     let count = 0;
@@ -7569,14 +7517,40 @@ updateOrderStatus = async function (orderCode, status) {
       const setSize = Math.max(1, getItemSetSize(item.name, item.floor));
       const targetSlots = Math.max(1, Number(item.target_slots) || 20);
       const usedSlots = Number(((Number(item.stock) || 0) / setSize).toFixed(1));
+      const fillRatio = usedSlots / targetSlots;
 
       if (item.price_locked) {
         nextMap[idStr] = { fixed: true, checked: false, usedSlots, targetSlots };
         return;
       }
 
-      const recSell = curSell > 0 ? curSell : Math.round((curBuy / (1 - totalDeductionRate)) / 100) * 100;
-      const recBuy = Math.max(100, Math.floor((recSell * (1 - totalDeductionRate)) / 100) * 100);
+      // 1) 최근 7일 거래현황(판매 수요 vs 매입 공급) 집계
+      const itemOrders = recentOrders.filter(o => String(o.item_name || '').trim() === String(item.name || '').trim());
+      const soldQty = itemOrders.filter(o => o.type === '구매 신청').reduce((s, o) => s + (Number(o.qty) || 0), 0);
+      const boughtQty = itemOrders.filter(o => o.type === '판매 신청' || o.type === '납품 신청').reduce((s, o) => s + (Number(o.qty) || 0), 0);
+
+      // 2) 재고 점유율 + 최근 거래 흐름에 따른 수급 보정치(%) 산출
+      let dynamicAdj = 0;
+      let statusLabel = '적정 수급 (목표 ' + targetMargin + '%)';
+      let suggestStopBuy = false;
+
+      if (fillRatio >= 1.4) {
+        dynamicAdj = 4; // 재고 과잉 -> 마진 +4% 추가 확보 (매입가 인하)
+        suggestStopBuy = true;
+        statusLabel = '🛑 재고과잉 (+4% 방어 · 매입중단 권장)';
+      } else if (fillRatio >= 1.1) {
+        dynamicAdj = 2;
+        statusLabel = '📦 재고여유 (+2% 마진 상향)';
+      } else if (fillRatio < 0.3 || soldQty > boughtQty * 1.5) {
+        dynamicAdj = -1.5; // 재고 부족 또는 판매 급증 -> 마진 1.5% 양보해 매입가 우대
+        statusLabel = '🔥 수요급증/부족 (-1.5% 매입우대)';
+      }
+
+      const effectiveMargin = Math.max(0, targetMargin + dynamicAdj);
+      const totalDeduction = Math.min(0.92, (effectiveMargin + companyFee) / 100);
+
+      const recSell = curSell > 0 ? curSell : Math.round((curBuy / (1 - totalDeduction)) / 100) * 100;
+      const recBuy = Math.max(100, Math.floor((recSell * (1 - totalDeduction)) / 100) * 100);
       const actualNetPct = recSell > 0
         ? (((recSell - recBuy - Math.floor(recSell * (companyFee / 100))) / recSell) * 100).toFixed(1)
         : '0.0';
@@ -7586,11 +7560,11 @@ updateOrderStatus = async function (orderCode, status) {
         checked: true,
         buy: recBuy,
         sell: recSell,
-        stopBuying: Boolean(item.stop_buying),
+        stopBuying: suggestStopBuy,
         marginRate: actualNetPct,
         usedSlots,
         targetSlots,
-        statusLabel: '공금 ' + companyFee + '% 제외 순마진 ' + actualNetPct + '%'
+        statusLabel
       };
       count++;
     });
@@ -7599,12 +7573,11 @@ updateOrderStatus = async function (orderCode, status) {
     renderAdminPanel();
     if (typeof showToastAlert === 'function') {
       showToastAlert(
-        '수동 마진 시세 계산 완료',
-        '공금 <strong>' + companyFee + '%</strong> 제외 후 목표 순마진 <strong>' + targetMargin + '%</strong> 기준으로 ' + count + '개 품목이 산출되었습니다.'
+        '수급 연동 마진 계산 완료',
+        '공금 <strong>' + companyFee + '%</strong> · 기준 순마진 <strong>' + targetMargin + '%</strong>에 재고/7일 거래량을 반영해 ' + count + '개 품목이 산출되었습니다.'
       );
     }
   };
-})();
 // =========================================================
 // [신규 기능 - 파트 2/3] 수동 마진 상단 바 UI & 도매 역제안 시뮬레이터 모달
 // =========================================================

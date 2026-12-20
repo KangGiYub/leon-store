@@ -1183,3 +1183,23 @@ html, body {
   font-size: 12px;
   white-space: nowrap;
 }
+/* =========================================================
+   금색 주요 실행 버튼(.btn-gold) 선명한 강조 복구
+   ========================================================= */
+.btn-gold {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #d4af37 0%, #aa8220 100%) !important;
+  color: #09090b !important;
+  border: 1px solid #facc15 !important;
+  font-weight: 800 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  cursor: pointer;
+}
+
+.btn-gold:hover {
+  background: linear-gradient(135deg, #facc15 0%, #ca8a04 100%) !important;
+  color: #000000 !important;
+}

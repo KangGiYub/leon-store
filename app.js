@@ -7884,3 +7884,368 @@ window.saveCustomMarginConfig = function (targetMargin, companyFee) {
     }));
   } catch (e) {}
 };
+// =========================================================
+// [신규 기능 - 1/3] 직원 간 내부 매입·정산 및 품목별 내부 전용 단가 관리
+// =========================================================
+state.internalTrades = [];
+
+async function fetchInternalTrades() {
+  if (!state.currentStaff && !state.adminCodeToken) {
+    state.internalTrades = [];
+    return;
+  }
+  const { data, error } = await db
+    .from('staff_internal_trades')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (!error && data) {
+    state.internalTrades = data;
+  }
+}
+
+function getDefaultInternalUnitPrice(item) {
+  if (!item) return 0;
+  const internalP = Number(item.internal_price) || 0;
+  return internalP > 0 ? internalP : (Number(item.buy_price) || 0);
+}
+
+function injectAdminInternalPriceColumn() {
+  const tableEl = document.getElementById('adminItemTableBody')?.closest('table');
+  const theadRow = tableEl?.querySelector('thead tr');
+  const tbody = document.getElementById('adminItemTableBody');
+  if (!theadRow || !tbody) return;
+
+  if (!theadRow.querySelector('.internal-price-th')) {
+    const th = document.createElement('th');
+    th.className = 'internal-price-th';
+    th.innerHTML = '직원 내부단가(원)<' + 'div style="font-size:10px; font-weight:400; color:#a1a1aa;">0원=매입가 적용<' + '/div>';
+    const refTh = theadRow.children[7] || theadRow.lastElementChild;
+    theadRow.insertBefore(th, refTh);
+  }
+
+  Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+    if (tr.querySelector('.internal-price-td')) return;
+    const tds = tr.querySelectorAll('td');
+    if (tds.length < 9) return;
+
+    const itemName = (tds[3].querySelector('strong')?.textContent || '').trim();
+    const item = (state.items || []).find(i => String(i.name || '').trim() === itemName);
+    if (!item) return;
+
+    const id = Number(item.id);
+    const curInternal = Number(item.internal_price) || 0;
+
+    const td = document.createElement('td');
+    td.className = 'internal-price-td';
+    td.innerHTML =
+      '<' + 'input type="number" class="inline-input" min="0" value="' + curInternal + '" ' +
+      'style="border-color:' + (curInternal > 0 ? '#c8a252' : '#3f3f46') + ';" ' +
+      'onchange="editItemField(' + id + ', \'internal_price\', this.value)" />' +
+      '<' + 'div style="font-size:10.5px; color:' + (curInternal > 0 ? '#fbbf24' : '#71717a') + '; margin-top:2px;">' +
+      (curInternal > 0 ? '전용단가 적용중' : '기본 매입가(' + Number(item.buy_price).toLocaleString() + '원)') +
+      '<' + '/div>';
+
+    const refTd = tds[7] || tr.lastElementChild;
+    tr.insertBefore(td, refTd);
+  });
+}
+
+function ensureInternalTradeTabUI() {
+  const craftBtn = document.getElementById('staffTabCraftBtn');
+  const settlementBtn = document.getElementById('staffTabSettlementBtn');
+  const anchorBtn = craftBtn || settlementBtn;
+  const anchorContent = document.getElementById('staffCraftTabContent') || document.getElementById('staffSettlementTabContent');
+  if (!anchorBtn || !anchorContent) return;
+
+  if (!document.getElementById('staffTabInternalBtn')) {
+    const btn = document.createElement('button');
+    btn.id = 'staffTabInternalBtn';
+    btn.type = 'button';
+    btn.className = 'btn btn-gray btn-sm';
+    btn.textContent = '🤝 직원 간 내부 매입·정산';
+    btn.onclick = () => switchStaffTerminalTab('internal');
+    anchorBtn.parentNode.insertBefore(btn, anchorBtn.nextSibling);
+  }
+
+  if (!document.getElementById('staffInternalTabContent')) {
+    const div = document.createElement('div');
+    div.id = 'staffInternalTabContent';
+    div.className = 'hidden';
+    anchorContent.parentNode.insertBefore(div, anchorContent.nextSibling);
+  }
+}
+// =========================================================
+// [신규 기능 - 2/3] 단가 계산, 내부 매입 등록, 정산 완료 처리
+// =========================================================
+function onInternalTradeItemChange() {
+  const sel = document.getElementById('internalTradeItemSelect');
+  const priceInput = document.getElementById('internalTradeUnitPrice');
+  const hintEl = document.getElementById('internalTradePriceSourceHint');
+  if (!sel || !priceInput || sel.selectedIndex < 0) return;
+
+  const itemId = Number(sel.value);
+  const item = (state.items || []).find(i => Number(i.id) === itemId);
+  if (!item) return;
+
+  const defaultPrice = getDefaultInternalUnitPrice(item);
+  priceInput.value = defaultPrice;
+
+  if (hintEl) {
+    const isDedicated = (Number(item.internal_price) || 0) > 0;
+    hintEl.innerHTML = isDedicated
+      ? '<' + 'span style="color:#fbbf24;">★ 관리자 지정 [직원 내부 전용 단가] 자동 적용됨 (수정 가능)<' + '/span>'
+      : '<' + 'span style="color:#60a5fa;">ℹ️ 내부 전용 단가 미지정 품목 → [매장 일반 매입가] 자동 적용됨 (수정 가능)<' + '/span>';
+  }
+  updateInternalTradePreview();
+}
+
+function updateInternalTradePreview() {
+  const qty = Math.max(1, parseInt(document.getElementById('internalTradeQty')?.value, 10) || 1);
+  const price = Math.max(0, parseInt(document.getElementById('internalTradeUnitPrice')?.value, 10) || 0);
+  const totalEl = document.getElementById('internalTradeTotalPreview');
+  if (totalEl) {
+    totalEl.textContent = (qty * price).toLocaleString() + '원';
+  }
+}
+
+async function submitStaffInternalTrade(btn) {
+  if (!state.currentStaff || !state.staffCodeToken) return;
+  const mode = document.getElementById('internalTradeModeSelect')?.value || 'BUY_FROM_PEER';
+  const peerName = document.getElementById('internalTradePeerSelect')?.value || '';
+  const itemId = Number(document.getElementById('internalTradeItemSelect')?.value);
+  const qty = Math.max(1, parseInt(document.getElementById('internalTradeQty')?.value, 10) || 1);
+  const unitPrice = Math.max(0, parseInt(document.getElementById('internalTradeUnitPrice')?.value, 10) || 0);
+  const memo = (document.getElementById('internalTradeMemo')?.value || '').trim();
+
+  if (!peerName) {
+    alert('거래할 동료 직원을 선택해 주세요.');
+    return;
+  }
+
+  const myName = state.currentStaff.name.trim();
+  const sellerName = mode === 'BUY_FROM_PEER' ? peerName : myName;
+  const buyerName = mode === 'BUY_FROM_PEER' ? myName : peerName;
+  const item = (state.items || []).find(i => Number(i.id) === itemId);
+  if (!item) return;
+
+  const sellerStock = (state.staffStocks || []).find(
+    s => String(s.staff_name || '').trim() === sellerName && Number(s.item_id) === itemId
+  );
+  const haveQty = sellerStock ? Number(sellerStock.qty) || 0 : 0;
+  if (haveQty < qty) {
+    alert('[' + sellerName + '] 님의 개인 보유 재고(' + haveQty + '개)가 부족하여 ' + qty + '개를 거래할 수 없습니다.');
+    return;
+  }
+
+  await withLock(btn, async () => {
+    const { error } = await db.rpc('record_staff_internal_trade_secure', {
+      p_staff_code: state.staffCodeToken,
+      p_seller_name: sellerName,
+      p_buyer_name: buyerName,
+      p_item_id: itemId,
+      p_item_name: item.name,
+      p_qty: qty,
+      p_unit_price: unitPrice,
+      p_memo: memo
+    });
+    if (error) throw error;
+
+    await fetchSurfaceData();
+    showReceipt(
+      '직원 간 내부 매입·인계 등록 완료',
+      '물량 이동: <' + 'strong>' + escapeHTML(sellerName) + ' → ' + escapeHTML(buyerName) + '<' + '/strong><' + 'br>' +
+      '품목/수량: <' + 'strong>' + escapeHTML(item.name) + ' (' + qty.toLocaleString() + '개)<' + '/strong><' + 'br>' +
+      '내부 정산 대금: <' + 'strong style="color:#fbbf24;">' + (qty * unitPrice).toLocaleString() + '원<' + '/strong> (개당 ' + unitPrice.toLocaleString() + '원)'
+    );
+  });
+}
+
+async function settleInternalTradePair(peerName) {
+  if (!confirm('[' + peerName + '] 님과의 미정산 내부 거래 내역을 모두 정산 완료(송금 완료) 처리하시겠습니까?')) return;
+  const { error } = await db.rpc('manage_staff_internal_trade_secure', {
+    p_staff_code: state.staffCodeToken || '',
+    p_admin_code: state.adminCodeToken || '',
+    p_action: 'SETTLE_PAIR',
+    p_peer_name: peerName
+  });
+  if (error) { alert('정산 처리 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+  showToastAlert('내부 정산 완료', '[' + escapeHTML(peerName) + '] 님과의 거래가 정산 완료 처리되었습니다.');
+}
+
+async function settleSingleInternalTrade(tradeId) {
+  const { error } = await db.rpc('manage_staff_internal_trade_secure', {
+    p_staff_code: state.staffCodeToken || '',
+    p_admin_code: state.adminCodeToken || '',
+    p_action: 'SETTLE_ONE',
+    p_trade_id: Number(tradeId)
+  });
+  if (error) { alert('정산 처리 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+}
+
+async function deleteInternalTrade(tradeId) {
+  if (!confirm('이 내부 거래 기록을 삭제하시겠습니까? (이미 이동된 개인 재고는 되돌려지지 않습니다.)')) return;
+  const { error } = await db.rpc('manage_staff_internal_trade_secure', {
+    p_staff_code: state.staffCodeToken || '',
+    p_admin_code: state.adminCodeToken || '',
+    p_action: 'DELETE',
+    p_trade_id: Number(tradeId)
+  });
+  if (error) { alert('삭제 실패: ' + error.message); return; }
+  await fetchSurfaceData();
+}
+// =========================================================
+// [신규 기능 - 3-1] 내부 거래·상계 정산 데이터 집계
+// =========================================================
+function renderStaffInternalTradeTab() {
+  const container = document.getElementById('staffInternalTabContent');
+  if (!container || !state.currentStaff) return;
+
+  const myName = state.currentStaff.name.trim();
+  const colleagues = (state.managers || []).filter(m => String(m.name || '').trim() !== myName);
+
+  const peerOptions = colleagues.length > 0
+    ? colleagues.map(m => '<' + 'option value="' + escapeHTML(m.name.trim()) + '">[' + escapeHTML(m.role) + '] ' + escapeHTML(m.name) + '<' + '/option>').join('')
+    : '<' + 'option value="">등록된 다른 직원이 없습니다<' + '/option>';
+
+  const itemOptions = (state.items || []).map(it => {
+    const defPrice = getDefaultInternalUnitPrice(it);
+    const tag = (Number(it.internal_price) || 0) > 0 ? '★전용단가' : '일반매입가';
+    return '<' + 'option value="' + Number(it.id) + '">' + escapeHTML(it.name) + ' (' + tag + ' ' + defPrice.toLocaleString() + '원)<' + '/option>';
+  }).join('');
+
+  const myUnsettled = (state.internalTrades || []).filter(t =>
+    !t.is_settled && (t.seller_name === myName || t.buyer_name === myName)
+  );
+
+  const pairMap = {};
+  let totalToReceive = 0;
+  let totalToPay = 0;
+
+  myUnsettled.forEach(t => {
+    const amt = Number(t.total_price) || 0;
+    if (t.seller_name === myName) {
+      const peer = t.buyer_name;
+      if (!pairMap[peer]) pairMap[peer] = { receive: 0, pay: 0, count: 0 };
+      pairMap[peer].receive += amt;
+      pairMap[peer].count++;
+      totalToReceive += amt;
+    } else {
+      const peer = t.seller_name;
+      if (!pairMap[peer]) pairMap[peer] = { receive: 0, pay: 0, count: 0 };
+      pairMap[peer].pay += amt;
+      pairMap[peer].count++;
+      totalToPay += amt;
+    }
+  });
+
+  const netCardsHtml = Object.keys(pairMap).length === 0
+    ? '<' + 'div style="color:#64748b; font-size:13px; padding:10px 0;">현재 정산 대기 중인 동료 간 내부 거래 내역이 없습니다.<' + '/div>'
+    : Object.entries(pairMap).map(([peer, info]) => {
+        const diff = info.receive - info.pay;
+        const badgeHtml = diff > 0
+          ? '<' + 'span style="color:#34d399; font-weight:800;">💵 ' + escapeHTML(peer) + ' 님에게 받을 금액: +' + diff.toLocaleString() + '원<' + '/span>'
+          : diff < 0
+            ? '<' + 'span style="color:#f87171; font-weight:800;">💸 ' + escapeHTML(peer) + ' 님께 보낼 금액: ' + Math.abs(diff).toLocaleString() + '원<' + '/span>'
+            : '<' + 'span style="color:#fbbf24; font-weight:800;">⚖️ 상호 상계 완료 (차액 0원)<' + '/span>';
+
+        return '<' + 'div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#09090b; border:1px solid #27272a; border-radius:8px; padding:10px 12px; margin-top:8px;">' +
+          '<' + 'div>' + badgeHtml +
+            '<' + 'div style="font-size:11.5px; color:#a1a1aa; margin-top:2px;">내 판매(받을돈) ' + info.receive.toLocaleString() + '원 / 내 매입(줄돈) ' + info.pay.toLocaleString() + '원 · 총 ' + info.count + '건<' + '/div>' +
+          '<' + '/div>' +
+          '<' + 'button type="button" class="btn btn-green btn-sm" onclick="settleInternalTradePair(\'' + escapeHTML(peer) + '\')">✅ ' + escapeHTML(peer) + ' 님과 일괄 정산 완료<' + '/button>' +
+        '<' + '/div>';
+      }).join('');
+  const myHistory = (state.internalTrades || []).filter(t =>
+    state.adminCodeToken || t.seller_name === myName || t.buyer_name === myName
+  );
+
+  const rowsHtml = myHistory.length === 0
+    ? '<' + 'tr><' + 'td colspan="7" style="text-align:center; color:#64748b; padding:18px;">기록된 직원 간 내부 거래 내역이 없습니다.<' + '/td><' + '/tr>'
+    : myHistory.map(t => {
+        const dt = t.created_at ? new Date(t.created_at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+        const roleTag = t.buyer_name === myName
+          ? '<' + 'span class="badge badge-wait">📥 내가 매입<' + '/span>'
+          : '<' + 'span class="badge badge-approved">📤 내가 판매<' + '/span>';
+        const statusTag = t.is_settled
+          ? '<' + 'span class="badge badge-done">정산완료<' + '/span>'
+          : '<' + 'span class="badge badge-rejected">미정산<' + '/span>';
+        const actionBtns = !t.is_settled
+          ? '<' + 'div style="display:flex; gap:4px;"><' + 'button type="button" class="btn btn-green btn-sm" onclick="settleSingleInternalTrade(' + Number(t.id) + ')">정산완료<' + '/button><' + 'button type="button" class="btn btn-red btn-sm" onclick="deleteInternalTrade(' + Number(t.id) + ')">삭제<' + '/button><' + '/div>'
+          : '<' + 'button type="button" class="btn btn-gray btn-sm" onclick="deleteInternalTrade(' + Number(t.id) + ')">기록삭제<' + '/button>';
+
+        return '<' + 'tr><' + 'td style="font-size:12px; color:#a1a1aa;">' + escapeHTML(dt) + '<' + '/td>' +
+          '<' + 'td>' + roleTag + ' <' + 'div style="font-size:11.5px; color:#d4d4d8; margin-top:2px;">' + escapeHTML(t.seller_name) + ' → ' + escapeHTML(t.buyer_name) + '<' + '/div><' + '/td>' +
+          '<' + 'td><' + 'strong>' + escapeHTML(t.item_name) + '<' + '/strong> (' + Number(t.qty).toLocaleString() + '개)<' + '/td>' +
+          '<' + 'td>' + Number(t.unit_price).toLocaleString() + '원<' + '/td>' +
+          '<' + 'td><' + 'strong style="color:#fbbf24;">' + Number(t.total_price).toLocaleString() + '원<' + '/strong><' + '/td>' +
+          '<' + 'td>' + statusTag + (t.memo ? '<' + 'div style="font-size:11px; color:#a1a1aa; margin-top:2px;">' + escapeHTML(t.memo) + '<' + '/div>' : '') + '<' + '/td>' +
+          '<' + 'td>' + actionBtns + '<' + '/td><' + '/tr>';
+      }).join('');
+
+  container.innerHTML =
+    '<' + 'div style="background:#09090b; border:1px solid #27272a; border-left:4px solid #c8a252; border-radius:10px; padding:16px; margin-bottom:16px;">' +
+      '<' + 'h4 style="color:#fbbf24; margin-bottom:4px;">🤝 동료 직원 물량 매입 / 인계 등록 (개인 재고 자동 이동)<' + '/h4>' +
+      '<' + 'p style="font-size:12px; color:#a1a1aa; margin-bottom:12px;">동료가 보유한 물량을 내부 단가로 사 와서 외부 손님에게 판매할 때 등록하세요. 전체 매장 재고는 변하지 않고 개인 보유 재고만 즉시 이동됩니다.<' + '/p>' +
+      '<' + 'div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;">' +
+        '<' + 'div class="form-group" style="margin:0;"><' + 'label>거래 방향<' + '/label><' + 'select id="internalTradeModeSelect"><' + 'option value="BUY_FROM_PEER">📥 동료 물건 내가 사오기 (매입)<' + '/option><' + 'option value="SELL_TO_PEER">📤 내 물건 동료에게 넘기기 (판매)<' + '/option><' + '/select><' + '/div>' +
+        '<' + 'div class="form-group" style="margin:0;"><' + 'label>거래 상대 직원<' + '/label><' + 'select id="internalTradePeerSelect">' + peerOptions + '<' + '/select><' + '/div>' +
+        '<' + 'div class="form-group" style="margin:0;"><' + 'label>품목 선택<' + '/label><' + 'select id="internalTradeItemSelect" onchange="onInternalTradeItemChange()">' + itemOptions + '<' + '/select><' + '/div>' +
+        '<' + 'div class="form-group" style="margin:0;"><' + 'label>수량 (개)<' + '/label><' + 'input type="number" id="internalTradeQty" min="1" value="1" oninput="updateInternalTradePreview()" /><' + '/div>' +
+        '<' + 'div class="form-group" style="margin:0;"><' + 'label>적용 내부 단가 (원/개)<' + '/label><' + 'input type="number" id="internalTradeUnitPrice" min="0" oninput="updateInternalTradePreview()" /><' + '/div>' +
+        '<' + 'div class="form-group" style="margin:0;"><' + 'label>메모 (선택)<' + '/label><' + 'input type="text" id="internalTradeMemo" placeholder="예: 손님 납품용 물량 확보" /><' + '/div>' +
+      '<' + '/div>' +
+      '<' + 'div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px; padding-top:10px; border-top:1px dashed #27272a;">' +
+        '<' + 'div id="internalTradePriceSourceHint" style="font-size:12px;"><' + '/div>' +
+        '<' + 'div style="display:flex; align-items:center; gap:12px;"><' + 'span style="font-size:14px; font-weight:800; color:#ffffff;">총 내부 정산액: <' + 'strong id="internalTradeTotalPreview" style="color:#fbbf24; font-size:16px;">0원<' + '/strong><' + '/span><' + 'button type="button" class="btn btn-gold" onclick="submitStaffInternalTrade(this)">📨 내부 거래 등록<' + '/button><' + '/div>' +
+      '<' + '/div>' +
+    '<' + '/div>' +
+    '<' + 'div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:16px;">' +
+      '<' + 'div style="background:#18181b; border:1px solid #3f3f46; border-radius:8px; padding:14px;"><' + 'div style="font-size:12px; color:#a1a1aa;">💵 동료에게 받을 미정산 합계<' + '/div><' + 'div style="font-size:20px; font-weight:800; color:#34d399; margin-top:4px;">+' + totalToReceive.toLocaleString() + '원<' + '/div><' + '/div>' +
+      '<' + 'div style="background:#18181b; border:1px solid #3f3f46; border-radius:8px; padding:14px;"><' + 'div style="font-size:12px; color:#a1a1aa;">💸 동료에게 줄 미정산 합계<' + '/div><' + 'div style="font-size:20px; font-weight:800; color:#f87171; margin-top:4px;">-' + totalToPay.toLocaleString() + '원<' + '/div><' + '/div>' +
+    '<' + '/div>' +
+    '<' + 'div style="background:#18181b; border:1px solid #27272a; border-radius:10px; padding:14px 16px; margin-bottom:16px;"><' + 'h4 style="margin:0 0 6px; color:#ffffff;">🧮 동료별 1:1 상계 정산 요약 (차액 자동 계산)<' + '/h4>' + netCardsHtml + '<' + '/div>' +
+    '<' + 'h4 style="margin-bottom:10px;">📋 직원 간 내부 거래 상세 내역<' + '/h4>' +
+    '<' + 'div class="table-wrap"><' + 'table><' + 'thead><' + 'tr><' + 'th>일시<' + '/th><' + 'th>구분 (판매→매입)<' + '/th><' + 'th>품목 및 수량<' + '/th><' + 'th>적용 단가<' + '/th><' + 'th>총 정산액<' + '/th><' + 'th>상태 / 메모<' + '/th><' + 'th>관리<' + '/th><' + '/tr><' + '/thead><' + 'tbody>' + rowsHtml + '<' + '/tbody><' + '/table><' + '/div>';
+
+  onInternalTradeItemChange();
+}
+
+const _origFetchSurfaceDataInternal = fetchSurfaceData;
+fetchSurfaceData = async function () {
+  await _origFetchSurfaceDataInternal();
+  await fetchInternalTrades();
+  if (activeStaffTab === 'internal') renderStaffInternalTradeTab();
+};
+
+const _origSwitchStaffTabInternal = switchStaffTerminalTab;
+switchStaffTerminalTab = function (tabName) {
+  ensureInternalTradeTabUI();
+  const internalContent = document.getElementById('staffInternalTabContent');
+  const internalBtn = document.getElementById('staffTabInternalBtn');
+
+  if (tabName === 'internal') {
+    activeStaffTab = 'internal';
+    ['staffStockTabContent', 'staffSettlementTabContent', 'staffCraftTabContent'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    ['staffTabStockBtn', 'staffTabSettlementBtn', 'staffTabCraftBtn'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.className = 'btn btn-gray btn-sm';
+    });
+    if (internalContent) internalContent.classList.remove('hidden');
+    if (internalBtn) internalBtn.className = 'btn btn-dark btn-sm';
+    renderStaffInternalTradeTab();
+    return;
+  }
+
+  if (internalContent) internalContent.classList.add('hidden');
+  if (internalBtn) internalBtn.className = 'btn btn-gray btn-sm';
+  _origSwitchStaffTabInternal(tabName);
+};
+
+const _origRenderAdminPanelInternal = renderAdminPanel;
+renderAdminPanel = function () {
+  _origRenderAdminPanelInternal();
+  injectAdminInternalPriceColumn();
+};

@@ -1203,3 +1203,40 @@ html, body {
   background: linear-gradient(135deg, #facc15 0%, #ca8a04 100%) !important;
   color: #000000 !important;
 }
+/* =========================================================
+   GOKGWAENG.jpg 원본 전체 무손실 노출 + 텍스트 하단 분리
+   ========================================================= */
+.hero-banner-full {
+  background: none !important;
+  background-color: #070605 !important;
+  min-height: auto !important;
+  padding: 0 0 28px 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+}
+
+.hero-banner-full::before {
+  content: "";
+  display: block;
+  width: 100%;
+  max-width: 1180px;
+  aspect-ratio: 16 / 9;
+  background: url('./GOKGWAENG.jpg') center center / contain no-repeat;
+  margin: 0 auto;
+}
+
+.hero-overlay {
+  display: none !important;
+}
+
+.hero-emblem-spacer {
+  display: none !important;
+}
+
+.hero-content {
+  position: relative !important;
+  z-index: 2;
+  margin-top: -12px;
+  padding: 0 20px;
+}

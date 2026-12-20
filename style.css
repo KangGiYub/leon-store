@@ -1118,3 +1118,44 @@ body.secret-mode header {
   color: #f87171;
   border: 1px solid rgba(239, 68, 68, 0.35);
 }
+/* =========================================================
+   상단 헤더 가로 넘침 방지 & 반응형 여백 최적화
+   ========================================================= */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.header-top {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 18px;
+}
+
+#surfaceNav {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#surfaceNav .nav-btn {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.header-search-wrap {
+  width: 155px;
+  min-width: 130px;
+}
+
+.header-right-group {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.header-right-group .nav-btn,
+.header-right-group .cart-nav-btn {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}

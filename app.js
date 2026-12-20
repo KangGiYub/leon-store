@@ -8249,3 +8249,121 @@ renderAdminPanel = function () {
   _origRenderAdminPanelInternal();
   injectAdminInternalPriceColumn();
 };
+// =========================================================
+// [곡괭회사 전환 패치] 상호명 · 1F~3F 층별 명칭 · 거래내역 탭 · 공지/영수증 일괄 동기화
+// =========================================================
+(function applyGokgwaengCompanyOverrides() {
+  const FLOOR_1 = '1F 1차 산업관';
+  const FLOOR_2 = '2F 공업관';
+  const FLOOR_3 = '3F B-COIN·프리미엄관';
+
+  // 1. 시세표 바로가기 버튼 기본 층 연결
+  window.scrollToOrderForm = function () {
+    switchWorkspaceTab('lobby');
+    if (state.currentFloor === 'ALL' || state.currentFloor === 'NOTICE' || state.currentFloor === 'RECRUIT') {
+      state.currentFloor = FLOOR_1;
+      document.querySelectorAll('#surfaceNav .nav-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.floor === FLOOR_1);
+      });
+      renderPublicItems();
+    }
+    const targetEl = document.getElementById('itemListCard');
+    if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // 2. 층별 취급 품목 수 카운트 & 상단 거래내역 버튼 위치 보정
+  const _origRenderPublicItemsGc = window.renderPublicItems;
+  window.renderPublicItems = function () {
+    _origRenderPublicItemsGc();
+    const c1 = document.getElementById('count-1F');
+    const c2 = document.getElementById('count-2F');
+    const c3 = document.getElementById('count-3F');
+    if (c1) c1.textContent = '취급 품목 ' + state.items.filter(i => i.floor === FLOOR_1).length + '종';
+    if (c2) c2.textContent = '취급 품목 ' + state.items.filter(i => i.floor === FLOOR_2).length + '종';
+    if (c3) c3.textContent = '취급 품목 ' + state.items.filter(i => i.floor === FLOOR_3).length + '종';
+  };
+
+  window.setupTradeHistoryTabNavigation = function () {
+    const floor3Btn = document.querySelector('#surfaceNav .nav-btn[data-floor="' + FLOOR_3 + '"]');
+    const surfaceNav = document.getElementById('surfaceNav');
+    if (floor3Btn && surfaceNav && !document.getElementById('navTradeHistoryBtn')) {
+      const histBtn = document.createElement('button');
+      histBtn.id = 'navTradeHistoryBtn';
+      histBtn.type = 'button';
+      histBtn.className = 'nav-btn';
+      histBtn.innerHTML = '📋 거래내역';
+      histBtn.addEventListener('click', () => toggleTradeHistoryTab(true));
+
+      if (floor3Btn.nextSibling) surfaceNav.insertBefore(histBtn, floor3Btn.nextSibling);
+      else surfaceNav.appendChild(histBtn);
+
+      surfaceNav.querySelectorAll('.nav-btn[data-floor]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.isTradeHistoryTabActive = false;
+          setTimeout(syncExclusiveViewMode, 0);
+        });
+      });
+      document.querySelectorAll('.floor-guide-card[data-floor]').forEach(card => {
+        card.addEventListener('click', () => {
+          state.isTradeHistoryTabActive = false;
+          setTimeout(syncExclusiveViewMode, 0);
+        });
+      });
+    }
+    syncExclusiveViewMode();
+  };
+
+  // 3. 세트 기본 수량 및 신규 품목 등록 시 층별 기본값 연결
+  const _origGetItemSetSizeGc = window.getItemSetSize;
+  window.getItemSetSize = function (itemName, floor) {
+    if (floor === FLOOR_1) return _origGetItemSetSizeGc(itemName, '1F 원자재관');
+    if (floor === FLOOR_2) return _origGetItemSetSizeGc(itemName, '2F 정밀부품관');
+    return _origGetItemSetSizeGc(itemName, floor);
+  };
+
+  const _origOpenAddItemModalGc = window.openAddItemModal;
+  window.openAddItemModal = function (targetShop) {
+    const shopLabel = targetShop === '스토어 직영' ? '곡괭회사 직영' : targetShop;
+    _origOpenAddItemModalGc(shopLabel);
+    state.addItemTargetShop = '스토어 직영';
+    const floorSelect = document.getElementById('newItemFloor');
+    if (floorSelect && !floorSelect.dataset.gcBound) {
+      floorSelect.dataset.gcBound = '1';
+      floorSelect.addEventListener('change', () => {
+        const stackEl = document.getElementById('newItemStackSize');
+        const slotEl = document.getElementById('newItemTargetSlots');
+        if (!stackEl || !slotEl) return;
+        stackEl.value = floorSelect.value === FLOOR_1 ? 15 : 5;
+        slotEl.value = floorSelect.value === FLOOR_1 ? 20 : 15;
+      });
+    }
+  };
+
+  // 4. 공지사항 제목 & 디스코드 복사/영수증 문구 내 '반타블랙' -> '곡괭회사' 일괄 치환
+  const _origRenderStoreNoticesGc = window.renderStoreNotices;
+  window.renderStoreNotices = function () {
+    _origRenderStoreNoticesGc();
+    const titleEl = document.getElementById('noticeBoardTitle');
+    if (titleEl) {
+      titleEl.textContent = state.currentFloor === 'RECRUIT' ? '🤝 곡괭회사 사원·파트너 모집공고' : '📢 곡괭회사 공지사항';
+    }
+  };
+
+  const _origShowReceiptGc = window.showReceipt;
+  window.showReceipt = function (title, htmlContent) {
+    const cleanTitle = String(title || '').replace(/반타블랙 스토어/g, '곡괭회사');
+    const cleanHtml = String(htmlContent || '').replace(/반타블랙 스토어/g, '곡괭회사').replace(/VANTABLACK STORE/g, 'GOKGWAENG COMPANY');
+    _origShowReceiptGc(cleanTitle, cleanHtml);
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    const _origWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = function (text) {
+      const replaced = String(text || '')
+        .replace(/반타블랙 스토어/g, '곡괭회사')
+        .replace(/반타블랙/g, '곡괭회사')
+        .replace(/VANTABLACK STORE/g, 'GOKGWAENG COMPANY');
+      return _origWriteText(replaced);
+    };
+  }
+})();

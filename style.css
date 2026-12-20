@@ -250,15 +250,15 @@ nav {
 .hero-banner-full {
   position: relative;
   width: 100%;
-  min-height: clamp(480px, 58vh, 640px);
-  background: url('./GOKGWAENG.jpg') center 38% / cover no-repeat;
+  min-height: clamp(540px, 64vh, 700px);
+  background: url('./GOKGWAENG.jpg') center 28% / cover no-repeat;
   background-color: #090807;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
   text-align: center;
-  padding: 40px 20px clamp(36px, 6vh, 60px);
+  padding: 40px 20px clamp(28px, 4vh, 44px);
   border-bottom: 1px solid var(--border);
   overflow: hidden;
 }

@@ -8502,3 +8502,35 @@ renderAdminPanel = function () {
     }
   });
 })();
+// =========================================================
+// [확실한 복구] 신규 품목 등록 버튼 강제 생성 & 상호명 치환
+// =========================================================
+(function ensureAddItemSubmitButton() {
+  function injectBtn() {
+    const form = document.getElementById('newItemForm');
+    const cancelBtn = form?.querySelector('[data-close="addItemModal"]');
+    if (form && cancelBtn && !form.querySelector('button[type="submit"]')) {
+      const btn = document.createElement('button');
+      btn.type = 'submit';
+      btn.className = 'btn btn-gold';
+      btn.style.cssText = 'background:#d4af37; color:#000; font-weight:800; padding:8px 16px; border-radius:6px; cursor:pointer;';
+      btn.textContent = '품목 등록';
+      cancelBtn.parentNode.appendChild(btn);
+    }
+  }
+
+  injectBtn();
+  document.getElementById('adminAddItemBtn')?.addEventListener('click', () => setTimeout(injectBtn, 50));
+
+  const _origRenderAdmin = window.renderAdminPanel;
+  if (typeof _origRenderAdmin === 'function') {
+    window.renderAdminPanel = function () {
+      _origRenderAdmin();
+      const titleEl = document.getElementById('adminPanelMainTitle');
+      if (titleEl) titleEl.innerHTML = titleEl.innerHTML.replace(/반타블랙 스토어/g, '곡괭회사');
+      document.querySelectorAll('#adminSection .card-title').forEach(el => {
+        el.innerHTML = el.innerHTML.replace(/반타블랙 스토어/g, '곡괭회사');
+      });
+    };
+  }
+})();

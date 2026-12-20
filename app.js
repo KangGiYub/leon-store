@@ -8482,3 +8482,23 @@ renderAdminPanel = function () {
     });
   };
 })();
+// =========================================================
+// [긴급 복구] 신규 품목 등록 버튼 누락 복구 & 잔여 상호명 정리
+// =========================================================
+(function fixMissingSubmitButtons() {
+  const form = document.getElementById('newItemForm');
+  const cancelBtn = form?.querySelector('[data-close="addItemModal"]');
+  if (form && cancelBtn && !form.querySelector('button[type="submit"]')) {
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.className = 'btn btn-gold';
+    submitBtn.textContent = '품목 등록';
+    cancelBtn.parentNode.appendChild(submitBtn);
+  }
+
+  document.querySelectorAll('.card-title, .card-sub, h1, h2, h3, h4').forEach(el => {
+    if (el.innerHTML.includes('반타블랙 스토어') || el.innerHTML.includes('반타블랙')) {
+      el.innerHTML = el.innerHTML.replace(/반타블랙 스토어/g, '곡괭회사').replace(/반타블랙/g, '곡괭회사');
+    }
+  });
+})();

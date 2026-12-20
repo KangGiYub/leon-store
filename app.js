@@ -8367,3 +8367,118 @@ renderAdminPanel = function () {
     };
   }
 })();
+// =========================================================
+// [편의 패치] 거래완료 현황 일괄 삭제 (전체 비우기 & 체크박스 선택 삭제)
+// =========================================================
+(function initCompletedOrdersBulkDelete() {
+  async function deleteCompletedCodesBatch(codes) {
+    const uniqueCodes = [...new Set(codes.filter(Boolean))];
+    if (uniqueCodes.length === 0) return;
+
+    const authAdmin = getHrAuthToken();
+    const authStaff = state.staffCodeToken || '';
+
+    for (const code of uniqueCodes) {
+      const { error } = await db.rpc('staff_delete_completed_order', {
+        p_admin_code: authAdmin,
+        p_staff_code: authStaff,
+        p_order_code: code
+      });
+      if (error) {
+        alert('일괄 삭제 중 오류 발생: ' + error.message);
+        return;
+      }
+    }
+    await fetchSurfaceData();
+    showToastAlert('일괄 삭제 완료', '총 <strong>' + uniqueCodes.length + '건</strong>의 거래완료 내역이 삭제되었습니다.');
+  }
+
+  window.bulkDeleteAllCompletedOrders = async function () {
+    const targets = state.orders.filter(o => o.status === '거래완료');
+    if (targets.length === 0) {
+      alert('삭제할 거래완료 내역이 없습니다.');
+      return;
+    }
+    if (!confirm('거래완료 현황 내역 전체(' + targets.length + '건)를 한 번에 삭제하시겠습니까?\n(※ 이미 반영된 재고는 되돌려지지 않습니다.)')) return;
+    await deleteCompletedCodesBatch(targets.map(o => String(o.order_code).trim()));
+  };
+
+  window.bulkDeleteSelectedCompletedOrders = async function () {
+    const checked = Array.from(document.querySelectorAll('.comp-row-chk:checked'));
+    if (checked.length === 0) {
+      alert('삭제할 내역을 먼저 체크박스로 선택해 주세요.');
+      return;
+    }
+    const codes = [];
+    checked.forEach(chk => {
+      const raw = chk.dataset.code || '';
+      if (raw.startsWith('GRP-')) {
+        state.orders
+          .filter(o => o.status === '거래완료' && getOrderGroupKey(o.order_code) === raw)
+          .forEach(o => codes.push(String(o.order_code).trim()));
+      } else {
+        codes.push(raw);
+      }
+    });
+    if (!confirm('선택한 거래완료 내역 총 ' + codes.length + '건을 일괄 삭제하시겠습니까?')) return;
+    await deleteCompletedCodesBatch(codes);
+  };
+
+  window.toggleAllCompletedCheckboxes = function (masterChk) {
+    document.querySelectorAll('.comp-row-chk').forEach(chk => {
+      if (chk.closest('tr')?.style.display !== 'none') {
+        chk.checked = masterChk.checked;
+      }
+    });
+  };
+
+  const _origRenderOrdersBulk = renderOrders;
+  renderOrders = function () {
+    _origRenderOrdersBulk();
+
+    const isHrOrAdmin = Boolean(state.adminCodeToken) || Boolean(
+      state.currentStaff?.role && (state.currentStaff.role.includes('지배인') || state.currentStaff.role.includes('매니저'))
+    );
+    const clearCompBtn = document.getElementById('clearCompletedOrdersBtn');
+    const compTbody = document.getElementById('completedOrderTableBody');
+    if (!compTbody) return;
+
+    if (clearCompBtn) {
+      clearCompBtn.classList.toggle('hidden', !isHrOrAdmin);
+      if (isHrOrAdmin) {
+        clearCompBtn.textContent = '🗑 완료 내역 전체 비우기';
+        clearCompBtn.onclick = bulkDeleteAllCompletedOrders;
+
+        if (!document.getElementById('deleteSelectedCompletedBtn')) {
+          const selBtn = document.createElement('button');
+          selBtn.id = 'deleteSelectedCompletedBtn';
+          selBtn.type = 'button';
+          selBtn.className = 'btn btn-gold btn-sm';
+          selBtn.textContent = '☑ 선택 항목 일괄 삭제';
+          selBtn.onclick = bulkDeleteSelectedCompletedOrders;
+          clearCompBtn.parentNode.insertBefore(selBtn, clearCompBtn);
+        }
+      }
+    }
+
+    const theadRow = compTbody.closest('table')?.querySelector('thead tr');
+    if (theadRow && isHrOrAdmin && !theadRow.querySelector('.comp-chk-th')) {
+      const th = document.createElement('th');
+      th.className = 'comp-chk-th';
+      th.style.cssText = 'width:36px; text-align:center;';
+      th.innerHTML = '<input type="checkbox" onclick="toggleAllCompletedCheckboxes(this)" title="현재 페이지 전체 선택" />';
+      theadRow.insertBefore(th, theadRow.firstChild);
+    }
+
+    Array.from(compTbody.querySelectorAll('tr')).forEach(tr => {
+      const tds = tr.querySelectorAll('td');
+      if (tds.length < 8 || !isHrOrAdmin || tr.querySelector('.comp-chk-td')) return;
+      const rawCode = (tds[0].querySelector('div')?.textContent || tds[0].querySelector('strong')?.textContent || tds[0].textContent || '').trim();
+      const td = document.createElement('td');
+      td.className = 'comp-chk-td';
+      td.style.textAlign = 'center';
+      td.innerHTML = '<input type="checkbox" class="comp-row-chk" data-code="' + escapeHTML(rawCode) + '" />';
+      tr.insertBefore(td, tr.firstChild);
+    });
+  };
+})();

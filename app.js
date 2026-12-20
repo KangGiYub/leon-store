@@ -1917,7 +1917,7 @@ async function closeWeeklySettlement(btn) {
   try {
     const ids = unsettledOrders.map(o => o.id);
     const { error } = await db.rpc('manage_order_secure', {
-      p_admin_code: getHrAuthToken(),
+      p_admin_code: state.adminCodeToken || '',
       p_staff_code: state.staffCodeToken || '',
       p_action: 'SETTLE_WEEKLY',
       p_order_ids: ids

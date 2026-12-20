@@ -1204,39 +1204,21 @@ html, body {
   color: #000000 !important;
 }
 /* =========================================================
-   GOKGWAENG.jpg 원본 전체 무손실 노출 + 텍스트 하단 분리
+   히어로 배너 이미지 잘림 없이 전체 비율 한눈에 표시
    ========================================================= */
 .hero-banner-full {
-  background: none !important;
+  background: url('./GOKGWAENG.jpg') center top / contain no-repeat !important;
   background-color: #070605 !important;
-  min-height: auto !important;
-  padding: 0 0 28px 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-}
-
-.hero-banner-full::before {
-  content: "";
-  display: block;
-  width: 100%;
-  max-width: 1180px;
-  aspect-ratio: 16 / 9;
-  background: url('./GOKGWAENG.jpg') center center / contain no-repeat;
-  margin: 0 auto;
+  min-height: clamp(660px, 78vh, 860px) !important;
+  padding-bottom: 24px !important;
 }
 
 .hero-overlay {
-  display: none !important;
-}
-
-.hero-emblem-spacer {
-  display: none !important;
-}
-
-.hero-content {
-  position: relative !important;
-  z-index: 2;
-  margin-top: -12px;
-  padding: 0 20px;
+  background: linear-gradient(
+    to bottom,
+    rgba(7, 6, 5, 0.05) 0%,
+    rgba(7, 6, 5, 0.15) 55%,
+    rgba(7, 6, 5, 0.88) 82%,
+    #0a0a0c 100%
+  ) !important;
 }

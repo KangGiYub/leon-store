@@ -3949,10 +3949,27 @@ async function processOrderGroupAction(groupKey, actionType, btn) {
         const targetItem = state.items.find(i => i.name === ord.item_name && i.shop === ord.shop);
         if (targetItem) {
           const qty = Number(ord.qty) || 0;
-          const currentStock = Number(targetItem.stock) || 0;
           const isSupply = ord.type === '판매 신청' || ord.type === '납품 신청';
-          const newStock = isSupply ? currentStock + qty : Math.max(0, currentStock - qty);
-          await db.from('items').update({ stock: newStock }).eq('id', Number(targetItem.id));
+          const sign = isSupply ? 1 : -1;
+
+          // 1) 전체 매장 재고 보안 RPC로 증감
+          const { error: stockErr } = await db.rpc('staff_adjust_stock_secure', {
+            p_admin_code: authAdmin,
+            p_staff_code: authStaff,
+            p_device_token: getOrCreateDeviceToken(),
+            p_item_id: Number(targetItem.id),
+            p_sign: sign,
+            p_delta: qty
+          });
+          if (stockErr) {
+            alert('일괄 재고 반영 실패: ' + stockErr.message);
+            return;
+          }
+
+          // 2) 배정된 담당자(미배정 시 현재 처리 직원) 개인 분산 재고 증감
+          const targetHandlerName = (ord.handler_name || '').split('(')[0].trim() ||
+            (state.currentStaff?.name || '총괄 관리자');
+          await adjustPersonalStaffStock(targetHandlerName, targetItem.id, targetItem.name, sign * qty);
         }
 
         const { error } = await db.rpc('manage_order_secure', {
@@ -3988,6 +4005,7 @@ async function processOrderGroupAction(groupKey, actionType, btn) {
     if (btn) btn.disabled = false;
   }
 }
+
 
 const _origRenderOrdersFinal = renderOrders;
 renderOrders = function () {

@@ -6524,8 +6524,9 @@ confirmOrderSubmit = async function () {
   if (!state.selectedOrderItem) return;
   const type = document.getElementById('orderType').value;
   const qty = parseInt(document.getElementById('orderQty').value, 10);
-  if (type === '구매 신청' && qty > Number(state.selectedOrderItem.stock)) {
-    alert('현재 보유 재고(' + state.selectedOrderItem.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
+  const activeStock = getActiveStaffStockInfo(state.selectedOrderItem).availableStock;
+  if (type === '구매 신청' && qty > activeStock) {
+    alert('현재 구매 가능 재고(' + activeStock.toLocaleString() + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
     return;
   }
 
@@ -6602,10 +6603,12 @@ confirmCartSubmit = async function () {
   for (const entry of state.cart) {
     const item = state.items.find(i => Number(i.id) === Number(entry.itemId));
     if (!item) continue;
-    if (entry.type === '구매 신청' && entry.qty > Number(item.stock)) {
-      alert('[' + item.name + '] 품목의 현재 재고(' + item.stock + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
+    const activeStock = getActiveStaffStockInfo(item).availableStock;
+    if (entry.type === '구매 신청' && entry.qty > activeStock) {
+      alert('[' + item.name + '] 품목의 현재 구매 가능 재고(' + activeStock.toLocaleString() + '개)보다 많은 수량을 구매 신청할 수 없습니다.');
       return;
     }
+
     const orderCode = isGroupOrder
       ? (groupPrefix + '-' + (groupSeq++))
       : ('TR-' + Math.floor(1000 + Math.random() * 9000));

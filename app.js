@@ -4758,6 +4758,35 @@ function getItemSupplySignal(item) {
   return { key: 'NORMAL', badge: '<span class="badge badge-approved">✅ 수급 적정</span>', desc: '정상 기준' };
 }
 
+// 출근 중인 직원의 분산 재고 및 실구매 가능 재고 계산
+function getActiveStaffStockInfo(item) {
+  const totalStock = Number(item.stock) || 0;
+  const workingNames = new Set(
+    (state.managers || [])
+      .filter(m => m.is_working !== false)
+      .map(m => String(m.name || '').trim())
+  );
+
+  let offDutyQty = 0;
+  const activeHolders = [];
+
+  (state.staffStocks || []).forEach(s => {
+    if (Number(s.item_id) !== Number(item.id) || Number(s.qty) <= 0) return;
+    const sName = String(s.staff_name || '').trim();
+    const q = Number(s.qty) || 0;
+    if (workingNames.has(sName)) {
+      activeHolders.push({ staff_name: sName, qty: q });
+    } else {
+      offDutyQty += q;
+    }
+  });
+
+  return {
+    availableStock: Math.max(0, totalStock - offDutyQty),
+    activeHolders
+  };
+}
+
 const _origRenderPublicItemsStep20 = renderPublicItems;
 renderPublicItems = function () {
   _origRenderPublicItemsStep20();
@@ -4773,37 +4802,52 @@ renderPublicItems = function () {
     const matchedItem = state.items.find(i => String(i.name || '').trim() === itemName);
     if (!matchedItem) return;
 
-    if (matchedItem.stop_selling) {
-      const buyBtn = tds[7].querySelector('button.btn-green');
-      if (buyBtn) {
-        buyBtn.disabled = true;
-        buyBtn.className = 'btn btn-gray btn-sm';
-        buyBtn.style.opacity = '0.5';
-        buyBtn.textContent = '🔒 판매중단';
-      }
-      if (!tds[6].querySelector('.stop-selling-note')) {
-        const note = document.createElement('div');
-        note.className = 'stop-selling-note';
-        note.style.cssText = 'font-size:11px; color:#f87171; font-weight:700; margin-top:2px;';
-        note.textContent = '🔒 내부 비축 (구매 불가)';
-        tds[6].appendChild(note);
-      }
+    const { availableStock, activeHolders } = getActiveStaffStockInfo(matchedItem);
+    const isSoldOut = availableStock <= 0;
+    const isStopBuying = Boolean(matchedItem.stop_buying);
+    const isStopSelling = Boolean(matchedItem.stop_selling);
+
+    // 출근 직원 기준 가용 재고로 재고 텍스트 갱신
+    let stockHtml = isSoldOut
+      ? '<span style="color:#f87171; font-weight:700;">매진 (판매만 가능)</span>'
+      : isStopBuying
+        ? '<span style="color:#fbbf24; font-weight:700;">' + availableStock.toLocaleString() + '개 (재고과잉 · 매입중단)</span>'
+        : '<span style="color:#4ade80; font-weight:700;">' + availableStock.toLocaleString() + '개</span>';
+
+    if (isStopSelling) {
+      stockHtml += '<div class="stop-selling-note" style="font-size:11px; color:#f87171; font-weight:700; margin-top:2px;">🔒 내부 비축 (구매 불가)</div>';
     }
 
-    const holders = state.staffStocks.filter(s => Number(s.item_id) === Number(matchedItem.id) && Number(s.qty) > 0);
-    if (holders.length > 0 && !tds[6].querySelector('.staff-holder-badges')) {
-      const holderText = holders
+    if (activeHolders.length > 0) {
+      const holderText = activeHolders
         .map(h => escapeHTML(h.staff_name) + ' ' + Number(h.qty).toLocaleString())
         .join(' · ');
+      stockHtml += '<div class="staff-holder-badges" style="font-size:11.5px; color:#a1a1aa; margin-top:4px; line-height:1.4;">📦 <span style="color:#e4e4e7;">' + holderText + '</span></div>';
+    }
 
-      const badgeDiv = document.createElement('div');
-      badgeDiv.className = 'staff-holder-badges';
-      badgeDiv.style.cssText = 'font-size:11.5px; color:#a1a1aa; margin-top:4px; line-height:1.4;';
-      badgeDiv.innerHTML = '📦 <span style="color:#e4e4e7;">' + holderText + '</span>';
-      tds[6].appendChild(badgeDiv);
+    tds[6].innerHTML = stockHtml;
+
+    // 가용 재고가 0이면 구매 버튼 품절 처리
+    const buyBtn = tds[7].querySelector('button.btn-green, button.btn-gray');
+    if (buyBtn && !buyBtn.textContent.includes('매입중단')) {
+      if (isSoldOut || isStopSelling) {
+        buyBtn.disabled = true;
+        buyBtn.className = 'btn btn-gray btn-sm';
+        buyBtn.style.opacity = '0.45';
+        buyBtn.style.cursor = 'not-allowed';
+        buyBtn.textContent = isStopSelling ? '🔒 판매중단' : '품절';
+      } else {
+        buyBtn.disabled = false;
+        buyBtn.className = 'btn btn-green btn-sm';
+        buyBtn.style.opacity = '1';
+        buyBtn.style.cursor = 'pointer';
+        buyBtn.textContent = '🛒 구매';
+        buyBtn.setAttribute('onclick', 'openOrderModal(' + Number(matchedItem.id) + ', \'구매 신청\')');
+      }
     }
   });
 };
+
 
 const _origAddToCartStep20 = addToCart;
 addToCart = function (itemId) {
@@ -6374,18 +6418,18 @@ renderPublicItems = function () {
     if (filtered.length > 0) {
       tbody.innerHTML = filtered.map(item => {
         const shopBadgeClass = item.shop === '스토어 직영' ? 'badge-direct' : 'badge-shop';
-        const isSoldOut = Number(item.stock) <= 0;
+        const { availableStock, activeHolders: holders } = getActiveStaffStockInfo(item);
+        const isSoldOut = availableStock <= 0;
         const isStopBuying = Boolean(item.stop_buying);
         const isStopSelling = Boolean(item.stop_selling);
 
-        const holders = (state.staffStocks || []).filter(s => Number(s.item_id) === Number(item.id) && Number(s.qty) > 0);
         const holderHtml = holders.length > 0
           ? '<div style="font-size:11.5px; color:#a1a1aa; margin-top:4px;">📦 <span style="color:#e4e4e7;">' + holders.map(h => escapeHTML(h.staff_name) + ' ' + Number(h.qty).toLocaleString()).join(' · ') + '</span></div>'
           : '';
 
         const stockText = isSoldOut
           ? '<span style="color:#f87171; font-weight:700;">매진 (판매만 가능)</span>' + holderHtml
-          : '<span style="color:#4ade80; font-weight:700;">' + Number(item.stock).toLocaleString() + '개</span>' + holderHtml;
+          : '<span style="color:#4ade80; font-weight:700;">' + availableStock.toLocaleString() + '개</span>' + holderHtml;
 
         const buyBtn = (isSoldOut || isStopSelling)
           ? '<button type="button" class="btn btn-gray btn-sm" disabled style="opacity:0.45;">' + (isStopSelling ? '🔒 판매중단' : '품절') + '</button>'

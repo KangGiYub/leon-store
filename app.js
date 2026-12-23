@@ -4760,14 +4760,13 @@ function getItemSupplySignal(item) {
 
 // 출근 중인 직원의 분산 재고 및 실구매 가능 재고 계산
 function getActiveStaffStockInfo(item) {
-  const totalStock = Number(item.stock) || 0;
   const workingNames = new Set(
     (state.managers || [])
       .filter(m => m.is_working !== false)
       .map(m => String(m.name || '').trim())
   );
 
-  let offDutyQty = 0;
+  let activeQtySum = 0;
   const activeHolders = [];
 
   (state.staffStocks || []).forEach(s => {
@@ -4776,13 +4775,12 @@ function getActiveStaffStockInfo(item) {
     const q = Number(s.qty) || 0;
     if (workingNames.has(sName)) {
       activeHolders.push({ staff_name: sName, qty: q });
-    } else {
-      offDutyQty += q;
+      activeQtySum += q;
     }
   });
 
   return {
-    availableStock: Math.max(0, totalStock - offDutyQty),
+    availableStock: activeQtySum,
     activeHolders
   };
 }

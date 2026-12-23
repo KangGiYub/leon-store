@@ -2516,19 +2516,37 @@ function openOrderModal(itemId, defaultType = '구매 신청') {
 
   const isSoldOut = Number(state.selectedOrderItem.stock) <= 0;
   const isStopBuying = Boolean(state.selectedOrderItem.stop_buying);
+  const isStopSelling = Boolean(state.selectedOrderItem.stop_selling);
 
   if (isStopBuying && defaultType === '판매 신청') {
     alert('[' + state.selectedOrderItem.name + '] 품목은 현재 재고 과잉으로 매입이 중단된 상태입니다.');
     return;
   }
 
+  if ((isSoldOut || isStopSelling) && defaultType === '구매 신청') {
+    alert('[' + state.selectedOrderItem.name + '] 품목은 현재 품절 또는 판매 중단 상태입니다.');
+    return;
+  }
+
   ensureOrderAnonCheckbox();
 
-  const initialType = (isSoldOut && !isStopBuying && defaultType === '구매 신청') ? '판매 신청' : '구매 신청';
+  let initialType = defaultType === '판매 신청' ? '판매 신청' : '구매 신청';
+  if ((isSoldOut || isStopSelling) && !isStopBuying) {
+    initialType = '판매 신청';
+  } else if (isStopBuying) {
+    initialType = '구매 신청';
+  }
 
   document.getElementById('orderModalItemInfo').textContent =
     '[' + state.selectedOrderItem.shop + '] ' + state.selectedOrderItem.name + ' — 매입가 ' + Number(state.selectedOrderItem.buy_price).toLocaleString() + '원 / 판매가 ' + Number(state.selectedOrderItem.sell_price).toLocaleString() + '원';
   document.getElementById('orderQty').value = 1;
+
+  const btnBuy = document.getElementById('btnOrderBuy');
+  if (btnBuy) {
+    const disableBuy = isSoldOut || isStopSelling;
+    btnBuy.disabled = disableBuy;
+    btnBuy.style.opacity = disableBuy ? '0.45' : '1';
+  }
 
   const btnSell = document.getElementById('btnOrderSell');
   if (btnSell) {
@@ -2548,6 +2566,7 @@ function openOrderModal(itemId, defaultType = '구매 신청') {
   selectOrderType(initialType);
   document.getElementById('orderModal').classList.add('show');
 }
+
 
 async function confirmOrderSubmit() {
   if (!state.selectedOrderItem) return;

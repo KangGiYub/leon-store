@@ -304,19 +304,6 @@ function bindEvents() {
     btn.addEventListener('click', () => closeModal(btn.dataset.close));
   });
 
-  let logoClickCount = 0;
-  let logoClickTimer = null;
-  document.getElementById('brandLogo').addEventListener('click', () => {
-    if (document.body.classList.contains('secret-mode')) return;
-    logoClickCount++;
-    clearTimeout(logoClickTimer);
-    logoClickTimer = setTimeout(() => { logoClickCount = 0; }, 2500);
-    if (logoClickCount >= 5) {
-      logoClickCount = 0;
-      enterSecretMode();
-    }
-  });
-
   document.getElementById('adminNavBtn').addEventListener('click', handleAdminAuth);
     document.addEventListener('keydown', function (e) {
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
@@ -8616,3 +8603,518 @@ renderAdminPanel = function () {
     };
   }
 })();
+// =========================================================
+// [조직 내부 전용 - 파트 1/2] Alt + 0 진입 및 데이터 처리
+// =========================================================
+state.orgAdminToken = null;
+state.orgHandlerName = localStorage.getItem('vb_org_handler_name') || '';
+state.orgLogs = [];
+state.orgActiveTab = 'ledger';
+
+function createOrgEl(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  Object.entries(attrs).forEach(([k, v]) => {
+    if (k === 'className') node.className = v;
+    else if (k === 'textContent') node.textContent = v;
+    else if (k === 'style') node.style.cssText = v;
+    else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (v !== null && v !== undefined) node.setAttribute(k, String(v));
+  });
+  (Array.isArray(children) ? children : [children]).forEach(ch => {
+    if (ch === null || ch === undefined) return;
+    node.appendChild(typeof ch === 'string' ? document.createTextNode(ch) : ch);
+  });
+  return node;
+}
+
+document.addEventListener('keydown', function (e) {
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+  if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0')) {
+    e.preventDefault();
+    if (document.body.classList.contains('secret-mode')) exitOrgSecretMode();
+    else promptOrgSecretLogin();
+  }
+});
+
+window.promptOrgSecretLogin = async function () {
+  if (state.orgAdminToken) {
+    enterOrgSecretMode();
+    return;
+  }
+  const pw = prompt('🔒 [조직 간부 전용 구역]\n간부 공용 보안 비밀번호를 입력하세요:');
+  if (!pw || !pw.trim()) return;
+
+  const { data: isValid, error } = await db.rpc('verify_org_secret_login', { p_code: pw.trim() });
+  if (error || !isValid) {
+    alert('보안 비밀번호가 일치하지 않습니다.');
+    return;
+  }
+
+  state.orgAdminToken = pw.trim();
+  enterOrgSecretMode();
+  await fetchOrgSecretAll();
+  if (typeof showToastAlert === 'function') {
+    showToastAlert('조직 통제실 접속 완료', '간부 인증이 완료되었습니다. 처리 간부 성함을 확인해 주세요.', true);
+  }
+};
+
+function enterOrgSecretMode() {
+  document.body.classList.add('secret-mode');
+  document.getElementById('surfaceView')?.classList.add('hidden');
+  document.getElementById('surfaceNav')?.classList.add('hidden');
+  document.getElementById('headerActionBtns')?.classList.add('hidden');
+  document.getElementById('headerSearchBox')?.classList.add('hidden');
+  document.getElementById('secretView')?.classList.remove('hidden');
+  document.getElementById('secretNav')?.classList.remove('hidden');
+  renderOrgSecretWorkspace();
+}
+
+window.exitOrgSecretMode = function () {
+  state.orgAdminToken = null;
+  state.orgLogs = [];
+  document.body.classList.remove('secret-mode');
+  document.getElementById('secretView')?.classList.add('hidden');
+  document.getElementById('secretNav')?.classList.add('hidden');
+  document.getElementById('surfaceView')?.classList.remove('hidden');
+  document.getElementById('surfaceNav')?.classList.remove('hidden');
+  document.getElementById('headerActionBtns')?.classList.remove('hidden');
+  document.getElementById('headerSearchBox')?.classList.remove('hidden');
+};
+
+window.exitSecretMode = window.exitOrgSecretMode;
+
+async function fetchOrgSecretAll() {
+  if (!state.orgAdminToken) return;
+  const [itemsRes, logsRes] = await Promise.all([
+    db.from('secret_items').select('*').order('id', { ascending: true }),
+    db.rpc('manage_org_ledger_secure', { p_org_code: state.orgAdminToken, p_action: 'LIST' })
+  ]);
+  if (itemsRes.data) state.secretItems = itemsRes.data;
+  if (logsRes.data?.logs) state.orgLogs = logsRes.data.logs;
+  renderOrgSecretWorkspace();
+}
+
+window.submitOrgLedgerEntry = async function (btn) {
+  if (!state.orgAdminToken) return;
+  const actionType = document.getElementById('orgActionTypeSelect')?.value || '상납입고';
+  const memberName = (document.getElementById('orgMemberNameInput')?.value || '').trim();
+  const itemId = Number(document.getElementById('orgItemSelect')?.value);
+  const qty = Math.max(1, parseInt(document.getElementById('orgQtyInput')?.value, 10) || 0);
+  const handlerName = (document.getElementById('orgHandlerInput')?.value || '').trim();
+  const memo = (document.getElementById('orgMemoInput')?.value || '').trim();
+
+  if (!memberName) {
+    alert(actionType === '상납입고' ? '상납한 조직원 이름을 입력해 주세요.' : '물건을 수령할 조직원 이름을 입력해 주세요.');
+    return;
+  }
+  if (!handlerName) {
+    alert('처리하는 간부 본인의 이름(닉네임)을 입력해 주세요.');
+    return;
+  }
+  const item = (state.secretItems || []).find(i => Number(i.id) === itemId);
+  if (!item) {
+    alert('등록된 조직 물자 품목을 먼저 선택해 주세요.');
+    return;
+  }
+
+  localStorage.setItem('vb_org_handler_name', handlerName);
+  state.orgHandlerName = handlerName;
+
+  await withLock(btn, async () => {
+    const { data: res, error } = await db.rpc('record_org_ledger_secure', {
+      p_org_code: state.orgAdminToken,
+      p_action_type: actionType,
+      p_member_name: memberName,
+      p_item_id: itemId,
+      p_item_name: item.name,
+      p_qty: qty,
+      p_handler_name: handlerName,
+      p_memo: memo
+    });
+    if (error) throw error;
+
+    document.getElementById('orgMemberNameInput').value = '';
+    document.getElementById('orgQtyInput').value = '1';
+    document.getElementById('orgMemoInput').value = '';
+
+    await fetchOrgSecretAll();
+    if (typeof showReceipt === 'function') {
+      showReceipt(
+        actionType === '상납입고' ? '📥 조직 상납 입고 완료' : '📤 조직 물자 불출(지급) 완료',
+        '기록번호: ' + escapeHTML(res?.log_code || '') + '<br>' +
+        (actionType === '상납입고' ? '상납 조직원: ' : '수령 조직원: ') + escapeHTML(memberName) + '<br>' +
+        '품목/수량: ' + escapeHTML(item.name) + ' × ' + qty.toLocaleString() + '개 (잔여 재고: ' + Number(res?.next_stock || 0).toLocaleString() + '개)<br>' +
+        '처리 간부: ' + escapeHTML(handlerName) + '<br>' +
+        '* 조직 간부 전용 디스코드 채널(물자 봇)로 보고서가 자동 발송되었습니다.'
+      );
+    }
+  });
+};
+
+window.addOrgSecretVaultItem = async function () {
+  const category = prompt('물자 분류를 입력하세요 (예: 무기, 총알, 설계도, 특수부품):', '총알');
+  if (!category || !category.trim()) return;
+  const name = prompt('등록할 물자 품목명을 입력하세요 (예: 9mm 총알, 고급 무기 설계도):');
+  if (!name || !name.trim()) return;
+  const desc = prompt('품목 설명 및 비고:', '조직 전용 관리 물자') || '';
+  const stock = Math.max(0, parseInt(prompt('초기 보유 수량(개):', '0'), 10) || 0);
+
+  const { error } = await db.rpc('manage_org_secret_item_secure', {
+    p_org_code: state.orgAdminToken,
+    p_action: 'ADD',
+    p_category: category.trim(),
+    p_name: name.trim(),
+    p_desc: desc.trim(),
+    p_stock: stock
+  });
+  if (error) { alert('품목 등록 실패: ' + error.message); return; }
+  await fetchOrgSecretAll();
+};
+
+window.updateOrgVaultStockDirect = async function (itemId, val) {
+  const stock = Math.max(0, parseInt(val, 10) || 0);
+  const { error } = await db.rpc('manage_org_secret_item_secure', {
+    p_org_code: state.orgAdminToken,
+    p_action: 'UPDATE_STOCK',
+    p_item_id: Number(itemId),
+    p_stock: stock
+  });
+  if (error) { alert('재고 수정 실패: ' + error.message); return; }
+  await fetchOrgSecretAll();
+};
+
+window.deleteOrgVaultItem = async function (itemId, name) {
+  if (!confirm('[' + name + '] 품목을 조직 금고 목록에서 삭제하시겠습니까?')) return;
+  const { error } = await db.rpc('manage_org_secret_item_secure', {
+    p_org_code: state.orgAdminToken,
+    p_action: 'DELETE',
+    p_item_id: Number(itemId)
+  });
+  if (error) { alert('삭제 실패: ' + error.message); return; }
+  await fetchOrgSecretAll();
+};
+
+window.deleteSingleOrgLog = async function (logId) {
+  if (!confirm('이 장부 기록을 삭제하시겠습니까? (이미 반영된 재고는 자동 복구되지 않습니다.)')) return;
+  const { error } = await db.rpc('manage_org_ledger_secure', {
+    p_org_code: state.orgAdminToken,
+    p_action: 'DELETE_ONE',
+    p_log_id: Number(logId)
+  });
+  if (error) { alert('삭제 실패: ' + error.message); return; }
+  await fetchOrgSecretAll();
+};
+
+window.clearAllOrgLogs = async function () {
+  if (!confirm('⚠️ 모든 상납·불출 장부 기록을 초기화하시겠습니까?\n(시즌 결산 후 초기화할 때만 사용해 주세요.)')) return;
+  const { error } = await db.rpc('manage_org_ledger_secure', {
+    p_org_code: state.orgAdminToken,
+    p_action: 'CLEAR_ALL'
+  });
+  if (error) { alert('초기화 실패: ' + error.message); return; }
+  await fetchOrgSecretAll();
+};
+
+window.changeOrgSecretPassword = async function () {
+  const newPw = prompt('변경할 새 간부 공용 비밀번호(4자리 이상)를 입력하세요:');
+  if (!newPw || newPw.trim().length < 4) return;
+  const { error } = await db.rpc('manage_org_ledger_secure', {
+    p_org_code: state.orgAdminToken,
+    p_action: 'CHANGE_PW',
+    p_new_password: newPw.trim()
+  });
+  if (error) { alert('비밀번호 변경 실패: ' + error.message); return; }
+  state.orgAdminToken = newPw.trim();
+  alert('✅ 간부 공용 비밀번호가 성공적으로 변경되었습니다.');
+};
+// =========================================================
+// [조직 내부 전용 - 파트 2-1] 결산 복사 및 상단 UI 렌더링
+// =========================================================
+window.copyOrgDiscordSummary = function () {
+  const inLogs = state.orgLogs.filter(l => l.action_type === '상납입고');
+  const outLogs = state.orgLogs.filter(l => l.action_type === '물자불출');
+  const dateStr = new Date().toLocaleDateString('ko-KR');
+
+  const vaultLines = state.secretItems.length > 0
+    ? state.secretItems.map(it => '• [' + (it.category || it.grade || '물자') + '] ' + it.name + ' : ' + Number(it.stock).toLocaleString() + '개').join('\n')
+    : '• 등록된 금고 물자 없음';
+
+  const memberMap = {};
+  inLogs.forEach(l => {
+    if (!memberMap[l.member_name]) memberMap[l.member_name] = {};
+    memberMap[l.member_name][l.item_name] = (memberMap[l.member_name][l.item_name] || 0) + Number(l.qty);
+  });
+
+  const memberLines = Object.keys(memberMap).length > 0
+    ? Object.entries(memberMap).map(([mName, items]) => {
+        const detail = Object.entries(items).map(([iName, q]) => iName + ' ' + q.toLocaleString() + '개').join(', ');
+        return '• ' + mName + ' : ' + detail;
+      }).join('\n')
+    : '• 상납 기록 없음';
+
+  const report = [
+    '🏴 [조직 내부 물자 금고 및 상납·불출 결산 보고 (' + dateStr + ')]',
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '📦 현재 조직 금고 보유 재고',
+    vaultLines,
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '📥 조직원별 누적 상납 현황 (총 ' + inLogs.length + '건 / 불출 ' + outLogs.length + '건)',
+    memberLines
+  ].join('\n');
+
+  navigator.clipboard.writeText(report).then(() => {
+    if (typeof showToastAlert === 'function') {
+      showToastAlert('결산 보고서 복사 완료', '간부 디스코드 채널에 Ctrl + V로 붙여넣기 하세요.', true);
+    }
+  });
+};
+
+function buildOrgTable(headers, rows) {
+  const thead = createOrgEl('thead', {}, createOrgEl('tr', {}, headers.map(h => createOrgEl('th', { textContent: h }))));
+  const tbody = createOrgEl('tbody', {}, rows);
+  return createOrgEl('div', { className: 'table-wrap' }, createOrgEl('table', {}, [thead, tbody]));
+}
+
+function renderOrgSecretWorkspace() {
+  const secretView = document.getElementById('secretView');
+  const secretNav = document.getElementById('secretNav');
+  if (!secretView) return;
+
+  if (secretNav) {
+    secretNav.innerHTML = '';
+    secretNav.appendChild(createOrgEl('button', { type: 'button', className: 'btn btn-dark btn-sm', textContent: '🔑 공용 비밀번호 변경', onclick: changeOrgSecretPassword }));
+    secretNav.appendChild(createOrgEl('button', { type: 'button', className: 'btn btn-red btn-sm', textContent: '🚪 보안 로그아웃 (Alt+0)', onclick: exitOrgSecretMode }));
+  }
+
+  secretView.innerHTML = '';
+  const container = createOrgEl('div', { className: 'container', style: 'padding-top:24px;' });
+
+  if (!state.orgAdminToken) {
+    container.appendChild(
+      createOrgEl('div', { className: 'secret-card secret-admin-box', style: 'text-align:center; padding:48px 20px;' }, [
+        createOrgEl('div', { className: 'secret-tag', textContent: 'RESTRICTED // EXECUTIVE ONLY' }),
+        createOrgEl('h2', { style: 'margin-bottom:10px;', textContent: '🔒 조직 간부 전용 물자·상납 통제실' }),
+        createOrgEl('p', { style: 'color:#a1a1aa; margin-bottom:20px;', textContent: '이 구역은 간부 공용 보안 인증을 통과한 인원만 열람 및 기록할 수 있습니다.' }),
+        createOrgEl('button', { type: 'button', className: 'btn btn-red', textContent: '간부 비밀번호 인증하기', onclick: promptOrgSecretLogin })
+      ])
+    );
+    secretView.appendChild(container);
+    return;
+  }
+
+  const inLogs = state.orgLogs.filter(l => l.action_type === '상납입고');
+  const outLogs = state.orgLogs.filter(l => l.action_type === '물자불출');
+  const totalVaultQty = state.secretItems.reduce((sum, it) => sum + (Number(it.stock) || 0), 0);
+
+  container.appendChild(
+    createOrgEl('div', { className: 'secret-banner' }, [
+      createOrgEl('div', {}, [
+        createOrgEl('div', { className: 'secret-tag', textContent: 'EXECUTIVE VAULT & TRIBUTE LEDGER' }),
+        createOrgEl('h1', { textContent: '🏴 조직 상납 입고 · 물자 불출 통제실' }),
+        createOrgEl('p', { textContent: '조직원 현물 상납(무기·총알·설계도) 수령 및 작전 물자 지급 내역을 기록하고 간부 채널로 자동 보고합니다.' })
+      ]),
+      createOrgEl('div', { style: 'display:flex; gap:8px; flex-wrap:wrap; align-items:center;' }, [
+        createOrgEl('button', { type: 'button', className: 'btn btn-gold btn-sm', textContent: '📋 디스코드 결산 보고서 복사', onclick: copyOrgDiscordSummary }),
+        createOrgEl('span', { className: 'code-active', textContent: 'ACCESS: EXECUTIVE' })
+      ])
+    ])
+  );
+
+  const statGrid = createOrgEl('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:20px;' }, [
+    createOrgEl('div', { className: 'secret-card', style: 'margin:0; padding:16px;' }, [
+      createOrgEl('div', { style: 'font-size:12px; color:#a1a1aa;', textContent: '📥 누적 상납 입고 건수' }),
+      createOrgEl('div', { style: 'font-size:22px; font-weight:800; color:#4ade80; margin-top:4px;', textContent: inLogs.length + '건' })
+    ]),
+    createOrgEl('div', { className: 'secret-card', style: 'margin:0; padding:16px;' }, [
+      createOrgEl('div', { style: 'font-size:12px; color:#a1a1aa;', textContent: '📤 누적 물자 불출 건수' }),
+      createOrgEl('div', { style: 'font-size:22px; font-weight:800; color:#f87171; margin-top:4px;', textContent: outLogs.length + '건' })
+    ]),
+    createOrgEl('div', { className: 'secret-card', style: 'margin:0; padding:16px;' }, [
+      createOrgEl('div', { style: 'font-size:12px; color:#a1a1aa;', textContent: '📦 조직 금고 총 보유 수량' }),
+      createOrgEl('div', { style: 'font-size:22px; font-weight:800; color:#fbbf24; margin-top:4px;', textContent: totalVaultQty.toLocaleString() + '개 (' + state.secretItems.length + '종)' })
+    ])
+  ]);
+  container.appendChild(statGrid);
+
+  const uniqueMembers = [...new Set(state.orgLogs.map(l => l.member_name).filter(Boolean))];
+  const datalist = createOrgEl('datalist', { id: 'orgMemberDatalist' }, uniqueMembers.map(m => createOrgEl('option', { value: m })));
+
+  const itemSelect = createOrgEl('select', { id: 'orgItemSelect' },
+    state.secretItems.length > 0
+      ? state.secretItems.map(it => createOrgEl('option', {
+          value: it.id,
+          textContent: '[' + (it.category || it.grade || '물자') + '] ' + it.name + ' (현재 재고: ' + Number(it.stock).toLocaleString() + '개)'
+        }))
+      : [createOrgEl('option', { value: '', textContent: '먼저 [조직 금고 품목·재고 관리] 탭에서 품목을 등록하세요' })]
+  );
+
+  const formGrid = createOrgEl('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;' }, [
+    createOrgEl('div', { className: 'form-group', style: 'margin:0;' }, [
+      createOrgEl('label', { textContent: '기록 구분' }),
+      createOrgEl('select', { id: 'orgActionTypeSelect' }, [
+        createOrgEl('option', { value: '상납입고', textContent: '📥 상납 입고 (조직원 → 금고)' }),
+        createOrgEl('option', { value: '물자불출', textContent: '📤 물자 불출 (금고 → 조직원)' })
+      ])
+    ]),
+    createOrgEl('div', { className: 'form-group', style: 'margin:0;' }, [
+      createOrgEl('label', { textContent: '대상 조직원 이름' }),
+      createOrgEl('input', { type: 'text', id: 'orgMemberNameInput', list: 'orgMemberDatalist', placeholder: '닉네임 입력/선택' })
+    ]),
+    createOrgEl('div', { className: 'form-group', style: 'margin:0;' }, [
+      createOrgEl('label', { textContent: '물자 품목 선택' }),
+      itemSelect
+    ]),
+    createOrgEl('div', { className: 'form-group', style: 'margin:0;' }, [
+      createOrgEl('label', { textContent: '수량 (개/발/장)' }),
+      createOrgEl('input', { type: 'number', id: 'orgQtyInput', min: '1', value: '1' })
+    ]),
+    createOrgEl('div', { className: 'form-group', style: 'margin:0;' }, [
+      createOrgEl('label', { textContent: '처리 간부 이름 (필수)' }),
+      createOrgEl('input', { type: 'text', id: 'orgHandlerInput', value: state.orgHandlerName, placeholder: '수령/지급 간부명' })
+    ]),
+    createOrgEl('div', { className: 'form-group', style: 'margin:0;' }, [
+      createOrgEl('label', { textContent: '비고 / 사유 (선택)' }),
+      createOrgEl('input', { type: 'text', id: 'orgMemoInput', placeholder: '예: 12월 4주차 상납 / 갱전 지급' })
+    ])
+  ]);
+
+  const submitBtn = createOrgEl('button', {
+    type: 'button',
+    className: 'btn btn-red',
+    textContent: '📨 장부 기록 & 재고 반영 + 웹훅 발송',
+    onclick: function () { submitOrgLedgerEntry(this); }
+  });
+
+  container.appendChild(
+    createOrgEl('div', { className: 'secret-card secret-admin-box' }, [
+      createOrgEl('h3', { className: 'card-title', style: 'margin-bottom:12px;', textContent: '✍️ 상납 수령(입고) / 물자 지급(불출) 즉시 기록' }),
+      datalist,
+      formGrid,
+      createOrgEl('div', { style: 'display:flex; justify-content:flex-end; margin-top:14px;' }, submitBtn)
+    ])
+  );
+
+  const tabBar = createOrgEl('div', { style: 'display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;' }, [
+    createOrgEl('button', {
+      type: 'button',
+      className: 'btn ' + (state.orgActiveTab === 'ledger' ? 'btn-red' : 'btn-dark') + ' btn-sm',
+      textContent: '📋 전체 상납·불출 장부 (' + state.orgLogs.length + ')',
+      onclick: () => { state.orgActiveTab = 'ledger'; renderOrgSecretWorkspace(); }
+    }),
+    createOrgEl('button', {
+      type: 'button',
+      className: 'btn ' + (state.orgActiveTab === 'members' ? 'btn-red' : 'btn-dark') + ' btn-sm',
+      textContent: '👥 조직원별 누적 상납·수령 현황',
+      onclick: () => { state.orgActiveTab = 'members'; renderOrgSecretWorkspace(); }
+    }),
+    createOrgEl('button', {
+      type: 'button',
+      className: 'btn ' + (state.orgActiveTab === 'vault' ? 'btn-red' : 'btn-dark') + ' btn-sm',
+      textContent: '📦 조직 금고 품목·재고 관리 (' + state.secretItems.length + ')',
+      onclick: () => { state.orgActiveTab = 'vault'; renderOrgSecretWorkspace(); }
+    })
+  ]);
+  container.appendChild(tabBar);
+  // =========================================================
+  // [조직 내부 전용 - 파트 2-2] 하단 탭(장부·조직원·금고) 렌더링
+  // =========================================================
+  if (state.orgActiveTab === 'ledger') {
+    const rows = state.orgLogs.length === 0
+      ? [createOrgEl('tr', {}, createOrgEl('td', { colspan: '7', style: 'text-align:center; color:#71717a; padding:24px;', textContent: '기록된 상납·불출 내역이 없습니다.' }))]
+      : state.orgLogs.map(lg => {
+          const dt = lg.created_at ? new Date(lg.created_at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+          const isIn = lg.action_type === '상납입고';
+          return createOrgEl('tr', {}, [
+            createOrgEl('td', { style: 'font-size:12px; color:#a1a1aa;' }, [dt, createOrgEl('div', { style: 'font-family:monospace; color:#71717a;', textContent: lg.log_code })]),
+            createOrgEl('td', {}, createOrgEl('span', { className: 'badge ' + (isIn ? 'badge-approved' : 'badge-rejected'), textContent: isIn ? '📥 상납입고' : '📤 물자불출' })),
+            createOrgEl('td', {}, createOrgEl('strong', { textContent: lg.member_name })),
+            createOrgEl('td', {}, [
+              createOrgEl('strong', { textContent: lg.item_name }),
+              ' · ',
+              createOrgEl('span', { style: 'color:' + (isIn ? '#4ade80' : '#f87171') + '; font-weight:800;', textContent: (isIn ? '+' : '-') + Number(lg.qty).toLocaleString() + '개' })
+            ]),
+            createOrgEl('td', {}, createOrgEl('span', { className: 'badge badge-floor', textContent: lg.handler_name })),
+            createOrgEl('td', { style: 'font-size:12.5px; color:#d4d4d8;', textContent: lg.memo || '-' }),
+            createOrgEl('td', {}, createOrgEl('button', { type: 'button', className: 'btn btn-red btn-sm', textContent: '삭제', onclick: () => deleteSingleOrgLog(lg.id) }))
+          ]);
+        });
+
+    container.appendChild(
+      createOrgEl('div', { className: 'secret-card' }, [
+        createOrgEl('div', { className: 'card-header' }, [
+          createOrgEl('div', { className: 'card-title', textContent: '📋 상납 입고 및 물자 불출 상세 장부' }),
+          createOrgEl('button', { type: 'button', className: 'btn btn-red btn-sm', textContent: '🗑 장부 전체 초기화', onclick: clearAllOrgLogs })
+        ]),
+        buildOrgTable(['일시 / 코드', '구분', '대상 조직원', '품목 및 변동수량', '처리 간부', '비고 / 사유', '관리'], rows)
+      ])
+    );
+  } else if (state.orgActiveTab === 'members') {
+    const memberSummaryMap = {};
+    state.orgLogs.forEach(lg => {
+      const m = lg.member_name || '미상';
+      if (!memberSummaryMap[m]) memberSummaryMap[m] = { inItems: {}, outItems: {}, lastDate: lg.created_at };
+      if (lg.action_type === '상납입고') {
+        memberSummaryMap[m].inItems[lg.item_name] = (memberSummaryMap[m].inItems[lg.item_name] || 0) + Number(lg.qty);
+      } else {
+        memberSummaryMap[m].outItems[lg.item_name] = (memberSummaryMap[m].outItems[lg.item_name] || 0) + Number(lg.qty);
+      }
+    });
+
+    const rows = Object.keys(memberSummaryMap).length === 0
+      ? [createOrgEl('tr', {}, createOrgEl('td', { colspan: '4', style: 'text-align:center; color:#71717a; padding:24px;', textContent: '집계할 조직원 기록이 없습니다.' }))]
+      : Object.entries(memberSummaryMap).map(([mName, info]) => {
+          const inText = Object.entries(info.inItems).map(([k, v]) => k + ' ' + v.toLocaleString() + '개').join(', ') || '-';
+          const outText = Object.entries(info.outItems).map(([k, v]) => k + ' ' + v.toLocaleString() + '개').join(', ') || '-';
+          const lastDt = info.lastDate ? new Date(info.lastDate).toLocaleDateString('ko-KR') : '-';
+          return createOrgEl('tr', {}, [
+            createOrgEl('td', {}, createOrgEl('strong', { style: 'font-size:14px;', textContent: mName })),
+            createOrgEl('td', { style: 'color:#4ade80; font-weight:700;', textContent: inText }),
+            createOrgEl('td', { style: 'color:#f87171;', textContent: outText }),
+            createOrgEl('td', { style: 'color:#a1a1aa; font-size:12.5px;', textContent: lastDt })
+          ]);
+        });
+
+    container.appendChild(
+      createOrgEl('div', { className: 'secret-card' }, [
+        createOrgEl('div', { className: 'card-header' }, [
+          createOrgEl('div', { className: 'card-title', textContent: '👥 조직원별 누적 상납 및 물자 수령 현황' })
+        ]),
+        buildOrgTable(['조직원 이름', '📥 누적 상납 물자 (입고)', '📤 누적 수령 물자 (불출)', '최근 기록일'], rows)
+      ])
+    );
+  } else {
+    const rows = state.secretItems.length === 0
+      ? [createOrgEl('tr', {}, createOrgEl('td', { colspan: '5', style: 'text-align:center; color:#71717a; padding:24px;', textContent: '등록된 조직 물자가 없습니다. 우측 상단 버튼으로 품목을 추가하세요.' }))]
+      : state.secretItems.map(it =>
+          createOrgEl('tr', {}, [
+            createOrgEl('td', {}, createOrgEl('span', { className: 'badge badge-rejected', textContent: it.category || it.grade || '물자' })),
+            createOrgEl('td', {}, createOrgEl('strong', { textContent: it.name })),
+            createOrgEl('td', { style: 'color:#a1a1aa;', textContent: it.description || '-' }),
+            createOrgEl('td', {}, [
+              createOrgEl('input', {
+                type: 'number',
+                className: 'inline-input',
+                min: '0',
+                value: String(Number(it.stock)),
+                onchange: function () { updateOrgVaultStockDirect(it.id, this.value); }
+              }),
+              ' 개'
+            ]),
+            createOrgEl('td', {}, createOrgEl('button', { type: 'button', className: 'btn btn-red btn-sm', textContent: '삭제', onclick: () => deleteOrgVaultItem(it.id, it.name) }))
+          ])
+        );
+
+    container.appendChild(
+      createOrgEl('div', { className: 'secret-card' }, [
+        createOrgEl('div', { className: 'card-header' }, [
+          createOrgEl('div', { className: 'card-title', textContent: '📦 조직 비밀 금고 물자 품목 관리' }),
+          createOrgEl('button', { type: 'button', className: 'btn btn-gold btn-sm', textContent: '+ 신규 조직 물자 품목 등록', onclick: addOrgSecretVaultItem })
+        ]),
+        buildOrgTable(['분류', '품목명', '설명', '현재 보유 재고 (직접 수정)', '관리'], rows)
+      ])
+    );
+  }
+
+  secretView.appendChild(container);
+}
